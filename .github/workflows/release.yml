@@ -1,0 +1,44 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Validate release version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: test "$TAG" = "v$(jq -r .version package.json)"
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun test
+      - run: bun run build
+      - name: Package and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test "$(./dist/herdr-cockpit --version)" = "${TAG#v}"
+          archive="$RUNNER_TEMP/herdr-cockpit-macos-arm64.zip"
+          (cd dist && zip -X "$archive" herdr-cockpit)
+          shasum -a 256 "$archive" | tee "$archive.sha256"
+          gh release create "$TAG" "$archive" "$archive.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
