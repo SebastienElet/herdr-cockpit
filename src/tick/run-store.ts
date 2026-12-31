@@ -126,6 +126,15 @@ function updateRun(database: Database, input: UpdateRunInput): void {
     .run(input.state, input.now, input.runId);
 }
 
+function listDeliveries(database: Database): ReadonlyMap<string, DeliveryRow> {
+  const rows = database
+    .query<DeliveryRow, []>(
+      "SELECT fingerprint, item_id, state, sent_at, updated_at FROM deliveries",
+    )
+    .all();
+  return new Map(rows.map((row) => [row.fingerprint, row]));
+}
+
 function readDelivery(
   database: Database,
   fingerprint: string,
@@ -196,6 +205,7 @@ export type { DeliveryRow, DeliveryState, ReserveInput, UpdateRunInput };
 export {
   findRunByTerminal,
   latestRunForWork,
+  listDeliveries,
   listOpenRuns,
   readDelivery,
   recoverInterruptedDeliveries,

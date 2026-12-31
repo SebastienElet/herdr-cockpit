@@ -9,7 +9,7 @@ type Ci = PullRequestItem["ci"];
 type Observed = NonNullable<PullRequestItem["my_review"]>;
 
 const FIELDS =
-  "number,title,url,author,headRefOid,isDraft,state,statusCheckRollup,reviewDecision,reviews,updatedAt";
+  "number,title,url,author,headRefName,headRefOid,isDraft,state,statusCheckRollup,reviewDecision,reviews,updatedAt";
 const OUTCOMES: readonly (readonly [string, Ci])[] = [
   ["ACTION_REQUIRED CANCELLED ERROR FAILURE STARTUP_FAILURE TIMED_OUT", "fail"],
   ["NEUTRAL SKIPPED SUCCESS", "pass"],
@@ -46,6 +46,7 @@ const reviewSchema = z
   .readonly();
 const pullRequestSchema = z.looseObject({
   author: actor,
+  headRefName: z.string().min(1).optional(),
   headRefOid: z.string(),
   isDraft: z.boolean(),
   number: z.int().positive(),
@@ -115,6 +116,7 @@ function toItem(context: Context, raw: unknown): Fetched<PullRequestItem> {
       author: pr.author?.login ?? "ghost",
       ci: rollupCi(pr.statusCheckRollup),
       forge: "github",
+      ...(pr.headRefName === undefined ? {} : { head_ref: pr.headRefName }),
       head_sha: headSha,
       is_draft: pr.isDraft,
       my_review: myReview(pr.reviews, context.viewer),

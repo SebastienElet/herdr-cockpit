@@ -116,8 +116,11 @@ async function reconcileRun(
   if (run.terminal_id === null) {
     return { action: "keep" };
   }
-  const terminal = await getTerminal(run.terminal_id, io);
-  if (terminal === null) {
+  const lookup = await getTerminal(run.terminal_id, io);
+  if (lookup.kind === "error") {
+    return { action: "keep" };
+  }
+  if (lookup.kind === "not_found") {
     updateRun(database, {
       now: timestamp(io.now()),
       runId: run.run_id,
@@ -125,7 +128,10 @@ async function reconcileRun(
     });
     return { action: "arbitrate", reason: "Terminal introuvable" };
   }
-  const decision = evaluateClosure(terminal, evidence);
+  const decision = evaluateClosure(
+    { state: lookup.state, status: lookup.status },
+    evidence,
+  );
   if (decision.action !== "close") {
     return decision;
   }

@@ -102,8 +102,12 @@ async function verifyReplyTerminal(
   database: Database,
   io: Io,
 ): Promise<number | null> {
-  const terminal = await getTerminal(command.terminal, io);
-  if (terminal === null || terminal.state !== "live") {
+  const lookup = await getTerminal(command.terminal, io);
+  if (lookup.kind === "error") {
+    io.err(`cockpit-tick: ${lookup.error}\n`);
+    return EXIT.source;
+  }
+  if (lookup.kind === "not_found" || lookup.state !== "live") {
     writeDelivery(database, {
       fingerprint: command.fingerprint,
       itemId: command.itemId,
@@ -114,7 +118,7 @@ async function verifyReplyTerminal(
     io.err(`cockpit-tick: terminal ${command.terminal} is no longer live\n`);
     return EXIT.conflict;
   }
-  if (terminal.status === "blocked") {
+  if (lookup.status === "blocked") {
     io.err(
       `cockpit-tick: terminal ${command.terminal} is blocked (permission); join the CLI instead of sending blindly\n`,
     );

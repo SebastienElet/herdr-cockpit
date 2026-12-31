@@ -3,6 +3,7 @@ import type { RepoCapacity, SourceStatus, State } from "./types.ts";
 import { candidates, projectRepo } from "./repos.ts";
 import type { RepoProjection } from "./repos.ts";
 import type { Snapshot } from "./collect.ts";
+import { buildInterventions } from "./interventions.ts";
 import { latestRuns } from "./collect.ts";
 import { plan } from "./plan.ts";
 import { timestamp } from "../contracts.ts";
@@ -86,12 +87,12 @@ function project(
   const runs = new Map(
     latestRuns(snapshot.runs).map((run) => [run.work_id, run]),
   );
-  const context = { previous, runs, snapshot };
   const projections = snapshot.repos.map((entry) =>
-    projectRepo(entry, context),
+    projectRepo(entry, { previous, runs, snapshot }),
   );
   const repoCapacities = capacities(snapshot);
   const { config, agents } = snapshot;
+  const generatedAt = timestamp(now);
   return {
     capacity: {
       active: agents.active,
@@ -99,8 +100,14 @@ function project(
       repos: Object.fromEntries(repoCapacities),
     },
     errors: collectErrors(snapshot),
-    generated_at: timestamp(now),
-    interventions: [],
+    generated_at: generatedAt,
+    interventions: buildInterventions({
+      arbitrations: snapshot.arbitrations ?? [],
+      deliveries: snapshot.deliveries ?? new Map(),
+      now: generatedAt,
+      snapshot,
+      stateDirectory: snapshot.stateDirectory ?? "",
+    }),
     paused: config.paused,
     queue: plan(candidates(projections, runs), {
       active: agents.active,

@@ -138,7 +138,7 @@ async function resolvePullRequest(
   if (command.ifSha !== undefined && item.head_sha !== command.ifSha) {
     return failTarget(EXIT.conflict, `PR ${command.workId} head_sha mismatch`);
   }
-  const branch = command.branch ?? `pr-${item.number}`;
+  const branch = command.branch ?? item.head_ref ?? `pr-${item.number}`;
   const variables = {
     branch,
     "ci.failing_checks": item.ci,

@@ -18,9 +18,64 @@ const GITHUB_WORK =
 const BITBUCKET_WORK =
   /^bitbucket:(?<repo>[^/]+\/[^/]+)\/pull-requests\/(?<num>[1-9][0-9]*)$/u;
 
-function flag(argv: readonly string[], name: string): string | undefined {
-  const index = argv.indexOf(name);
-  return index === -1 ? undefined : argv[index + 1];
+const LAUNCH_VALUE_FLAGS = new Set([
+  "--kind",
+  "--id",
+  "--template",
+  "--if-updated-at",
+  "--if-sha",
+  "--space",
+  "--tab",
+  "--branch",
+]);
+const FIX_VALUE_FLAGS = new Set([
+  "--id",
+  "--template",
+  "--if-sha",
+  "--space",
+  "--tab",
+  "--branch",
+]);
+const CLOSE_VALUE_FLAGS = new Set(["--terminal", "--fingerprint", "--state"]);
+const REPLY_VALUE_FLAGS = new Set([
+  "--id",
+  "--terminal",
+  "--fingerprint",
+  "--answer",
+]);
+const REPLY_BOOL_FLAGS = new Set(["--confirm-retry"]);
+const INTERRUPT_VALUE_FLAGS = new Set(["--terminal", "--fingerprint"]);
+
+function parseFlags(
+  argv: readonly string[],
+  valueFlags: ReadonlySet<string>,
+  boolFlags: ReadonlySet<string> = new Set(),
+): ReadonlyMap<string, string> | null {
+  const values = new Map<string, string>();
+  let index = 0;
+  while (index < argv.length) {
+    const token = argv[index] ?? "";
+    if (values.has(token)) {
+      return null;
+    }
+    if (valueFlags.has(token)) {
+      const next = argv[index + 1];
+      if (
+        next === undefined ||
+        (token !== "--answer" && next.startsWith("--"))
+      ) {
+        return null;
+      }
+      values.set(token, next);
+      index += 1;
+    } else if (boolFlags.has(token)) {
+      values.set(token, "true");
+    } else {
+      return null;
+    }
+    index += 1;
+  }
+  return values;
 }
 
 function parseWorkId(raw: string | undefined): WorkId | null {
@@ -69,9 +124,17 @@ function dispatchLaunch(
   io: Io,
 ): Promise<number> {
   const { flags, sources, verb } = input;
-  const kind = verb === "fix" ? "fix" : flag(flags, "--kind");
-  const parsedId = parseWorkId(flag(flags, "--id"));
-  const sha = parseShaOption(flag(flags, "--if-sha"));
+  const parsed = parseFlags(
+    flags,
+    verb === "fix" ? FIX_VALUE_FLAGS : LAUNCH_VALUE_FLAGS,
+  );
+  if (parsed === null) {
+    io.err(ACTIONS_USAGE);
+    return Promise.resolve(EXIT.usage);
+  }
+  const kind = verb === "fix" ? "fix" : parsed.get("--kind");
+  const parsedId = parseWorkId(parsed.get("--id"));
+  const sha = parseShaOption(parsed.get("--if-sha"));
   if (
     (kind !== "ticket" && kind !== "review" && kind !== "fix") ||
     parsedId === null ||
@@ -82,13 +145,13 @@ function dispatchLaunch(
   }
   return runLaunch(
     {
-      branch: flag(flags, "--branch"),
+      branch: parsed.get("--branch"),
       ifSha: sha,
-      ifUpdatedAt: flag(flags, "--if-updated-at"),
+      ifUpdatedAt: parsed.get("--if-updated-at"),
       kind,
-      space: flag(flags, "--space"),
-      tab: flag(flags, "--tab"),
-      template: flag(flags, "--template"),
+      space: parsed.get("--space"),
+      tab: parsed.get("--tab"),
+      template: parsed.get("--template"),
       workId: parsedId,
     },
     sources,
@@ -97,10 +160,12 @@ function dispatchLaunch(
 }
 
 function dispatchClose(flags: readonly string[], io: Io): Promise<number> {
-  const terminal = flag(flags, "--terminal") ?? "";
-  const fingerprint = flag(flags, "--fingerprint") ?? "";
-  const rawState = flag(flags, "--state") ?? "abandoned";
+  const parsed = parseFlags(flags, CLOSE_VALUE_FLAGS);
+  const terminal = parsed?.get("--terminal") ?? "";
+  const fingerprint = parsed?.get("--fingerprint") ?? "";
+  const rawState = parsed?.get("--state") ?? "abandoned";
   if (
+    parsed === null ||
     terminal === "" ||
     fingerprint === "" ||
     (rawState !== "abandoned" && rawState !== "to_resume")
@@ -112,18 +177,24 @@ function dispatchClose(flags: readonly string[], io: Io): Promise<number> {
 }
 
 function dispatchReply(flags: readonly string[], io: Io): Promise<number> {
-  const itemId = flag(flags, "--id") ?? "";
-  const terminal = flag(flags, "--terminal") ?? "";
-  const fingerprint = flag(flags, "--fingerprint") ?? "";
-  const answer = flag(flags, "--answer") ?? "";
-  if (itemId === "" || terminal === "" || fingerprint === "") {
+  const parsed = parseFlags(flags, REPLY_VALUE_FLAGS, REPLY_BOOL_FLAGS);
+  const itemId = parsed?.get("--id") ?? "";
+  const terminal = parsed?.get("--terminal") ?? "";
+  const fingerprint = parsed?.get("--fingerprint") ?? "";
+  const answer = parsed?.get("--answer") ?? "";
+  if (
+    parsed === null ||
+    itemId === "" ||
+    terminal === "" ||
+    fingerprint === ""
+  ) {
     io.err(ACTIONS_USAGE);
     return Promise.resolve(EXIT.usage);
   }
   return runReply(
     {
       answer,
-      confirmRetry: flags.includes("--confirm-retry"),
+      confirmRetry: parsed.has("--confirm-retry"),
       fingerprint,
       itemId,
       terminal,
@@ -133,9 +204,10 @@ function dispatchReply(flags: readonly string[], io: Io): Promise<number> {
 }
 
 function dispatchInterrupt(flags: readonly string[], io: Io): Promise<number> {
-  const terminal = flag(flags, "--terminal") ?? "";
-  const fingerprint = flag(flags, "--fingerprint") ?? "";
-  if (terminal === "" || fingerprint === "") {
+  const parsed = parseFlags(flags, INTERRUPT_VALUE_FLAGS);
+  const terminal = parsed?.get("--terminal") ?? "";
+  const fingerprint = parsed?.get("--fingerprint") ?? "";
+  if (parsed === null || terminal === "" || fingerprint === "") {
     io.err(ACTIONS_USAGE);
     return Promise.resolve(EXIT.usage);
   }

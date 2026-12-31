@@ -1,7 +1,9 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
+import type { DeliveryRow } from "./run-store.ts";
 import type { RunRow } from "./types.ts";
 import type { SourceError } from "../contracts.ts";
 import { join } from "node:path";
+import { listDeliveries } from "./run-store.ts";
 import { openRegistry } from "../registry.ts";
 import { readFileSync } from "node:fs";
 import { readOverrides } from "../overrides/store.ts";
@@ -38,6 +40,7 @@ const isRunResult = ajv.compile<RunResult>(runSchema);
 const isVerdictFile = ajv.compile<VerdictFile>(verdictSchema);
 
 function readRegistry(path: string): {
+  deliveries: ReadonlyMap<string, DeliveryRow>;
   overrides: ReadonlyMap<string, unknown>;
   runs: RunRow[];
 } {
@@ -48,7 +51,11 @@ function readRegistry(path: string): {
         "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs ORDER BY updated_at DESC LIMIT ?",
       )
       .all(MAX_RUNS);
-    return { overrides: readOverrides(database), runs };
+    return {
+      deliveries: listDeliveries(database),
+      overrides: readOverrides(database),
+      runs,
+    };
   } finally {
     database.close();
   }

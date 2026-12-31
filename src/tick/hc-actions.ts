@@ -5,6 +5,8 @@ import { z } from "zod";
 const HC_TIMEOUT_MS = 5000;
 const HC_LAUNCH_TIMEOUT_MS = 90_000;
 const HC_KILL_TIMEOUT_MS = 15_000;
+const HC_INTERRUPT_TIMEOUT_MS = 15_000;
+const HC_EXIT_NOT_FOUND = 3;
 
 interface LaunchLabels {
   readonly space?: string | undefined;
@@ -36,6 +38,15 @@ type HcLaunchResult =
 type HcCloseResult =
   | { readonly ok: true; readonly removed: string }
   | { readonly ok: false; readonly error: string };
+
+type TerminalLookup =
+  | {
+      readonly kind: "found";
+      readonly state: string;
+      readonly status: string | null;
+    }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "error"; readonly error: string };
 
 interface TerminalSummary {
   readonly address: string;
@@ -168,16 +179,12 @@ async function launchTerminal(
   }
   const parsed = runSchema.safeParse(parseJson(result.stdout));
   if (!parsed.success) {
-    return {
-      error: "hc run returned unexpected JSON",
-      ok: false,
-      uncertain: true,
-    };
+    return { error: "hc run unexpected JSON", ok: false, uncertain: true };
   }
   const first = parsed.data.first_message;
   return {
     address: parsed.data.address,
-    firstMessageSent: first === undefined || first === null ? true : first.sent,
+    firstMessageSent: first?.sent ?? true,
     ok: true,
     reason: first?.reason ?? null,
   };
@@ -188,49 +195,38 @@ async function closeTerminal(terminal: string, io: Io): Promise<HcCloseResult> {
     timeoutMs: HC_KILL_TIMEOUT_MS,
   });
   if (killed.kind !== "ok") {
-    return {
-      error: `hc kill ${terminal}: ${failDetail("hc kill", killed)}`,
-      ok: false,
-    };
+    return { error: failDetail("hc kill", killed), ok: false };
   }
   const parsed = killSchema.safeParse(parseJson(killed.stdout));
   if (!parsed.success || parsed.data.state !== "finished") {
-    return { error: `hc kill ${terminal}: expected state finished`, ok: false };
+    return { error: `hc kill ${terminal}: expected finished`, ok: false };
   }
   const removed = await io.runTool(["hc", "rm", terminal, "--json"], {
     timeoutMs: HC_TIMEOUT_MS,
   });
   if (removed.kind !== "ok") {
-    return {
-      error: `hc rm ${terminal}: ${failDetail("hc rm", removed)}`,
-      ok: false,
-    };
+    return { error: failDetail("hc rm", removed), ok: false };
   }
   return { ok: true, removed: parsed.data.address };
 }
 
-async function getTerminal(
-  terminal: string,
-  io: Io,
-): Promise<Readonly<{ state: string; status: string | null }> | null> {
+async function getTerminal(terminal: string, io: Io): Promise<TerminalLookup> {
   const result = await io.runTool(["hc", "get", terminal, "--json"], {
     timeoutMs: HC_TIMEOUT_MS,
   });
+  if (result.kind === "failed" && result.code === HC_EXIT_NOT_FOUND) {
+    return { kind: "not_found" };
+  }
   if (result.kind !== "ok") {
-    return null;
+    return { error: failDetail("hc get", result), kind: "error" };
   }
   const parsed = getSchema.safeParse(parseJson(result.stdout));
   if (!parsed.success) {
-    return null;
+    return { error: "hc get returned unexpected JSON", kind: "error" };
   }
   const raw = parsed.data.status;
-  let status: string | null = null;
-  if (typeof raw === "string") {
-    status = raw;
-  } else if (raw !== undefined && raw !== null) {
-    status = raw.state;
-  }
-  return { state: parsed.data.state, status };
+  const status = typeof raw === "string" ? raw : (raw?.state ?? null);
+  return { kind: "found", state: parsed.data.state, status };
 }
 
 async function sendToTerminal(
@@ -241,9 +237,10 @@ async function sendToTerminal(
   | { readonly ok: true }
   | { readonly ok: false; readonly uncertain: boolean; readonly error: string }
 > {
-  const result = await io.runTool(["hc", "send", terminal, text, "--json"], {
-    timeoutMs: HC_TIMEOUT_MS,
-  });
+  const result = await io.runTool(
+    ["hc", "send", "--json", "--", terminal, text],
+    { timeoutMs: HC_TIMEOUT_MS },
+  );
   if (result.kind === "timeout") {
     return { error: "hc send timed out", ok: false, uncertain: true };
   }
@@ -272,7 +269,7 @@ async function interruptTerminal(
   { readonly ok: true } | { readonly ok: false; readonly error: string }
 > {
   const result = await io.runTool(["hc", "interrupt", terminal, "--json"], {
-    timeoutMs: HC_TIMEOUT_MS,
+    timeoutMs: HC_INTERRUPT_TIMEOUT_MS,
   });
   return result.kind === "ok"
     ? { ok: true }
@@ -284,6 +281,7 @@ export type {
   HcLaunchResult,
   LaunchLabels,
   LaunchSpec,
+  TerminalLookup,
   TerminalSummary,
 };
 export {
