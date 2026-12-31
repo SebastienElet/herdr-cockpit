@@ -1,0 +1,112 @@
+import { Database, SQLiteError } from "bun:sqlite";
+import { chmodSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+
+const SCHEMA_VERSION = 1;
+const BUSY_TIMEOUT_MS = 5000;
+const PRIVATE_FILE = 0o600;
+const PRIVATE_DIRECTORY = 0o700;
+const INIT_RETRY_MS = 25;
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS runs (
+  work_key TEXT NOT NULL,
+  attempt INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  repo TEXT NOT NULL,
+  sha TEXT,
+  run_id TEXT NOT NULL UNIQUE,
+  terminal_id TEXT,
+  state TEXT NOT NULL,
+  verdict TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (work_key, attempt)
+) STRICT;
+CREATE TABLE IF NOT EXISTS deliveries (
+  fingerprint TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  sent_at TEXT,
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS worktrees (
+  canonical_path TEXT PRIMARY KEY,
+  repo TEXT NOT NULL,
+  work_key TEXT NOT NULL,
+  branch_or_sha TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS overrides (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+`;
+
+function journalMode(database: Database, statement: string): string {
+  return (
+    database.query<{ journal_mode: string }, []>(statement).get()
+      ?.journal_mode ?? "unknown"
+  );
+}
+
+function enableWal(database: Database): void {
+  if (journalMode(database, "PRAGMA journal_mode") === "wal") {
+    return;
+  }
+  const mode = journalMode(database, "PRAGMA journal_mode = WAL");
+  if (mode !== "wal") {
+    throw new Error(`registry: WAL unavailable (${mode})`);
+  }
+}
+
+function isBusy(error: unknown): boolean {
+  return error instanceof SQLiteError && error.code === "SQLITE_BUSY";
+}
+
+function initialise(database: Database): void {
+  const deadline = Date.now() + BUSY_TIMEOUT_MS;
+  for (;;) {
+    try {
+      enableWal(database);
+      migrate(database);
+      return;
+    } catch (error) {
+      if (!isBusy(error) || Date.now() > deadline) {
+        throw error;
+      }
+      Bun.sleepSync(INIT_RETRY_MS);
+    }
+  }
+}
+
+function migrate(database: Database): void {
+  const row = database
+    .query<{ user_version: number }, []>("PRAGMA user_version")
+    .get();
+  const version = row?.user_version ?? 0;
+  if (version > SCHEMA_VERSION) {
+    throw new Error(`registry: unsupported schema version ${version}`);
+  }
+  if (version === SCHEMA_VERSION) {
+    return;
+  }
+  database
+    .transaction(() => {
+      database.run(SCHEMA);
+      database.run(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+    })
+    .immediate();
+}
+
+function openRegistry(path: string): Database {
+  mkdirSync(dirname(path), { recursive: true, mode: PRIVATE_DIRECTORY });
+  const database = new Database(path, { create: true, strict: true });
+  chmodSync(path, PRIVATE_FILE);
+  database.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+  initialise(database);
+  return database;
+}
+
+export { openRegistry };
