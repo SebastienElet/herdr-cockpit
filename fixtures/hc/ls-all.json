@@ -1,0 +1,69 @@
+{
+  "hidden_finished": 0,
+  "terminals": [
+    {
+      "address": "t18",
+      "agent": "fish",
+      "cwd": "/Users/fixture/Code/webapp",
+      "exit_code": 0,
+      "reason": "exited",
+      "state": "finished",
+      "turn": 0,
+      "where": "webapp / 1"
+    },
+    {
+      "address": "t5",
+      "agent": "fish",
+      "cwd": "/Users/fixture/.herdr/worktrees/webapp/fixture-branch-1",
+      "reason": "killed",
+      "signal": 1,
+      "state": "finished",
+      "turn": 2,
+      "where": "webapp / 2"
+    },
+    {
+      "address": "t3",
+      "agent": "fish",
+      "cwd": "/Users/fixture/Code/webapp",
+      "state": "live",
+      "turn": 2,
+      "where": "webapp / 3"
+    },
+    {
+      "address": "t1",
+      "agent": "antigravity",
+      "cwd": "/Users/fixture/.herdr/worktrees/webapp/fixture-branch-3",
+      "state": "live",
+      "status": "done",
+      "turn": 46,
+      "where": "webapp / 4"
+    },
+    {
+      "address": "t2",
+      "agent": "codex",
+      "cwd": "/Users/fixture/Code/webapp",
+      "state": "live",
+      "status": "done",
+      "turn": 14,
+      "where": "webapp / 5"
+    },
+    {
+      "address": "t1n",
+      "agent": "antigravity",
+      "cwd": "/Users/fixture/.herdr/worktrees/webapp/fixture-branch-5",
+      "state": "live",
+      "status": "idle",
+      "turn": 0,
+      "where": "webapp / 6"
+    },
+    {
+      "address": "t1m",
+      "agent": "antigravity",
+      "cwd": "/Users/fixture/Code/webapp",
+      "state": "live",
+      "status": "working",
+      "turn": 0,
+      "where": "webapp / 7"
+    }
+  ]
+}

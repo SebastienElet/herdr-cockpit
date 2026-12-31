@@ -1,0 +1,127 @@
+[
+  {
+    "assignees": [
+      {
+        "id": "MDQ6VXNlcjEwMDAwMDAw",
+        "login": "fixture-me",
+        "name": "Fixture Me",
+        "databaseId": 10000000
+      }
+    ],
+    "blockedBy": {
+      "nodes": [
+        {
+          "id": "I_fixture41",
+          "number": 41,
+          "state": "OPEN",
+          "title": "Add the reporting data model",
+          "url": "https://github.com/acme/webapp/issues/41"
+        },
+        {
+          "id": "I_fixture17",
+          "number": 17,
+          "state": "OPEN",
+          "title": "Fix the notification retry delay",
+          "url": "https://github.com/acme/webapp/issues/17"
+        }
+      ],
+      "totalCount": 2
+    },
+    "blocking": {
+      "nodes": [
+        {
+          "id": "I_fixture44",
+          "number": 44,
+          "state": "OPEN",
+          "title": "Collect pilot feedback",
+          "url": "https://github.com/acme/webapp/issues/44"
+        },
+        {
+          "id": "I_fixture43",
+          "number": 43,
+          "state": "OPEN",
+          "title": "Enable the dashboard for a pilot team",
+          "url": "https://github.com/acme/webapp/issues/43"
+        }
+      ],
+      "totalCount": 2
+    },
+    "createdAt": "2026-12-31T19:39:10Z",
+    "labels": [],
+    "milestone": null,
+    "number": 42,
+    "parent": {
+      "id": "I_fixture40",
+      "number": 40,
+      "state": "OPEN",
+      "title": "Ship the reporting dashboard v1",
+      "url": "https://github.com/acme/webapp/issues/40"
+    },
+    "state": "OPEN",
+    "title": "Render the reporting dashboard",
+    "updatedAt": "2026-12-31T19:39:10Z",
+    "url": "https://github.com/acme/webapp/issues/42"
+  },
+  {
+    "assignees": [
+      {
+        "id": "MDQ6VXNlcjEwMDAwMDAw",
+        "login": "fixture-me",
+        "name": "Fixture Me",
+        "databaseId": 10000000
+      }
+    ],
+    "blockedBy": {
+      "nodes": [],
+      "totalCount": 0
+    },
+    "blocking": {
+      "nodes": [],
+      "totalCount": 0
+    },
+    "createdAt": "2026-12-31T18:11:27Z",
+    "labels": [],
+    "milestone": null,
+    "number": 18,
+    "parent": null,
+    "state": "OPEN",
+    "title": "Count background workers in the status panel",
+    "updatedAt": "2026-12-31T18:54:09Z",
+    "url": "https://github.com/acme/webapp/issues/18"
+  },
+  {
+    "assignees": [
+      {
+        "id": "MDQ6VXNlcjEwMDAwMDAw",
+        "login": "fixture-me",
+        "name": "Fixture Me",
+        "databaseId": 10000000
+      }
+    ],
+    "blockedBy": {
+      "nodes": [],
+      "totalCount": 0
+    },
+    "blocking": {
+      "nodes": [
+        {
+          "id": "I_fixture42",
+          "number": 42,
+          "state": "OPEN",
+          "title": "Render the reporting dashboard",
+          "url": "https://github.com/acme/webapp/issues/42"
+        }
+      ],
+      "totalCount": 1
+    },
+    "createdAt": "2026-12-31T18:11:27Z",
+    "labels": [],
+    "milestone": null,
+    "number": 17,
+    "parent": null,
+    "state": "OPEN",
+    "title": "Fix the notification retry delay",
+    "updatedAt": "2026-12-31T18:21:06Z",
+    "url": "https://github.com/acme/webapp/issues/17"
+  }
+]

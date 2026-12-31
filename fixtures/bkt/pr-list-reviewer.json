@@ -1,0 +1,87 @@
+{
+  "pull_requests": [
+    {
+      "id": 7,
+      "title": "Add the invoice PDF renderer",
+      "description": "Renders invoices with the new template.",
+      "state": "OPEN",
+      "draft": false,
+      "created_on": "2026-12-30T09:12:44.512031+00:00",
+      "updated_on": "2026-12-31T08:03:10.004211+00:00",
+      "author": {
+        "display_name": "Alice Example",
+        "username": "",
+        "uuid": "{00000000-0000-4000-8000-0000000000a1}",
+        "account_id": "000000:00000000-0000-4000-8000-0000000000a1"
+      },
+      "source": {
+        "branch": {
+          "name": "feature/invoice-pdf"
+        },
+        "commit": {
+          "hash": "3f1c2a9d4b7e"
+        },
+        "repository": {
+          "slug": "billing-api",
+          "full_name": "acme/billing-api",
+          "links": {
+            "html": {
+              "href": "https://bitbucket.org/acme/billing-api"
+            },
+            "clone": null
+          }
+        }
+      },
+      "destination": {
+        "branch": {
+          "name": "main"
+        },
+        "commit": {
+          "hash": "9a0b8c7d6e5f"
+        },
+        "repository": {
+          "slug": "billing-api",
+          "full_name": "acme/billing-api",
+          "links": {
+            "html": {
+              "href": "https://bitbucket.org/acme/billing-api"
+            },
+            "clone": null
+          }
+        }
+      },
+      "links": {
+        "html": {
+          "href": "https://bitbucket.org/acme/billing-api/pull-requests/7"
+        }
+      },
+      "reviewers": [
+        {
+          "uuid": "{00000000-0000-4000-8000-0000000000f0}",
+          "username": "",
+          "nickname": "fixture-me",
+          "account_id": "000000:00000000-0000-4000-8000-0000000000f0",
+          "display_name": "Fixture Me"
+        }
+      ],
+      "participants": [
+        {
+          "user": {
+            "uuid": "{00000000-0000-4000-8000-0000000000f0}",
+            "username": "",
+            "nickname": "fixture-me",
+            "account_id": "000000:00000000-0000-4000-8000-0000000000f0",
+            "display_name": "Fixture Me"
+          },
+          "role": "REVIEWER",
+          "approved": false
+        }
+      ],
+      "summary": {
+        "raw": "Renders invoices with the new template."
+      }
+    }
+  ],
+  "repo": "billing-api",
+  "workspace": "acme"
+}

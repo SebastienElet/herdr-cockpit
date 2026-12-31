@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "run_id": "20261231T221500Z-a1b2c3",
+  "forge": "github",
+  "repo": "acme/webapp",
+  "number": 101,
+  "head_sha": "66e61dccf9dde509ac81c7d2280b5a7f3d4d1ef3",
+  "verdict": "changes-needed",
+  "summary": "The export works, but the CSV header is not escaped and one permission check is missing.",
+  "findings": [
+    {
+      "severity": "blocking",
+      "path": "src/audit/export.ts",
+      "line": 42,
+      "message": "Users without the auditor role can download the export."
+    },
+    {
+      "severity": "minor",
+      "path": "src/audit/csv.ts",
+      "line": 12,
+      "message": "Column names containing a comma are not quoted."
+    }
+  ],
+  "reviewed_at": "2026-12-31T22:27:12Z"
+}

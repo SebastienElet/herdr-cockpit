@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "run_id": "20261231T220500Z-c3d4e5",
+  "kind": "ticket",
+  "work_id": "github:acme/webapp/issues/17",
+  "repo": "acme/webapp",
+  "outcome": "pr_opened",
+  "branch": "fix/notification-retry-delay",
+  "head_sha": "4a1dfd320b8994044baa09deea0b153f899ef142",
+  "pr": {
+    "number": 102,
+    "url": "https://github.com/acme/webapp/pull/102"
+  },
+  "summary": "Retry delay now uses exponential backoff capped at 5 minutes.",
+  "finished_at": "2026-12-31T22:24:30Z"
+}

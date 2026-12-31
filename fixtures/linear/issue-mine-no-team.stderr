@@ -1,0 +1,2 @@
+✗ Failed to list issues: No team given and no default team configured
+  Pass --team <key, name, or ID>, or run `linear config` to set a default team.
