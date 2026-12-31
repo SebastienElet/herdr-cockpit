@@ -6,14 +6,17 @@ import type { EnsureRequest } from "./ensure.ts";
 import { ensureWorktree } from "./ensure.ts";
 import { loadConfig } from "../config.ts";
 import { resolvePaths } from "../paths.ts";
+import { runPruneForTargets } from "./prune.ts";
 
 const USAGE = `Usage: wt list --repo <owner/name> --json
        wt ensure --repo <owner/name> --branch <branch> --json
        wt ensure --repo <owner/name> --pr <number> --sha <full_sha> --json
+       wt prune --auto [--dry-run] [--repo <owner/name>] --json
 `;
 
 const LIST_FLAGS = new Set(["--repo", "--json"]);
 const ENSURE_FLAGS = new Set(["--repo", "--branch", "--pr", "--sha", "--json"]);
+const PRUNE_FLAGS = new Set(["--auto", "--dry-run", "--repo", "--json"]);
 const VALUE_FLAGS = new Set(["--repo", "--branch", "--pr", "--sha"]);
 
 type ParsedArgs =
@@ -24,6 +27,11 @@ type ParsedArgs =
       readonly repo: Repo;
       readonly pr: number;
       readonly sha: Sha;
+    }
+  | {
+      readonly verb: "prune";
+      readonly repo: Repo | null;
+      readonly dryRun: boolean;
     };
 
 interface EnvelopeBody {
@@ -81,14 +89,40 @@ function parseEnsure(
   return null;
 }
 
-function parseArgs(argv: readonly string[]): ParsedArgs | null {
-  const [verb, ...flags] = argv;
-  if (verb !== "list" && verb !== "ensure") {
+function parsePrune(values: ReadonlyMap<string, string>): ParsedArgs | null {
+  if (!values.has("--auto")) {
     return null;
   }
-  const values = parseFlags(flags, verb === "list" ? LIST_FLAGS : ENSURE_FLAGS);
+  const rawRepo = values.get("--repo");
+  if (rawRepo === undefined) {
+    return { dryRun: values.has("--dry-run"), repo: null, verb: "prune" };
+  }
+  const repo = parseRepo(rawRepo);
+  return repo === null
+    ? null
+    : { dryRun: values.has("--dry-run"), repo, verb: "prune" };
+}
+
+function allowedFlagsFor(
+  verb: "list" | "ensure" | "prune",
+): ReadonlySet<string> {
+  if (verb === "list") {
+    return LIST_FLAGS;
+  }
+  return verb === "ensure" ? ENSURE_FLAGS : PRUNE_FLAGS;
+}
+
+function parseArgs(argv: readonly string[]): ParsedArgs | null {
+  const [verb, ...flags] = argv;
+  if (verb !== "list" && verb !== "ensure" && verb !== "prune") {
+    return null;
+  }
+  const values = parseFlags(flags, allowedFlagsFor(verb));
   if (values === null || !values.has("--json")) {
     return null;
+  }
+  if (verb === "prune") {
+    return parsePrune(values);
   }
   const repo = parseRepo(values.get("--repo") ?? "");
   if (repo === null) {
@@ -178,11 +212,46 @@ async function runEnsure(
   return result.code === "conflict" ? EXIT.conflict : EXIT.source;
 }
 
+async function runPrune(
+  parsed: Extract<ParsedArgs, { verb: "prune" }>,
+  io: Io,
+): Promise<number> {
+  const paths = resolvePaths(io.env);
+  const loaded = loadConfig(paths.config);
+  if (!loaded.ok) {
+    io.err(`wt: ${loaded.error}\n`);
+    return EXIT.usage;
+  }
+  const targets =
+    parsed.repo === null
+      ? [...loaded.config.repos]
+      : [...loaded.config.repos].filter(([repo]) => repo === parsed.repo);
+  if (parsed.repo !== null && targets.length === 0) {
+    io.err(`wt: ${parsed.repo} is not configured\n`);
+    return EXIT.usage;
+  }
+  const { errors, items } = await runPruneForTargets(targets, {
+    dryRun: parsed.dryRun,
+    io,
+    registryPath: paths.registry,
+  });
+  writeEnvelope(io, {
+    complete: errors.length === 0,
+    errors,
+    items,
+    source: parsed.repo === null ? "wt:all" : `wt:${parsed.repo}`,
+  });
+  return errors.length === 0 ? EXIT.ok : EXIT.partial;
+}
+
 const main: Tool = (argv, io) => {
   const parsed = parseArgs(argv);
   if (parsed === null) {
     io.err(USAGE);
     return Promise.resolve(EXIT.usage);
+  }
+  if (parsed.verb === "prune") {
+    return runPrune(parsed, io);
   }
   const loaded = loadConfig(resolvePaths(io.env).config);
   if (!loaded.ok) {

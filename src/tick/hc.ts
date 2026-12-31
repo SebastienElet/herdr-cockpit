@@ -1,6 +1,7 @@
 import type { Repo, Timestamp } from "../contracts.ts";
 import type { Io } from "../tool.ts";
 import type { SourceStatus } from "./types.ts";
+import { corePidAlive } from "./core-socket.ts";
 import { timestamp } from "../contracts.ts";
 import { z } from "zod";
 
@@ -81,6 +82,19 @@ async function collectAgents(
   io: Io,
 ): Promise<AgentCounts> {
   const observedAt: Timestamp = timestamp(io.now());
+  if (io.env.HC_NO_AUTOSTART === "1" && !corePidAlive(io.env)) {
+    return {
+      active: 0,
+      byRepo: new Map(repos.map((repo) => [repo, 0])),
+      status: {
+        complete: false,
+        error: "herdr-core is not running",
+        observed_at: null,
+        ok: false,
+      },
+      terminals: [],
+    };
+  }
   const [global, ...perRepo] = await Promise.all([
     countActive([], io),
     ...repos.map((repo) => countActive([`work.repo=${repo}`], io)),
