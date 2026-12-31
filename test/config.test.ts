@@ -45,6 +45,14 @@ describe("config.toml", () => {
     ).toBe(true);
   });
 
+  test("routes a Linear team to a single repo", () => {
+    const linear = `${REPO.replace('tracker = "github"', 'tracker = "linear"')}linear = { workspace = "acme", team = "WEB" }\n`;
+    expect(parseConfig(linear).ok).toBe(true);
+    expect(
+      parseConfig(`${linear}${linear.replace("acme/webapp", "acme/other")}`).ok,
+    ).toBe(false);
+  });
+
   test("rejects unknown keys and invalid TOML", () => {
     expect(parseConfig("pasued = true").ok).toBe(false);
     expect(parseConfig("paused = ").ok).toBe(false);

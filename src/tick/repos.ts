@@ -153,61 +153,43 @@ function projectRepo(
   };
 }
 
-function busy(workId: string, runs: ReadonlyMap<string, RunRow>): boolean {
-  return ACTIVE_RUN_STATES.has(runs.get(workId)?.state ?? "");
-}
-
-function ticketCandidates(
-  projection: RepoProjection,
-  runs: ReadonlyMap<string, RunRow>,
-): Candidate[] {
-  return projection.tickets.items
-    .filter(
-      (ticket) =>
-        ticket.state === "ready" &&
-        ticket.pr === null &&
-        !busy(ticket.work_id, runs),
-    )
-    .map((ticket) => ({
-      kind: "ticket",
-      priority: ticket.priority,
-      repo: ticket.repo,
-      since: ticket.updated_at,
-      source_ok: projection.tickets.status.ok,
-      title: ticket.title,
-      work_id: ticket.work_id,
-    }));
-}
-
-function reviewCandidates(
-  projection: RepoProjection,
-  runs: ReadonlyMap<string, RunRow>,
-): Candidate[] {
-  return projection.reviews.items
-    .filter(
-      (review) =>
-        !review.is_draft &&
-        review.verdict?.sha !== review.head_sha &&
-        !busy(review.work_id, runs),
-    )
-    .map((review) => ({
-      kind: "review",
-      priority: null,
-      repo: review.repo,
-      since: review.updated_at,
-      source_ok: projection.reviews.status.ok,
-      title: review.title,
-      work_id: review.work_id,
-    }));
+function candidate(
+  item: StateReview | StateTicket,
+  kind: Candidate["kind"],
+  sourceOk: boolean,
+): Candidate {
+  return {
+    kind,
+    priority: "priority" in item ? item.priority : null,
+    repo: item.repo,
+    since: item.updated_at,
+    source_ok: sourceOk,
+    title: item.title,
+    work_id: item.work_id,
+  };
 }
 
 function candidates(
   projections: readonly RepoProjection[],
   runs: ReadonlyMap<string, RunRow>,
 ): Candidate[] {
-  return projections.flatMap((projection) => [
-    ...ticketCandidates(projection, runs),
-    ...reviewCandidates(projection, runs),
+  const idle = (workId: string): boolean =>
+    !ACTIVE_RUN_STATES.has(runs.get(workId)?.state ?? "");
+  return projections.flatMap(({ reviews, tickets }) => [
+    ...tickets.items
+      .filter(
+        (item) =>
+          item.state === "ready" && item.pr === null && idle(item.work_id),
+      )
+      .map((item) => candidate(item, "ticket", tickets.status.ok)),
+    ...reviews.items
+      .filter(
+        (item) =>
+          !item.is_draft &&
+          item.verdict?.sha !== item.head_sha &&
+          idle(item.work_id),
+      )
+      .map((item) => candidate(item, "review", reviews.status.ok)),
   ]);
 }
 

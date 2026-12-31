@@ -10,7 +10,6 @@ import { resolvePaths } from "../paths.ts";
 const USAGE = `Usage: cockpit-config set <key> <json>
        cockpit-config unset <key>
        cockpit-config pin|unpin <work_id>
-       cockpit-config get
 Keys: paused, max_active, pinned_ids, repo.<owner/name>.{max_active,auto_tickets,auto_review}
 `;
 
@@ -78,33 +77,6 @@ function pin(context: Context, id: string, pinned: boolean): number {
   );
 }
 
-function get(context: Context): number {
-  const effective = effectiveConfig(
-    context.config,
-    readOverrides(context.database),
-  );
-  const repos = [...effective.repos].map(([repo, value]): [string, unknown] => [
-    repo,
-    {
-      auto_review: value.auto_review,
-      auto_tickets: value.auto_tickets,
-      max_active: value.max_active,
-      overridden: value.overridden,
-      public: value.public,
-      trusted: value.trusted,
-    },
-  ]);
-  context.io.out(
-    `${JSON.stringify({
-      max_active: effective.max_active,
-      paused: effective.paused,
-      pinned_ids: effective.pinned_ids,
-      repos: Object.fromEntries(repos),
-    })}\n`,
-  );
-  return EXIT.ok;
-}
-
 function dispatch(context: Context, argv: readonly string[]): number {
   const [verb = "", first = "", second = ""] = argv;
   switch (verb) {
@@ -117,9 +89,6 @@ function dispatch(context: Context, argv: readonly string[]): number {
     case "pin":
     case "unpin": {
       return pin(context, first, verb === "pin");
-    }
-    case "get": {
-      return get(context);
     }
     default: {
       context.io.err(USAGE);

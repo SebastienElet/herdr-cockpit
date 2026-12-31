@@ -104,11 +104,9 @@ function pick<Value>(
   raw: unknown,
   schema: z.ZodType<Value>,
   fallback: Value,
-): { value: Value; overridden: boolean } {
+): Value {
   const parsed = schema.safeParse(raw);
-  return parsed.success
-    ? { overridden: true, value: parsed.data }
-    : { overridden: false, value: fallback };
+  return parsed.success ? parsed.data : fallback;
 }
 
 function effectiveRepo(
@@ -116,34 +114,21 @@ function effectiveRepo(
   base: RepoConfig,
   overrides: ReadonlyMap<string, unknown>,
 ): EffectiveRepo {
-  const autoReview = pick(
-    overrides.get(`repo.${repo}.auto_review`),
-    flagSchema,
-    base.auto_review,
+  const overridden = [...REPO_KEYS.keys()].filter((field) =>
+    overrides.has(`repo.${repo}.${field}`),
   );
-  const autoTickets = pick(
-    overrides.get(`repo.${repo}.auto_tickets`),
-    flagSchema,
-    base.auto_tickets,
-  );
-  const maxActive = pick(
-    overrides.get(`repo.${repo}.max_active`),
-    countSchema,
-    base.max_active,
-  );
-  const fields = {
-    auto_review: autoReview,
-    auto_tickets: autoTickets,
-    max_active: maxActive,
-  };
+  const read = <Value>(
+    field: string,
+    schema: z.ZodType<Value>,
+    fallback: Value,
+  ): Value => pick(overrides.get(`repo.${repo}.${field}`), schema, fallback);
   return {
     ...base,
-    auto_review: autoReview.value && reviewable(base),
-    auto_tickets: autoTickets.value,
-    max_active: maxActive.value,
-    overridden: Object.entries(fields)
-      .filter(([, result]) => result.overridden)
-      .map(([field]) => field),
+    auto_review:
+      read("auto_review", flagSchema, base.auto_review) && reviewable(base),
+    auto_tickets: read("auto_tickets", flagSchema, base.auto_tickets),
+    max_active: read("max_active", countSchema, base.max_active),
+    overridden,
   };
 }
 
@@ -156,9 +141,9 @@ function effectiveConfig(
       overrides.get("max_active"),
       countSchema,
       config.max_active,
-    ).value,
-    paused: pick(overrides.get("paused"), flagSchema, config.paused).value,
-    pinned_ids: pick(overrides.get("pinned_ids"), pinnedSchema, []).value,
+    ),
+    paused: pick(overrides.get("paused"), flagSchema, config.paused),
+    pinned_ids: pick(overrides.get("pinned_ids"), pinnedSchema, []),
     repos: new Map(
       [...config.repos].map(([repo, base]) => [
         repo,
