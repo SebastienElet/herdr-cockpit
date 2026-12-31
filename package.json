@@ -1,6 +1,6 @@
 {
   "name": "herdr-cockpit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Herdr Cockpit engine: collects tickets and reviews, plans and supervises Herdr Core agents, publishes state for Herdr App.",
   "type": "module",
