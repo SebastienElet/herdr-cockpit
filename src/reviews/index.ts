@@ -4,7 +4,11 @@ import { getGithub, listGithub } from "./github.ts";
 import type { Io } from "../tool.ts";
 import type { RepoConfig } from "../config.ts";
 
-type PullRequestRef = Readonly<{ repo: Repo; number: number }>;
+type PullRequestRef = Readonly<{
+  repo: Repo;
+  config: RepoConfig;
+  number: number;
+}>;
 
 function listReviews(
   repo: Repo,
@@ -18,10 +22,9 @@ function listReviews(
 
 function getPullRequest(
   pr: PullRequestRef,
-  config: RepoConfig,
   io: Io,
 ): Promise<Envelope<PullRequestItem>> {
-  return config.forge === "github"
+  return pr.config.forge === "github"
     ? getGithub(pr.repo, pr.number, io)
     : getBitbucket(pr.repo, pr.number, io);
 }

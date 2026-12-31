@@ -100,7 +100,7 @@ function execute(
     return `reviews-cli: ${command.repo} is not configured in config.toml\n`;
   }
   return command.kind === "get"
-    ? getPullRequest(command, repoConfig, io)
+    ? getPullRequest({ ...command, config: repoConfig }, io)
     : listReviews(command.repo, repoConfig, io);
 }
 
