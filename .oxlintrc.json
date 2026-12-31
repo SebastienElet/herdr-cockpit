@@ -127,7 +127,25 @@
             "from": "package",
             "name": "Database",
             "package": "bun:sqlite"
+          },
+          {
+            "from": "file",
+            "name": [
+              "Repo",
+              "WorkId",
+              "Sha",
+              "Timestamp"
+            ],
+            "path": "src/contracts.ts"
           }
+        ]
+      }
+    ],
+    "eslint/id-length": [
+      "error",
+      {
+        "exceptions": [
+          "v"
         ]
       }
     ]
@@ -148,6 +166,14 @@
       "rules": {
         "eslint/no-magic-numbers": "off",
         "eslint/max-lines-per-function": "off"
+      }
+    },
+    {
+      "files": [
+        "src/contracts.ts"
+      ],
+      "rules": {
+        "typescript/no-unsafe-type-assertion": "off"
       }
     }
   ]

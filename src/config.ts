@@ -1,0 +1,105 @@
+import type { Repo } from "./contracts.ts";
+import { parseRepo } from "./contracts.ts";
+import { readFileSync } from "node:fs";
+import { z } from "zod";
+
+const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
+const LINEAR_TEAM_PATTERN = /^[A-Z][A-Z0-9]*$/u;
+const DEFAULT_MAX_ACTIVE = 3;
+const DEFAULT_NO_PROGRESS_MINUTES = 30;
+
+function linearRoutingMatchesTracker(
+  repo: Readonly<{ tracker: string; linear?: unknown }>,
+): boolean {
+  return (repo.tracker === "linear") === (repo.linear !== undefined);
+}
+
+const repoSchema = z
+  .strictObject({
+    auto_review: z.boolean().default(false),
+    auto_tickets: z.boolean().default(false),
+    checkout: z.string().min(1),
+    forge: z.enum(["github", "bitbucket"]),
+    linear: z
+      .strictObject({
+        team: z.string().regex(LINEAR_TEAM_PATTERN),
+        workspace: z.string().min(1),
+      })
+      .optional(),
+    max_active: z.int().min(0).default(1),
+    preserve_ignored: z.array(z.string().min(1)).default([]),
+    public: z.boolean(),
+    review_template: z.string().min(1).optional(),
+    ticket_template: z.string().min(1).optional(),
+    tracker: z.enum(["github", "linear"]),
+    trusted: z.boolean(),
+  })
+  .refine(linearRoutingMatchesTracker, {
+    error:
+      'linear = { workspace, team } is required exactly when tracker = "linear"',
+    path: ["linear"],
+  });
+
+const configSchema = z.strictObject({
+  max_active: z.int().min(0).default(DEFAULT_MAX_ACTIVE),
+  max_launches_per_tick: z.int().min(0).default(1),
+  no_progress_minutes: z.int().min(1).default(DEFAULT_NO_PROGRESS_MINUTES),
+  paused: z.boolean().default(true),
+  repos: z.record(z.string().regex(REPO_PATTERN), repoSchema).default({}),
+});
+
+type RepoConfig = Readonly<
+  Omit<z.infer<typeof repoSchema>, "linear" | "preserve_ignored"> & {
+    linear?: Readonly<{ team: string; workspace: string }> | undefined;
+    preserve_ignored: readonly string[];
+  }
+>;
+
+interface Config {
+  readonly paused: boolean;
+  readonly max_active: number;
+  readonly max_launches_per_tick: number;
+  readonly no_progress_minutes: number;
+  readonly repos: ReadonlyMap<Repo, RepoConfig>;
+}
+
+type ConfigResult =
+  | { readonly ok: true; readonly config: Config }
+  | { readonly ok: false; readonly error: string };
+
+function parseConfig(text: string): ConfigResult {
+  let document: unknown = null;
+  try {
+    document = Bun.TOML.parse(text);
+  } catch (error) {
+    return { error: `config.toml: ${String(error)}`, ok: false };
+  }
+  const parsed = configSchema.safeParse(document);
+  if (!parsed.success) {
+    return {
+      error: `config.toml: ${z.prettifyError(parsed.error)}`,
+      ok: false,
+    };
+  }
+  const repos = new Map<Repo, RepoConfig>();
+  for (const [name, repo] of Object.entries(parsed.data.repos)) {
+    const key = parseRepo(name);
+    if (key !== null) {
+      repos.set(key, repo);
+    }
+  }
+  return { config: { ...parsed.data, repos }, ok: true };
+}
+
+function loadConfig(path: string): ConfigResult {
+  let text = "";
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (error) {
+    return { error: `config.toml unreadable: ${String(error)}`, ok: false };
+  }
+  return parseConfig(text);
+}
+
+export type { Config, ConfigResult, RepoConfig };
+export { loadConfig, parseConfig };
