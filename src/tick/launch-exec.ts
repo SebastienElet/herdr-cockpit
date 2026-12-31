@@ -1,0 +1,192 @@
+import { EXIT, timestamp } from "../contracts.ts";
+import type { LaunchCommand, ResolvedTarget } from "./launch-target.ts";
+import { reserveRun, updateRun } from "./run-store.ts";
+import type { Database } from "bun:sqlite";
+import type { Io } from "../tool.ts";
+import type { Paths } from "../paths.ts";
+import { ensureWorktree } from "../wt/ensure.ts";
+import { launchTerminal } from "./hc-actions.ts";
+import { renderPrompt } from "../prompts/render.ts";
+import { withLock } from "../lock.ts";
+
+const LOCK_TIMEOUT_SECONDS = 10;
+
+const MAX_NAME_LEN = 32;
+const DEFAULT_TEMPLATE = "agy";
+const RADIX_HEX = 16;
+const HEX_BYTES = 3;
+const BYTE_HEX_LEN = 2;
+
+type ReadyTarget = Extract<ResolvedTarget, { ok: true }>;
+
+interface LaunchContext {
+  readonly command: LaunchCommand;
+  readonly target: ReadyTarget;
+  readonly paths: Paths;
+  readonly database: Database;
+  readonly io: Io;
+}
+
+interface PreparedLaunch {
+  readonly runId: string;
+  readonly prompt: string;
+  readonly entrySkill: string | null;
+  readonly worktree: string;
+}
+
+function makeRunId(now: Readonly<Date>): string {
+  const iso = now
+    .toISOString()
+    .replaceAll(/[-:]/gu, "")
+    .replace(/\.\d+Z$/u, "Z");
+  const bytes = new Uint8Array(HEX_BYTES);
+  crypto.getRandomValues(bytes);
+  const hex = [...bytes]
+    .map((byte) => byte.toString(RADIX_HEX).padStart(BYTE_HEX_LEN, "0"))
+    .join("");
+  return `${iso}-${hex}`;
+}
+
+function shortName(kind: string, key: string): string {
+  const cleaned = `${kind}-${key}`
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9_-]+/gu, "-")
+    .replaceAll(/^-+|-+$/gu, "");
+  return cleaned.slice(0, MAX_NAME_LEN) || `${kind}-agent`;
+}
+
+function templateFor(command: LaunchCommand, target: ReadyTarget): string {
+  if (command.template !== undefined && command.template !== "") {
+    return command.template;
+  }
+  return command.kind === "review"
+    ? (target.repoConfig.review_template ?? DEFAULT_TEMPLATE)
+    : (target.repoConfig.ticket_template ?? DEFAULT_TEMPLATE);
+}
+
+function ensureForLaunch(
+  context: LaunchContext,
+): ReturnType<typeof ensureWorktree> {
+  const { command, database, io, target } = context;
+  const request =
+    command.kind === "review" && target.sha !== null
+      ? {
+          checkout: target.repoConfig.checkout,
+          kind: "review" as const,
+          number: target.prNumber ?? 1,
+          repo: target.repo,
+          sha: target.sha,
+          workKey: command.workId,
+        }
+      : {
+          branch: target.branch,
+          checkout: target.repoConfig.checkout,
+          kind: "branch" as const,
+          repo: target.repo,
+          workKey: command.workId,
+        };
+  return ensureWorktree(request, io, database);
+}
+
+async function spawnAndRecord(
+  context: LaunchContext,
+  prepared: PreparedLaunch,
+): Promise<number> {
+  const { command, database, io, target } = context;
+  const spec = {
+    cwd: prepared.worktree,
+    labels: {
+      kind: command.kind,
+      repo: target.repo,
+      runId: prepared.runId,
+      sha: target.sha ?? undefined,
+      space: command.space,
+      tab: command.tab,
+      workId: command.workId,
+    },
+    name: shortName(command.kind, command.workId),
+    prompt: prepared.prompt,
+    template: templateFor(command, target),
+  };
+  const launched = await launchTerminal(spec, io);
+  if (!launched.ok) {
+    const state = launched.uncertain ? "uncertain" : "abandoned";
+    updateRun(database, {
+      now: timestamp(io.now()),
+      runId: prepared.runId,
+      state,
+    });
+    io.err(`cockpit-tick: ${launched.error}\n`);
+    return launched.uncertain ? EXIT.uncertain : EXIT.source;
+  }
+  updateRun(database, {
+    now: timestamp(io.now()),
+    runId: prepared.runId,
+    state: launched.firstMessageSent ? "active" : "uncertain",
+    terminalId: launched.address,
+  });
+  const payload = {
+    entry_skill: prepared.entrySkill,
+    first_message_sent: launched.firstMessageSent,
+    reason: launched.reason,
+    run_id: prepared.runId,
+    terminal_id: launched.address,
+    v: 1,
+    work_id: command.workId,
+    worktree: prepared.worktree,
+  };
+  io.out(`${JSON.stringify(payload)}\n`);
+  return launched.firstMessageSent ? EXIT.ok : EXIT.uncertain;
+}
+
+async function executeLaunch(context: LaunchContext): Promise<number> {
+  const { command, database, io, paths, target } = context;
+  const runId = makeRunId(io.now());
+  const promptResult = renderPrompt({
+    environment: io.env,
+    kind: command.kind,
+    prompts: target.repoConfig.prompts,
+    variables: {
+      ...target.variables,
+      result_path: `${paths.stateDirectory}/runs/${runId}.json`,
+      verdict_path: `${paths.stateDirectory}/verdicts/${runId}.json`,
+    },
+  });
+  if (!promptResult.ok) {
+    io.err(`cockpit-tick: ${promptResult.error}\n`);
+    return EXIT.usage;
+  }
+  const wt = await ensureForLaunch(context);
+  if (!wt.ok) {
+    io.err(`cockpit-tick: ${wt.message}\n`);
+    return wt.code === "conflict" ? EXIT.conflict : EXIT.source;
+  }
+  const reserved = reserveRun(database, {
+    kind: command.kind,
+    now: timestamp(io.now()),
+    repo: target.repo,
+    runId,
+    sha: target.sha,
+    workId: command.workId,
+  });
+  if (!reserved.ok) {
+    io.err(`cockpit-tick: ${reserved.reason}\n`);
+    return EXIT.conflict;
+  }
+  return spawnAndRecord(context, {
+    entrySkill: promptResult.entrySkill,
+    prompt: promptResult.prompt,
+    runId,
+    worktree: wt.path,
+  });
+}
+
+function withLaunchLock<Result>(
+  lockPath: string,
+  critical: () => Promise<Result>,
+): Promise<Result> {
+  return withLock(lockPath, LOCK_TIMEOUT_SECONDS, critical);
+}
+
+export type { LaunchContext };
+export { executeLaunch, makeRunId, withLaunchLock };
