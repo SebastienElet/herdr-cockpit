@@ -137,8 +137,24 @@
               "Timestamp"
             ],
             "path": "src/contracts.ts"
+          },
+          {
+            "from": "lib",
+            "name": [
+              "ReadonlyMap",
+              "ReadonlySet",
+              "Date"
+            ]
+          },
+          {
+            "from": "package",
+            "name": [
+              "ZodType"
+            ],
+            "package": "zod"
           }
-        ]
+        ],
+        "ignoreInferredTypes": true
       }
     ],
     "eslint/id-length": [
@@ -165,7 +181,10 @@
       ],
       "rules": {
         "eslint/no-magic-numbers": "off",
-        "eslint/max-lines-per-function": "off"
+        "eslint/max-lines-per-function": "off",
+        "import/max-dependencies": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+        "eslint/max-lines": "off"
       }
     },
     {

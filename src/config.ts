@@ -40,12 +40,35 @@ const repoSchema = z
     path: ["linear"],
   });
 
+function linearTeamsAreUnique(
+  repos: Readonly<
+    Record<
+      string,
+      Readonly<{
+        linear?: Readonly<{ team: string; workspace: string }> | undefined;
+      }>
+    >
+  >,
+): boolean {
+  const routes = Object.values(repos).flatMap((repo) =>
+    repo.linear === undefined
+      ? []
+      : [`${repo.linear.workspace}/${repo.linear.team}`],
+  );
+  return new Set(routes).size === routes.length;
+}
+
 const configSchema = z.strictObject({
   max_active: z.int().min(0).default(DEFAULT_MAX_ACTIVE),
   max_launches_per_tick: z.int().min(0).default(1),
   no_progress_minutes: z.int().min(1).default(DEFAULT_NO_PROGRESS_MINUTES),
   paused: z.boolean().default(true),
-  repos: z.record(z.string().regex(REPO_PATTERN), repoSchema).default({}),
+  repos: z
+    .record(z.string().regex(REPO_PATTERN), repoSchema)
+    .default({})
+    .refine(linearTeamsAreUnique, {
+      error: "a Linear workspace/team can route to one repo only",
+    }),
 });
 
 type RepoConfig = Readonly<

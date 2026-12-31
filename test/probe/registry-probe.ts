@@ -11,13 +11,13 @@ const now = (): string => new Date().toISOString();
 function insertBatch(databasePath: string, owner: string, batch: number): void {
   const database = openRegistry(databasePath);
   const insert = database.prepare(
-    "INSERT INTO runs (work_key, attempt, kind, repo, run_id, state, updated_at) VALUES (?, ?, 'ticket', 'probe/repo', ?, 'reserved', ?)",
+    "INSERT INTO runs (work_key, attempt, kind, repo, run_id, state, started_at, updated_at) VALUES (?, ?, 'ticket', 'probe/repo', ?, 'reserved', ?, ?)",
   );
   database
     .transaction(() => {
       for (let row = 0; row < BATCH_SIZE; row += 1) {
         const key = `${owner}-${batch}-${row}`;
-        insert.run(key, 1, key, now());
+        insert.run(key, 1, key, now(), now());
       }
     })
     .immediate();
@@ -56,8 +56,8 @@ async function reserve(
       .get();
     if (existing === null) {
       database.run(
-        "INSERT INTO runs (work_key, attempt, kind, repo, run_id, state, updated_at) VALUES ('shared', 1, 'ticket', 'probe/repo', ?, 'reserved', ?)",
-        [String(process.pid), now()],
+        "INSERT INTO runs (work_key, attempt, kind, repo, run_id, state, started_at, updated_at) VALUES ('shared', 1, 'ticket', 'probe/repo', ?, 'reserved', ?, ?)",
+        [String(process.pid), now(), now()],
       );
     }
     database.close();

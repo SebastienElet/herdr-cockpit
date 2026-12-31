@@ -1,0 +1,160 @@
+import type {
+  Ci,
+  Envelope,
+  Forge,
+  ObservedReview,
+  PullRequestItem,
+  Repo,
+  ReviewDecision,
+  Sha,
+  SourceError,
+  TicketItem,
+  Timestamp,
+  Verdict,
+  WorkId,
+} from "../contracts.ts";
+import type { EffectiveRepo } from "../overrides/store.ts";
+import type { Io } from "../tool.ts";
+
+type RunKind = "ticket" | "review" | "fix" | "arbitrate";
+type RunState =
+  | "reserved"
+  | "launching"
+  | "active"
+  | "finished"
+  | "closed"
+  | "uncertain"
+  | "lost"
+  | "abandoned"
+  | "to_resume";
+
+interface SourceStatus {
+  readonly observed_at: Timestamp | null;
+  readonly ok: boolean;
+  readonly complete: boolean;
+  readonly error: string | null;
+}
+
+interface RunRow {
+  readonly run_id: string;
+  readonly work_id: WorkId;
+  readonly attempt: number;
+  readonly kind: RunKind;
+  readonly repo: Repo;
+  readonly sha: Sha | null;
+  readonly terminal_id: string | null;
+  readonly state: RunState;
+  readonly verdict: Verdict | null;
+  readonly started_at: Timestamp;
+  readonly updated_at: Timestamp;
+}
+
+interface TicketPullRequest {
+  readonly number: number;
+  readonly url: string;
+  readonly head_sha: Sha;
+  readonly ci: Ci;
+  readonly review: ReviewDecision;
+}
+
+interface StateTicket extends TicketItem {
+  readonly run_id: string | null;
+  readonly pr: TicketPullRequest | null;
+}
+
+interface StateReview {
+  readonly work_id: WorkId;
+  readonly forge: Forge;
+  readonly repo: Repo;
+  readonly number: number;
+  readonly title: string;
+  readonly url: string;
+  readonly author: string;
+  readonly head_sha: Sha;
+  readonly is_draft: boolean;
+  readonly ci: Ci;
+  readonly updated_at: Timestamp;
+  readonly run_id: string | null;
+  readonly verdict: ObservedReview | null;
+}
+
+interface QueueEntry {
+  readonly rank: number;
+  readonly work_id: WorkId;
+  readonly kind: "ticket" | "review" | "fix";
+  readonly repo: Repo;
+  readonly title: string;
+  readonly pinned: boolean;
+  readonly launchable: boolean;
+  readonly wait_reason: string | null;
+}
+
+interface RepoCapacity {
+  readonly max_active: number;
+  readonly active: number;
+  readonly public: boolean;
+  readonly auto_tickets: boolean;
+  readonly auto_review: boolean;
+}
+
+interface State {
+  readonly v: 1;
+  readonly generated_at: Timestamp;
+  readonly paused: boolean;
+  readonly capacity: {
+    readonly max_active: number;
+    readonly active: number;
+    readonly repos: Readonly<Record<string, RepoCapacity>>;
+  };
+  readonly sources: {
+    readonly hc: SourceStatus;
+    readonly inbox: SourceStatus;
+    readonly repos: Readonly<
+      Record<
+        string,
+        { readonly forge: SourceStatus; readonly tracker: SourceStatus }
+      >
+    >;
+  };
+  readonly queue: readonly QueueEntry[];
+  readonly tickets: readonly StateTicket[];
+  readonly reviews: readonly StateReview[];
+  readonly runs: readonly RunRow[];
+  readonly interventions: readonly never[];
+  readonly errors: readonly SourceError[];
+}
+
+interface Sources {
+  readonly listReviews: (
+    repo: Repo,
+    config: EffectiveRepo,
+    io: Io,
+  ) => Promise<Envelope<PullRequestItem>>;
+  readonly getPullRequest: (
+    target: {
+      readonly repo: Repo;
+      readonly config: EffectiveRepo;
+      readonly number: number;
+    },
+    io: Io,
+  ) => Promise<Envelope<PullRequestItem>>;
+  readonly listTickets: (
+    repo: Repo,
+    config: EffectiveRepo,
+    io: Io,
+  ) => Promise<Envelope<TicketItem>>;
+}
+
+export type {
+  QueueEntry,
+  RepoCapacity,
+  RunKind,
+  RunRow,
+  RunState,
+  Sources,
+  SourceStatus,
+  State,
+  StateReview,
+  StateTicket,
+  TicketPullRequest,
+};

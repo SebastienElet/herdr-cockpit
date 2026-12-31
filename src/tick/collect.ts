@@ -1,0 +1,222 @@
+import type { EffectiveConfig, EffectiveRepo } from "../overrides/store.ts";
+import type {
+  Envelope,
+  PullRequestItem,
+  Repo,
+  SourceError,
+  TicketItem,
+  WorkId,
+} from "../contracts.ts";
+import type { RunRow, Sources, TicketPullRequest } from "./types.ts";
+import { readRunResult, readVerdict } from "./runs.ts";
+import type { AgentCounts } from "./hc.ts";
+import type { Io } from "../tool.ts";
+import type { VerdictFile } from "./runs.ts";
+import { collectAgents } from "./hc.ts";
+import { timestamp } from "../contracts.ts";
+
+const COLLECTION_BUDGET_MS = 30_000;
+
+interface CollectContext {
+  readonly config: EffectiveConfig;
+  readonly stateDirectory: string;
+  readonly sources: Sources;
+  readonly io: Io;
+}
+
+interface RepoSnapshot {
+  readonly repo: Repo;
+  readonly config: EffectiveRepo;
+  readonly reviews: Envelope<PullRequestItem>;
+  readonly tickets: Envelope<TicketItem>;
+}
+
+interface Snapshot {
+  readonly config: EffectiveConfig;
+  readonly agents: AgentCounts;
+  readonly repos: readonly RepoSnapshot[];
+  readonly runs: readonly RunRow[];
+  readonly ticketPullRequests: ReadonlyMap<WorkId, TicketPullRequest>;
+  readonly verdicts: ReadonlyMap<string, VerdictFile>;
+  readonly errors: readonly SourceError[];
+}
+
+function failedEnvelope<Item>(
+  source: string,
+  message: string,
+  io: Io,
+): Envelope<Item> {
+  return {
+    complete: false,
+    errors: [{ code: "timeout", message, source }],
+    items: [],
+    observed_at: timestamp(io.now()),
+    source,
+    v: 1,
+  };
+}
+
+async function withBudget<Item>(
+  source: string,
+  task: () => Promise<Envelope<Item>>,
+  io: Io,
+): Promise<Envelope<Item>> {
+  const budget = Promise.withResolvers<Envelope<Item>>();
+  const timer = setTimeout(() => {
+    budget.resolve(failedEnvelope(source, "collection exceeded 30 s", io));
+  }, COLLECTION_BUDGET_MS);
+  try {
+    return await Promise.race([
+      task().catch((error: unknown) =>
+        failedEnvelope<Item>(source, String(error), io),
+      ),
+      budget.promise,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function collectRepo(
+  context: CollectContext,
+  repo: Repo,
+  config: EffectiveRepo,
+): Promise<RepoSnapshot> {
+  const { io, sources } = context;
+  const [reviews, tickets] = await Promise.all([
+    withBudget(
+      `forge:${repo}`,
+      () => sources.listReviews(repo, config, io),
+      io,
+    ),
+    withBudget(
+      `tracker:${repo}`,
+      () => sources.listTickets(repo, config, io),
+      io,
+    ),
+  ]);
+  return { config, repo, reviews, tickets };
+}
+
+function latestRuns(runs: readonly RunRow[]): RunRow[] {
+  const seen = new Set<WorkId>();
+  return runs.filter((run) => {
+    if (seen.has(run.work_id)) {
+      return false;
+    }
+    seen.add(run.work_id);
+    return true;
+  });
+}
+
+interface Tracked {
+  readonly pr: TicketPullRequest | null;
+  readonly errors: readonly SourceError[];
+}
+
+async function trackPullRequest(
+  context: CollectContext,
+  run: RunRow,
+): Promise<Tracked> {
+  const result = readRunResult(context.stateDirectory, run.run_id);
+  const config = context.config.repos.get(run.repo);
+  if (result.kind === "invalid") {
+    return { errors: [result.error], pr: null };
+  }
+  if (
+    result.kind === "absent" ||
+    result.value.pr === null ||
+    config === undefined
+  ) {
+    return { errors: [], pr: null };
+  }
+  const target = { config, number: result.value.pr.number, repo: run.repo };
+  const envelope = await withBudget(
+    `forge:${run.repo}`,
+    () => context.sources.getPullRequest(target, context.io),
+    context.io,
+  );
+  const [item] = envelope.items;
+  return {
+    errors: envelope.errors,
+    pr:
+      item === undefined
+        ? null
+        : {
+            ci: item.ci,
+            head_sha: item.head_sha,
+            number: item.number,
+            review: item.review_decision,
+            url: item.url,
+          },
+  };
+}
+
+async function collectTicketPullRequests(
+  context: CollectContext,
+  runs: readonly RunRow[],
+): Promise<{ map: Map<WorkId, TicketPullRequest>; errors: SourceError[] }> {
+  const tracked = latestRuns(runs).filter(
+    (run) => run.kind === "ticket" || run.kind === "fix",
+  );
+  const results = await Promise.all(
+    tracked.map((run) => trackPullRequest(context, run)),
+  );
+  const map = new Map<WorkId, TicketPullRequest>();
+  for (const [index, result] of results.entries()) {
+    const run = tracked[index];
+    if (run !== undefined && result.pr !== null) {
+      map.set(run.work_id, result.pr);
+    }
+  }
+  return { errors: results.flatMap((result) => result.errors), map };
+}
+
+function collectVerdicts(
+  runs: readonly RunRow[],
+  stateDirectory: string,
+): { map: Map<string, VerdictFile>; errors: SourceError[] } {
+  const map = new Map<string, VerdictFile>();
+  const errors: SourceError[] = [];
+  for (const run of latestRuns(runs).filter(
+    (candidate) => candidate.kind === "review",
+  )) {
+    const verdict = readVerdict(stateDirectory, run.run_id);
+    if (verdict.kind === "valid") {
+      map.set(run.run_id, verdict.value);
+    } else if (verdict.kind === "invalid") {
+      errors.push(verdict.error);
+    }
+  }
+  return { errors, map };
+}
+
+async function collect(
+  context: CollectContext,
+  runs: readonly RunRow[],
+): Promise<Snapshot> {
+  const repos = [...context.config.repos];
+  const [agents, snapshots, pullRequests] = await Promise.all([
+    collectAgents(
+      repos.map(([repo]) => repo),
+      context.io,
+    ),
+    Promise.all(
+      repos.map(([repo, config]) => collectRepo(context, repo, config)),
+    ),
+    collectTicketPullRequests(context, runs),
+  ]);
+  const verdicts = collectVerdicts(runs, context.stateDirectory);
+  return {
+    agents,
+    config: context.config,
+    errors: [...pullRequests.errors, ...verdicts.errors],
+    repos: snapshots,
+    runs,
+    ticketPullRequests: pullRequests.map,
+    verdicts: verdicts.map,
+  };
+}
+
+export type { CollectContext, RepoSnapshot, Snapshot };
+export { collect, latestRuns };

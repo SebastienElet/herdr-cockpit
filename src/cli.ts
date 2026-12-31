@@ -2,14 +2,15 @@ import type { Io, Tool } from "./tool.ts";
 import { EXIT } from "./contracts.ts";
 import { basename } from "node:path";
 import { main as issues } from "./issues/main.ts";
+import { liveSources } from "./sources.ts";
 import { main as overrides } from "./overrides/main.ts";
 import packageJson from "../package.json" with { type: "json" };
 import { main as reviews } from "./reviews/main.ts";
-import { main as tick } from "./tick/main.ts";
+import { tick } from "./tick/main.ts";
 
 const TOOLS: Readonly<Record<string, Tool>> = {
   "cockpit-config": overrides,
-  "cockpit-tick": tick,
+  "cockpit-tick": tick(liveSources),
   "issues-cli": issues,
   "reviews-cli": reviews,
 };

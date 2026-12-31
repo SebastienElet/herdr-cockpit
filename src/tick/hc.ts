@@ -1,0 +1,93 @@
+import type { Repo, Timestamp } from "../contracts.ts";
+import type { Io } from "../tool.ts";
+import type { SourceStatus } from "./types.ts";
+import { timestamp } from "../contracts.ts";
+import { z } from "zod";
+
+const HC_TIMEOUT_MS = 3000;
+const IDLE_STATUSES = new Set(["done", "idle"]);
+
+const listing = z.object({
+  terminals: z.array(
+    z.object({
+      address: z.string(),
+      state: z.string(),
+      status: z.string().optional(),
+      template: z.string().optional(),
+    }),
+  ),
+});
+
+interface AgentCounts {
+  readonly status: SourceStatus;
+  readonly active: number;
+  readonly byRepo: ReadonlyMap<Repo, number>;
+}
+
+type Count =
+  | { readonly ok: true; readonly active: number }
+  | { readonly ok: false; readonly error: string };
+
+async function countActive(labels: readonly string[], io: Io): Promise<Count> {
+  const argv = [
+    "hc",
+    "ls",
+    "--json",
+    ...labels.flatMap((label) => ["--label", label]),
+  ];
+  const result = await io.runTool(argv, { timeoutMs: HC_TIMEOUT_MS });
+  if (result.kind !== "ok") {
+    const detail =
+      result.kind === "failed" ? result.stderr.trim() : result.kind;
+    return { error: `hc ls: ${detail}`, ok: false };
+  }
+  let document: unknown = null;
+  try {
+    document = JSON.parse(result.stdout);
+  } catch {
+    return { error: "hc ls: invalid JSON", ok: false };
+  }
+  const parsed = listing.safeParse(document);
+  if (!parsed.success) {
+    return { error: "hc ls: unexpected shape", ok: false };
+  }
+  const active = parsed.data.terminals.filter(
+    (terminal) =>
+      terminal.state === "live" &&
+      (terminal.status ?? terminal.template) !== undefined &&
+      !IDLE_STATUSES.has(terminal.status ?? ""),
+  ).length;
+  return { active, ok: true };
+}
+
+async function collectAgents(
+  repos: readonly Repo[],
+  io: Io,
+): Promise<AgentCounts> {
+  const observedAt: Timestamp = timestamp(io.now());
+  const [global, ...perRepo] = await Promise.all([
+    countActive([], io),
+    ...repos.map((repo) => countActive([`work.repo=${repo}`], io)),
+  ]);
+  const failure = [global, ...perRepo].find(
+    (count) => count !== undefined && !count.ok,
+  );
+  const byRepo = new Map<Repo, number>();
+  for (const [index, repo] of repos.entries()) {
+    const count = perRepo[index];
+    byRepo.set(repo, count !== undefined && count.ok ? count.active : 0);
+  }
+  return {
+    active: global !== undefined && global.ok ? global.active : 0,
+    byRepo,
+    status: {
+      complete: failure === undefined,
+      error: failure !== undefined && !failure.ok ? failure.error : null,
+      observed_at: global !== undefined && global.ok ? observedAt : null,
+      ok: failure === undefined,
+    },
+  };
+}
+
+export type { AgentCounts };
+export { collectAgents };
