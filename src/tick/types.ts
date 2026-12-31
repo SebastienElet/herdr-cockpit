@@ -97,6 +97,32 @@ interface RepoCapacity {
   readonly auto_review: boolean;
 }
 
+type InterventionCategory =
+  | "decision"
+  | "human_action"
+  | "validation"
+  | "external_wait";
+
+type InterventionDelivery =
+  | "none"
+  | "sending"
+  | "sent"
+  | "applied"
+  | "uncertain"
+  | "stale";
+
+interface StateIntervention {
+  readonly fingerprint: string;
+  readonly category: InterventionCategory;
+  readonly origin: "agent" | "product";
+  readonly repo: Repo | null;
+  readonly terminal_id: string | null;
+  readonly title: string;
+  readonly body: string;
+  readonly delivery: InterventionDelivery;
+  readonly observed_at: Timestamp;
+}
+
 interface State {
   readonly v: 1;
   readonly generated_at: Timestamp;
@@ -120,7 +146,7 @@ interface State {
   readonly tickets: readonly StateTicket[];
   readonly reviews: readonly StateReview[];
   readonly runs: readonly RunRow[];
-  readonly interventions: readonly never[];
+  readonly interventions: readonly StateIntervention[];
   readonly errors: readonly SourceError[];
 }
 
@@ -146,6 +172,8 @@ interface Sources {
 }
 
 export type {
+  InterventionCategory,
+  InterventionDelivery,
   QueueEntry,
   RepoCapacity,
   RunKind,
@@ -154,6 +182,7 @@ export type {
   Sources,
   SourceStatus,
   State,
+  StateIntervention,
   StateReview,
   StateTicket,
   TicketPullRequest,

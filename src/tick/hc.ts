@@ -11,21 +11,37 @@ const listing = z.object({
   terminals: z.array(
     z.object({
       address: z.string(),
+      name: z.string().optional(),
       state: z.string(),
       status: z.string().optional(),
       template: z.string().optional(),
+      where: z.string().optional(),
     }),
   ),
 });
+
+interface LiveTerminal {
+  readonly address: string;
+  readonly name?: string | undefined;
+  readonly state: string;
+  readonly status?: string | undefined;
+  readonly template?: string | undefined;
+  readonly where?: string | undefined;
+}
 
 interface AgentCounts {
   readonly status: SourceStatus;
   readonly active: number;
   readonly byRepo: ReadonlyMap<Repo, number>;
+  readonly terminals: readonly LiveTerminal[];
 }
 
 type Count =
-  | { readonly ok: true; readonly active: number }
+  | {
+      readonly ok: true;
+      readonly active: number;
+      readonly terminals: readonly LiveTerminal[];
+    }
   | { readonly ok: false; readonly error: string };
 
 async function countActive(labels: readonly string[], io: Io): Promise<Count> {
@@ -57,7 +73,7 @@ async function countActive(labels: readonly string[], io: Io): Promise<Count> {
       (terminal.status ?? terminal.template) !== undefined &&
       !IDLE_STATUSES.has(terminal.status ?? ""),
   ).length;
-  return { active, ok: true };
+  return { active, ok: true, terminals: parsed.data.terminals };
 }
 
 async function collectAgents(
@@ -86,8 +102,9 @@ async function collectAgents(
       observed_at: global !== undefined && global.ok ? observedAt : null,
       ok: failure === undefined,
     },
+    terminals: global !== undefined && global.ok ? global.terminals : [],
   };
 }
 
-export type { AgentCounts };
+export type { AgentCounts, LiveTerminal };
 export { collectAgents };

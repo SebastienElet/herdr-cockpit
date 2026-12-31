@@ -31,6 +31,7 @@ const pullRequestSchema = z.looseObject({
   }),
   participants: z.array(participant).readonly().optional(),
   source: z.looseObject({
+    branch: z.looseObject({ name: z.string().min(1) }).optional(),
     commit: z.looseObject({ hash: z.string().regex(/^[0-9a-f]{7,40}$/u) }),
   }),
   state: z.enum(["OPEN", "MERGED", "DECLINED", "SUPERSEDED"]),
@@ -113,6 +114,9 @@ async function toItem(
       author: pr.author.nickname ?? pr.author.display_name,
       ci: "unknown",
       forge: "bitbucket",
+      ...(pr.source.branch?.name === undefined
+        ? {}
+        : { head_ref: pr.source.branch.name }),
       head_sha: headSha,
       is_draft: pr.draft ?? false,
       my_review: null,

@@ -10,6 +10,8 @@ import type {
 import type { RunRow, Sources, TicketPullRequest } from "./types.ts";
 import { readRunResult, readVerdict } from "./runs.ts";
 import type { AgentCounts } from "./hc.ts";
+import type { ArbitrationNote } from "./interventions.ts";
+import type { DeliveryRow } from "./run-store.ts";
 import type { Io } from "../tool.ts";
 import type { VerdictFile } from "./runs.ts";
 import { collectAgents } from "./hc.ts";
@@ -39,6 +41,9 @@ interface Snapshot {
   readonly ticketPullRequests: ReadonlyMap<WorkId, TicketPullRequest>;
   readonly verdicts: ReadonlyMap<string, VerdictFile>;
   readonly errors: readonly SourceError[];
+  readonly deliveries?: ReadonlyMap<string, DeliveryRow> | undefined;
+  readonly arbitrations?: readonly ArbitrationNote[] | undefined;
+  readonly stateDirectory?: string | undefined;
 }
 
 function failedEnvelope<Item>(
@@ -114,23 +119,40 @@ interface Tracked {
   readonly errors: readonly SourceError[];
 }
 
+const PR_NUMBER_RE = /\/(?:pull|pull-requests)\/(?<num>[1-9][0-9]*)$/u;
+
+function pullRequestNumber(workId: WorkId): number | null {
+  const num = Number(PR_NUMBER_RE.exec(workId)?.groups?.num ?? "0");
+  return Number.isInteger(num) && num >= 1 ? num : null;
+}
+
+function trackedPrNumber(
+  result: ReturnType<typeof readRunResult>,
+  run: RunRow,
+): number | null {
+  if (result.kind === "valid" && result.value.pr !== null) {
+    return result.value.pr.number;
+  }
+  return run.kind === "fix" ? pullRequestNumber(run.work_id) : null;
+}
+
 async function trackPullRequest(
   context: CollectContext,
   run: RunRow,
 ): Promise<Tracked> {
-  const result = readRunResult(context.stateDirectory, run.run_id);
   const config = context.config.repos.get(run.repo);
+  if (config === undefined) {
+    return { errors: [], pr: null };
+  }
+  const result = readRunResult(context.stateDirectory, run.run_id);
   if (result.kind === "invalid") {
     return { errors: [result.error], pr: null };
   }
-  if (
-    result.kind === "absent" ||
-    result.value.pr === null ||
-    config === undefined
-  ) {
+  const number = trackedPrNumber(result, run);
+  if (number === null) {
     return { errors: [], pr: null };
   }
-  const target = { config, number: result.value.pr.number, repo: run.repo };
+  const target = { config, number, repo: run.repo };
   const envelope = await withBudget(
     `forge:${run.repo}`,
     () => context.sources.getPullRequest(target, context.io),

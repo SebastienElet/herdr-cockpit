@@ -66,6 +66,7 @@ interface PullRequestItem {
   readonly title: string;
   readonly url: string;
   readonly author: string;
+  readonly head_ref?: string | undefined;
   readonly head_sha: Sha;
   readonly is_draft: boolean;
   readonly state: PullRequestState;
