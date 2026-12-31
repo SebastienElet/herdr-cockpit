@@ -1,0 +1,73 @@
+{
+  "data": {
+    "issue": {
+      "identifier": "REP-14",
+      "state": {
+        "type": "backlog",
+        "name": "Backlog"
+      },
+      "relations": {
+        "nodes": [
+          {
+            "type": "blocks",
+            "relatedIssue": {
+              "identifier": "REP-17",
+              "state": {
+                "type": "backlog"
+              }
+            }
+          },
+          {
+            "type": "blocks",
+            "relatedIssue": {
+              "identifier": "REP-16",
+              "state": {
+                "type": "backlog"
+              }
+            }
+          },
+          {
+            "type": "related",
+            "relatedIssue": {
+              "identifier": "REP-31",
+              "state": {
+                "type": "completed"
+              }
+            }
+          },
+          {
+            "type": "related",
+            "relatedIssue": {
+              "identifier": "REP-25",
+              "state": {
+                "type": "completed"
+              }
+            }
+          }
+        ]
+      },
+      "inverseRelations": {
+        "nodes": [
+          {
+            "type": "blocks",
+            "issue": {
+              "identifier": "REP-12",
+              "state": {
+                "type": "backlog"
+              }
+            }
+          },
+          {
+            "type": "blocks",
+            "issue": {
+              "identifier": "REP-13",
+              "state": {
+                "type": "backlog"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

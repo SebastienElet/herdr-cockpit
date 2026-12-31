@@ -1,0 +1,168 @@
+{
+  "v": 1,
+  "generated_at": "2026-12-31T22:30:00Z",
+  "paused": false,
+  "capacity": {
+    "max_active": 3,
+    "active": 2,
+    "repos": {
+      "acme/webapp": { "max_active": 2, "active": 2, "public": false, "auto_tickets": false, "auto_review": false },
+      "acme/billing-api": { "max_active": 1, "active": 0, "public": false, "auto_tickets": false, "auto_review": false }
+    }
+  },
+  "sources": {
+    "hc": { "observed_at": "2026-12-31T22:29:58Z", "ok": true, "complete": true, "error": null },
+    "inbox": { "observed_at": "2026-12-31T22:29:58Z", "ok": true, "complete": true, "error": null },
+    "repos": {
+      "acme/webapp": {
+        "forge": { "observed_at": "2026-12-31T22:29:57Z", "ok": true, "complete": true, "error": null },
+        "tracker": { "observed_at": "2026-12-31T22:29:57Z", "ok": true, "complete": true, "error": null }
+      },
+      "acme/billing-api": {
+        "forge": { "observed_at": "2026-12-31T22:14:02Z", "ok": false, "complete": false, "error": "bkt: no active context" },
+        "tracker": { "observed_at": "2026-12-31T22:29:56Z", "ok": true, "complete": true, "error": null }
+      }
+    }
+  },
+  "queue": [
+    {
+      "rank": 1,
+      "work_id": "linear:REP-10",
+      "kind": "ticket",
+      "repo": "acme/billing-api",
+      "title": "Write the reporting export specification",
+      "pinned": true,
+      "launchable": true,
+      "wait_reason": null
+    },
+    {
+      "rank": 2,
+      "work_id": "github:acme/webapp/issues/18",
+      "kind": "ticket",
+      "repo": "acme/webapp",
+      "title": "Count background workers in the status panel",
+      "pinned": false,
+      "launchable": false,
+      "wait_reason": "acme/webapp: 2/2 actifs"
+    }
+  ],
+  "tickets": [
+    {
+      "work_id": "linear:REP-10",
+      "tracker": "linear",
+      "repo": "acme/billing-api",
+      "key": "REP-10",
+      "title": "Write the reporting export specification",
+      "url": "https://linear.app/acme/issue/REP-10",
+      "state": "ready",
+      "priority": "P1",
+      "blocked_by": [],
+      "updated_at": "2026-12-30T08:40:04.136Z",
+      "run_id": null,
+      "pr": null
+    },
+    {
+      "work_id": "linear:REP-12",
+      "tracker": "linear",
+      "repo": "acme/billing-api",
+      "key": "REP-12",
+      "title": "Build the CSV export",
+      "url": "https://linear.app/acme/issue/REP-12",
+      "state": "blocked",
+      "priority": null,
+      "blocked_by": ["linear:REP-11"],
+      "updated_at": "2026-12-29T22:15:35.007Z",
+      "run_id": null,
+      "pr": null
+    },
+    {
+      "work_id": "github:acme/webapp/issues/17",
+      "tracker": "github",
+      "repo": "acme/webapp",
+      "key": "#17",
+      "title": "Fix the notification retry delay",
+      "url": "https://github.com/acme/webapp/issues/17",
+      "state": "started",
+      "priority": "P2",
+      "blocked_by": [],
+      "updated_at": "2026-12-31T18:21:06Z",
+      "run_id": "20261231T220500Z-c3d4e5",
+      "pr": {
+        "number": 102,
+        "url": "https://github.com/acme/webapp/pull/102",
+        "head_sha": "4a1dfd320b8994044baa09deea0b153f899ef142",
+        "ci": "fail",
+        "review": "pending"
+      }
+    }
+  ],
+  "reviews": [
+    {
+      "work_id": "github:acme/webapp/pull/101",
+      "forge": "github",
+      "repo": "acme/webapp",
+      "number": 101,
+      "title": "Export the audit log as CSV",
+      "url": "https://github.com/acme/webapp/pull/101",
+      "author": "fixture-alice",
+      "head_sha": "66e61dccf9dde509ac81c7d2280b5a7f3d4d1ef3",
+      "is_draft": false,
+      "ci": "pass",
+      "updated_at": "2026-12-31T11:20:41Z",
+      "run_id": "20261231T221500Z-a1b2c3",
+      "verdict": {
+        "value": "changes-needed",
+        "sha": "66e61dccf9dde509ac81c7d2280b5a7f3d4d1ef3",
+        "observed_at": "2026-12-31T22:27:12Z"
+      }
+    }
+  ],
+  "runs": [
+    {
+      "run_id": "20261231T221500Z-a1b2c3",
+      "work_id": "github:acme/webapp/pull/101",
+      "attempt": 1,
+      "kind": "review",
+      "repo": "acme/webapp",
+      "sha": "66e61dccf9dde509ac81c7d2280b5a7f3d4d1ef3",
+      "terminal_id": "t1m",
+      "state": "active",
+      "verdict": "changes-needed",
+      "started_at": "2026-12-31T22:15:00Z",
+      "updated_at": "2026-12-31T22:27:12Z"
+    },
+    {
+      "run_id": "20261231T220500Z-c3d4e5",
+      "work_id": "github:acme/webapp/issues/17",
+      "attempt": 1,
+      "kind": "ticket",
+      "repo": "acme/webapp",
+      "sha": null,
+      "terminal_id": "t1n",
+      "state": "active",
+      "verdict": null,
+      "started_at": "2026-12-31T22:05:00Z",
+      "updated_at": "2026-12-31T22:24:30Z"
+    }
+  ],
+  "interventions": [
+    {
+      "fingerprint": "9f2c4e7a1b3d5f60",
+      "category": "decision",
+      "origin": "agent",
+      "repo": "acme/webapp",
+      "terminal_id": "t1n",
+      "title": "Retry delay: keep 30 s or use exponential backoff?",
+      "body": "The ticket does not say whether the retry delay stays fixed. Option A keeps 30 s; option B uses exponential backoff capped at 5 min.",
+      "delivery": "none",
+      "observed_at": "2026-12-31T22:24:30Z"
+    }
+  ],
+  "errors": [
+    {
+      "source": "forge:acme/billing-api",
+      "code": "auth",
+      "message": "bkt: no active context; run `bkt context use <name>`"
+    }
+  ]
+}

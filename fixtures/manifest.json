@@ -1,0 +1,77 @@
+{
+  "fixtures/gh/pr-list-review-requested.json": {
+    "provenance": "captured-anonymized",
+    "tool": "gh 2.108.0",
+    "captured_at": "2026-12-31",
+    "command": "gh pr list -R <owner/name> --search 'review-requested:@me' --state open --json number,title,url,author,headRefName,headRefOid,baseRefName,isDraft,reviewRequests,reviews,latestReviews,reviewDecision,statusCheckRollup,updatedAt,createdAt,state",
+    "notes": "statusCheckRollup cut from 40 to 6 runs; review bodies rewritten. latestReviews carries empty id and commit.oid: only reviews[] gives the reviewed SHA."
+  },
+  "fixtures/gh/issue-list-assigned.json": {
+    "provenance": "composed-anonymized",
+    "tool": "gh 2.108.0",
+    "captured_at": "2026-12-31",
+    "command": "gh issue list -R <owner/name> --assignee @me --state open --json number,title,url,state,labels,assignees,blockedBy,blocking,parent,updatedAt,createdAt,milestone",
+    "notes": "Issue 42 comes from the same query without --assignee, with assignees set to the fixture user, to cover a non-empty blockedBy."
+  },
+  "fixtures/linear/issue-mine.json": {
+    "provenance": "captured-anonymized",
+    "tool": "linear 4.3.1",
+    "captured_at": "2026-12-31",
+    "command": "linear --workspace <slug> issue mine --team <KEY> --json --all-states --limit 5",
+    "notes": "inverseRelations already lists blockers (type blocks) without a linear api call. priority 0 means no priority."
+  },
+  "fixtures/linear/issue-mine-empty.json": {
+    "provenance": "captured",
+    "tool": "linear 4.3.1",
+    "captured_at": "2026-12-31",
+    "command": "linear --workspace <slug> issue mine --team <KEY> --json --all-states --limit 5",
+    "notes": "Exit 0 with no assigned issue."
+  },
+  "fixtures/linear/issue-mine-no-team.stderr": {
+    "provenance": "captured",
+    "tool": "linear 4.3.1",
+    "captured_at": "2026-12-31",
+    "command": "linear issue mine --json",
+    "notes": "Exit 2, empty stdout, when no --team is given and no default team is configured."
+  },
+  "fixtures/linear/api-issue-relations.json": {
+    "provenance": "captured-anonymized",
+    "tool": "linear 4.3.1",
+    "captured_at": "2026-12-31",
+    "command": "linear api 'query($id:String!){ issue(id:$id){ identifier state{type name} relations{nodes{type relatedIssue{identifier state{type}}}} inverseRelations{nodes{type issue{identifier state{type}}}} } }' --variable id=<KEY-N>",
+    "notes": "relations holds issues this one blocks; inverseRelations holds its blockers."
+  },
+  "fixtures/bkt/pr-list-reviewer.json": {
+    "provenance": "synthetic-from-source",
+    "tool": "bkt 0.47.1",
+    "captured_at": "2026-12-31",
+    "command": "bkt pr list --reviewer --repo <slug> --json",
+    "notes": "No Bitbucket context is configured on the capture machine. Shape derived from avivsinai/bitbucket-cli v0.47.1 (pkg/cmd/pr/pr.go runList cloud payload, pkg/bbcloud/pullrequests.go PullRequest). Bitbucket Cloud returns abbreviated commit hashes in listings."
+  },
+  "fixtures/bkt/pr-list-reviewer-no-context.stderr": {
+    "provenance": "captured",
+    "tool": "bkt 0.47.1",
+    "captured_at": "2026-12-31",
+    "command": "bkt pr list --reviewer --repo <slug> --json",
+    "notes": "Exit 1, empty stdout, without a Bitbucket context."
+  },
+  "fixtures/hc/ls-all.json": {
+    "provenance": "captured-anonymized",
+    "tool": "hc 0.1.23",
+    "captured_at": "2026-12-31",
+    "command": "hc ls --all --json",
+    "notes": "One terminal per (state, status, agent, reason) combination out of 35; cwd and where rewritten. Absent keys are omitted, not null. No terminal carried labels at capture time."
+  },
+  "fixtures/state/state.json": {
+    "provenance": "synthetic",
+    "schema": "schemas/state.schema.json"
+  },
+  "fixtures/verdicts/20261231T221500Z-a1b2c3.json": {
+    "provenance": "synthetic",
+    "schema": "schemas/verdict.schema.json"
+  },
+  "fixtures/runs/20261231T220500Z-c3d4e5.json": {
+    "provenance": "synthetic",
+    "schema": "schemas/run.schema.json"
+  }
+}

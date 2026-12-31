@@ -1,0 +1,157 @@
+[
+  {
+    "author": {
+      "id": "MDQ6VXNlcjEwMDAwMDAx",
+      "is_bot": false,
+      "login": "fixture-alice",
+      "name": "Alice Example"
+    },
+    "baseRefName": "main",
+    "createdAt": "2026-12-28T17:13:54Z",
+    "headRefName": "fixture-alice/101-export-audit-log",
+    "headRefOid": "66e61dccf9dde509ac81c7d2280b5a7f3d4d1ef3",
+    "isDraft": false,
+    "latestReviews": [
+      {
+        "id": "",
+        "author": {
+          "login": "fixture-bob"
+        },
+        "authorAssociation": "MEMBER",
+        "body": "Thanks for this PR. CI is green on `4a1dfd3`.\n\n2 inline comments, summarised below.\n",
+        "submittedAt": "2026-12-29T11:08:09Z",
+        "includesCreatedEdit": false,
+        "reactionGroups": [],
+        "state": "COMMENTED",
+        "commit": {
+          "oid": ""
+        }
+      },
+      {
+        "id": "",
+        "author": {
+          "login": "copilot-pull-request-reviewer"
+        },
+        "authorAssociation": "NONE",
+        "body": "Copilot was unable to review this pull request because the user who requested the review has insufficient remaining quota.",
+        "submittedAt": "2026-12-28T19:13:34Z",
+        "includesCreatedEdit": false,
+        "reactionGroups": [],
+        "state": "COMMENTED",
+        "commit": {
+          "oid": ""
+        }
+      }
+    ],
+    "number": 101,
+    "reviewDecision": "REVIEW_REQUIRED",
+    "reviewRequests": [
+      {
+        "__typename": "User",
+        "login": "fixture-me"
+      },
+      {
+        "__typename": "User",
+        "login": "fixture-carol"
+      }
+    ],
+    "reviews": [
+      {
+        "id": "PRR_fixture0002",
+        "author": {
+          "login": "copilot-pull-request-reviewer"
+        },
+        "authorAssociation": "NONE",
+        "body": "Copilot was unable to review this pull request because the user who requested the review has insufficient remaining quota.",
+        "submittedAt": "2026-12-28T19:13:34Z",
+        "includesCreatedEdit": false,
+        "reactionGroups": [],
+        "state": "COMMENTED",
+        "commit": {
+          "oid": "4a1dfd320b8994044baa09deea0b153f899ef142"
+        }
+      },
+      {
+        "id": "PRR_fixture0003",
+        "author": {
+          "login": "fixture-bob"
+        },
+        "authorAssociation": "MEMBER",
+        "body": "Thanks for this PR. CI is green on `4a1dfd3`.\n\n2 inline comments, summarised below.\n",
+        "submittedAt": "2026-12-29T11:08:09Z",
+        "includesCreatedEdit": false,
+        "reactionGroups": [],
+        "state": "COMMENTED",
+        "commit": {
+          "oid": "4a1dfd320b8994044baa09deea0b153f899ef142"
+        }
+      }
+    ],
+    "state": "OPEN",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-31T11:11:15Z",
+        "conclusion": "SKIPPED",
+        "detailsUrl": "https://github.com/acme/webapp/actions/runs/1000000000/job/200000000",
+        "name": "auto-merge",
+        "startedAt": "2026-12-31T11:11:15Z",
+        "status": "COMPLETED",
+        "workflowName": "Dependabot auto-merge"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-31T11:11:16Z",
+        "conclusion": "SKIPPED",
+        "detailsUrl": "https://github.com/acme/webapp/actions/runs/1000000001/job/200000001",
+        "name": "ready",
+        "startedAt": "2026-12-31T11:11:16Z",
+        "status": "COMPLETED",
+        "workflowName": "PR readiness"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-31T11:12:43Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/acme/webapp/actions/runs/1000000002/job/200000002",
+        "name": "changes",
+        "startedAt": "2026-12-31T11:12:20Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-31T11:26:30Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/acme/webapp/actions/runs/1000000003/job/200000003",
+        "name": "test (unit)",
+        "startedAt": "2026-12-31T11:19:12Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-31T11:23:32Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/acme/webapp/actions/runs/1000000004/job/200000004",
+        "name": "test (integration)",
+        "startedAt": "2026-12-31T11:19:18Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-31T11:21:22Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/acme/webapp/actions/runs/1000000005/job/200000005",
+        "name": "typecheck",
+        "startedAt": "2026-12-31T11:19:12Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      }
+    ],
+    "title": "Export the audit log as CSV",
+    "updatedAt": "2026-12-31T11:11:12Z",
+    "url": "https://github.com/acme/webapp/pull/101"
+  }
+]
