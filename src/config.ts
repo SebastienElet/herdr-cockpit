@@ -14,6 +14,18 @@ function linearRoutingMatchesTracker(
   return (repo.tracker === "linear") === (repo.linear !== undefined);
 }
 
+const promptsSchema = z
+  .strictObject({
+    entry_skill: z.string().min(1).optional(),
+    fix: z.string().min(1).optional(),
+    fix_append: z.string().min(1).optional(),
+    review: z.string().min(1).optional(),
+    review_append: z.string().min(1).optional(),
+    ticket: z.string().min(1).optional(),
+    ticket_append: z.string().min(1).optional(),
+  })
+  .optional();
+
 const repoSchema = z
   .strictObject({
     auto_review: z.boolean().default(false),
@@ -28,6 +40,7 @@ const repoSchema = z
       .optional(),
     max_active: z.int().min(0).default(1),
     preserve_ignored: z.array(z.string().min(1)).default([]),
+    prompts: promptsSchema,
     public: z.boolean(),
     review_template: z.string().min(1).optional(),
     ticket_template: z.string().min(1).optional(),
@@ -71,10 +84,16 @@ const configSchema = z.strictObject({
     }),
 });
 
+type RepoPromptsConfig = Readonly<NonNullable<z.infer<typeof promptsSchema>>>;
+
 type RepoConfig = Readonly<
-  Omit<z.infer<typeof repoSchema>, "linear" | "preserve_ignored"> & {
+  Omit<
+    z.infer<typeof repoSchema>,
+    "linear" | "preserve_ignored" | "prompts"
+  > & {
     linear?: Readonly<{ team: string; workspace: string }> | undefined;
     preserve_ignored: readonly string[];
+    prompts?: RepoPromptsConfig | undefined;
   }
 >;
 
@@ -124,5 +143,5 @@ function loadConfig(path: string): ConfigResult {
   return parseConfig(text);
 }
 
-export type { Config, ConfigResult, RepoConfig };
+export type { Config, ConfigResult, RepoConfig, RepoPromptsConfig };
 export { loadConfig, parseConfig };
