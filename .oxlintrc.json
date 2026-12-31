@@ -130,6 +130,14 @@
           }
         ]
       }
+    ],
+    "eslint/id-length": [
+      "error",
+      {
+        "exceptions": [
+          "v"
+        ]
+      }
     ]
   },
   "overrides": [
@@ -148,6 +156,14 @@
       "rules": {
         "eslint/no-magic-numbers": "off",
         "eslint/max-lines-per-function": "off"
+      }
+    },
+    {
+      "files": [
+        "src/contracts.ts"
+      ],
+      "rules": {
+        "typescript/no-unsafe-type-assertion": "off"
       }
     }
   ]
