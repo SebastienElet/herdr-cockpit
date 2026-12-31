@@ -13,6 +13,7 @@ const listing = z.object({
       address: z.string(),
       state: z.string(),
       status: z.string().optional(),
+      template: z.string().optional(),
     }),
   ),
 });
@@ -53,8 +54,8 @@ async function countActive(labels: readonly string[], io: Io): Promise<Count> {
   const active = parsed.data.terminals.filter(
     (terminal) =>
       terminal.state === "live" &&
-      terminal.status !== undefined &&
-      !IDLE_STATUSES.has(terminal.status),
+      (terminal.status ?? terminal.template) !== undefined &&
+      !IDLE_STATUSES.has(terminal.status ?? ""),
   ).length;
   return { active, ok: true };
 }

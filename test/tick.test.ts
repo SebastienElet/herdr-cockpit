@@ -36,6 +36,7 @@ const must = <Value>(value: Value | null): Value => {
 
 const WEBAPP = must(parseRepo("acme/webapp"));
 const BILLING = must(parseRepo("acme/billing-api"));
+const SITE = must(parseRepo("acme/site"));
 const SHA = must(parseSha("66e61dccf9dde509ac81c7d2280b5a7f3d4d1ef3"));
 const PR_SHA = must(parseSha("4a1dfd320b8994044baa09deea0b153f899ef142"));
 const AT = must(parseTimestamp("2026-12-31T22:00:00Z"));
@@ -51,6 +52,14 @@ tracker = "github"
 public = false
 trusted = true
 max_active = 2
+
+[repos."acme/site"]
+checkout = "~/Code/site"
+forge = "github"
+tracker = "github"
+public = true
+trusted = true
+auto_review = true
 
 [repos."acme/billing-api"]
 checkout = "~/Code/billing-api"
@@ -124,6 +133,7 @@ const hcListing: RunTool = (argv): Promise<ToolResult> => {
         { address: "t1", state: "live", status: "working" },
         { address: "t2", state: "live", status: "done" },
         { address: "t3", state: "live" },
+        { address: "t4", state: "live", template: "codex" },
       ];
   return Promise.resolve({
     kind: "ok",
@@ -191,7 +201,7 @@ describe("cockpit-tick once --read-only", () => {
     );
     const { code, state } = await runTick(healthySources());
     expect(code).toBe(0);
-    expect(state.capacity.active).toBe(1);
+    expect(state.capacity.active).toBe(2);
     expect(state.capacity.repos[WEBAPP]?.active).toBe(1);
     const tracked = state.tickets.find(
       (item) => item.work_id === workId.githubIssue(WEBAPP, 17),
@@ -208,10 +218,13 @@ describe("cockpit-tick once --read-only", () => {
       state.queue.map((entry) => [entry.work_id, entry.wait_reason]),
     ).toEqual([
       [workId.githubIssue(BILLING, 18), "Plafond dépôt atteint (1/1)"],
+      [workId.githubIssue(SITE, 18), "Plafond dépôt atteint (1/1)"],
       [workId.githubIssue(WEBAPP, 18), null],
-      [workId.githubPullRequest(BILLING, 101), "Plafond dépôt atteint (1/1)"],
-      [workId.githubPullRequest(WEBAPP, 101), "Plafond dépôt atteint (2/2)"],
-      [workId.githubIssue(BILLING, 17), "Plafond dépôt atteint (1/1)"],
+      [workId.githubPullRequest(BILLING, 101), "Plafond ce Mac atteint (3/3)"],
+      [workId.githubPullRequest(SITE, 101), "Plafond ce Mac atteint (3/3)"],
+      [workId.githubPullRequest(WEBAPP, 101), "Plafond ce Mac atteint (3/3)"],
+      [workId.githubIssue(BILLING, 17), "Plafond ce Mac atteint (3/3)"],
+      [workId.githubIssue(SITE, 17), "Plafond ce Mac atteint (3/3)"],
     ]);
     expect(readFileSync(configPath(), "utf8")).toBe(CONFIG);
   });
@@ -288,6 +301,15 @@ describe("cockpit-config", () => {
     expect(await config("set", "repo.acme/webapp.auto_review", "true")).toBe(0);
     expect(await config("unset", "repo.acme/webapp.auto_review")).toBe(0);
     expect(readFileSync(configPath(), "utf8")).toBe(CONFIG);
+  });
+
+  test("keeps auto_review off on public or untrusted repos", async () => {
+    expect(await config("set", "repo.acme/site.auto_review", "true")).toBe(2);
+    expect(await config("set", "repo.acme/site.auto_review", "false")).toBe(0);
+    expect(await config("set", "repo.acme/webapp.auto_review", "true")).toBe(0);
+    const { state } = await runTick(healthySources());
+    expect(state.capacity.repos[SITE]?.auto_review).toBe(false);
+    expect(state.capacity.repos[WEBAPP]?.auto_review).toBe(true);
   });
 
   test("overrides win over config.toml and pins lead the queue", async () => {

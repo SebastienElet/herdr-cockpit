@@ -12,6 +12,10 @@ const countSchema = z.int().min(0);
 const flagSchema = z.boolean();
 const pinnedSchema = z.array(z.string().min(1)).max(MAX_PINNED);
 
+const lockedOffSchema = z.literal(false, {
+  error: "auto_review stays off on public or untrusted repos",
+});
+
 const GLOBAL_KEYS = new Map<string, z.ZodType>([
   ["max_active", countSchema],
   ["paused", flagSchema],
@@ -39,6 +43,10 @@ type KeyCheck =
   | { readonly ok: true; readonly schema: z.ZodType }
   | { readonly ok: false; readonly protected: boolean; readonly error: string };
 
+function reviewable(repo: RepoConfig | undefined): boolean {
+  return repo !== undefined && !repo.public && repo.trusted;
+}
+
 function refuse(error: string, isProtected = false): KeyCheck {
   return { error, ok: false, protected: isProtected };
 }
@@ -54,6 +62,9 @@ function checkRepoKey(
   const repo = parseRepo(repoName);
   if (repo === null || !config.repos.has(repo)) {
     return refuse(`unknown repo in config.toml: ${repoName}`);
+  }
+  if (field === "auto_review" && !reviewable(config.repos.get(repo))) {
+    return { ok: true, schema: lockedOffSchema };
   }
   const schema = REPO_KEYS.get(field);
   return schema === undefined
@@ -127,7 +138,7 @@ function effectiveRepo(
   };
   return {
     ...base,
-    auto_review: autoReview.value,
+    auto_review: autoReview.value && reviewable(base),
     auto_tickets: autoTickets.value,
     max_active: maxActive.value,
     overridden: Object.entries(fields)

@@ -38,7 +38,10 @@ function set(context: Context, key: string, raw: string): number {
   const json = parseJson(raw);
   const parsed = json.ok ? check.schema.safeParse(json.value) : null;
   if (parsed === null || !parsed.success) {
-    context.io.err(`cockpit-config: invalid value for ${key}: ${raw}\n`);
+    const reason = parsed?.error.issues[0]?.message ?? "not JSON";
+    context.io.err(
+      `cockpit-config: invalid value for ${key}: ${raw} (${reason})\n`,
+    );
     return EXIT.usage;
   }
   context.database
