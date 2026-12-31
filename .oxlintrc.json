@@ -118,7 +118,19 @@
     "unicorn/no-array-reduce": "off",
     "unicorn/no-null": "off",
     "unicorn/no-process-exit": "off",
-    "unicorn/number-literal-case": "off"
+    "unicorn/number-literal-case": "off",
+    "typescript/prefer-readonly-parameter-types": [
+      "error",
+      {
+        "allow": [
+          {
+            "from": "package",
+            "name": "Database",
+            "package": "bun:sqlite"
+          }
+        ]
+      }
+    ]
   },
   "overrides": [
     {
@@ -134,7 +146,8 @@
         "test/**/*.ts"
       ],
       "rules": {
-        "eslint/no-magic-numbers": "off"
+        "eslint/no-magic-numbers": "off",
+        "eslint/max-lines-per-function": "off"
       }
     }
   ]
