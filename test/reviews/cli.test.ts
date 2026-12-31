@@ -50,7 +50,7 @@ async function exitOf(
 }
 
 const github = [
-  when(["gh", "api", "user"], ok("fixture-me\n")),
+  when(["gh", "api", "user"], ok(JSON.stringify({ login: "fixture-me" }))),
   when(["gh", "pr", "list"], ok(listed)),
 ];
 const bitbucketDown = when(

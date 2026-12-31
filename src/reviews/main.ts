@@ -7,124 +7,104 @@ import { loadConfig } from "../config.ts";
 import { parseArgs } from "node:util";
 import { resolvePaths } from "../paths.ts";
 
-const USAGE = `Usage: reviews-cli list --repo <owner/name> --json
-       reviews-cli list --all --json
+const USAGE = `Usage: reviews-cli list (--repo <owner/name> | --all) --json
        reviews-cli get --repo <owner/name> --number <n> --json
 `;
 const UNREACHABLE = new Set(["auth", "source", "timeout"]);
-const ARGUMENTS = {
-  allowPositionals: true,
-  options: {
-    all: { type: "boolean" },
-    json: { type: "boolean" },
-    number: { type: "string" },
-    repo: { type: "string" },
-  },
-  strict: true,
+const OPTIONS = {
+  all: { type: "boolean" },
+  json: { type: "boolean" },
+  number: { type: "string" },
+  repo: { type: "string" },
 } as const;
 
-type Command =
-  | { readonly kind: "list"; readonly repo: Repo | "all" }
-  | { readonly kind: "get"; readonly repo: Repo; readonly number: number };
+type Command = Readonly<{ verb: string; repo: Repo | null; number: number }>;
+type Repos = readonly (readonly [Repo, RepoConfig])[];
 
 function parseCommand(argv: readonly string[]): Command | null {
-  let parsed: ReturnType<typeof parseArgs<typeof ARGUMENTS>> | null = null;
   try {
-    parsed = parseArgs({ ...ARGUMENTS, args: [...argv] });
+    const { positionals, values } = parseArgs({
+      allowPositionals: true,
+      args: [...argv],
+      options: OPTIONS,
+      strict: true,
+    });
+    const [verb = "", ...extra] = positionals;
+    const repo = parseRepo(values.repo ?? "");
+    const number = Number(values.number ?? Number.NaN);
+    const list =
+      verb === "list" &&
+      (values.all === true) !== (repo !== null) &&
+      Number.isNaN(number);
+    const get =
+      verb === "get" &&
+      repo !== null &&
+      Number.isSafeInteger(number) &&
+      number > 0 &&
+      values.all !== true;
+    return extra.length === 0 && (list || get) ? { number, repo, verb } : null;
   } catch {
     return null;
   }
-  const { positionals, values } = parsed;
-  const repo = parseRepo(values.repo ?? "");
-  const number = Number(values.number);
-  const [verb, ...extra] = positionals;
-  const all = values.all === true;
-  if (extra.length > 0) {
-    return null;
-  }
-  if (
-    verb === "list" &&
-    all !== (repo !== null) &&
-    values.number === undefined
-  ) {
-    return { kind: "list", repo: repo ?? "all" };
-  }
-  const validNumber = Number.isSafeInteger(number) && number > 0;
-  return verb === "get" && repo !== null && validNumber && !all
-    ? { kind: "get", number, repo }
-    : null;
 }
 
-function exitCode(result: Envelope<PullRequestItem>, sources: number): number {
-  if (result.complete) {
-    return EXIT.ok;
-  }
-  const unreachable = new Set(
-    result.errors
-      .filter((error) => UNREACHABLE.has(error.code))
-      .map((error) => error.source),
-  );
-  const allDown = unreachable.size >= sources && result.items.length === 0;
-  return allDown ? EXIT.source : EXIT.partial;
-}
-
-type Repos = readonly (readonly [Repo, RepoConfig])[];
-
-async function listAll(
-  repos: Repos,
-  io: Io,
-): Promise<Envelope<PullRequestItem>> {
-  const envelopes = await Promise.all(
-    repos.map(([repo, repoConfig]) => listReviews(repo, repoConfig, io)),
-  );
-  return {
-    complete: envelopes.every((each) => each.complete),
-    errors: envelopes.flatMap((each) => each.errors),
-    items: envelopes.flatMap((each) => each.items),
-    observed_at: timestamp(io.now()),
-    source: "forge:*",
-    v: 1,
-  };
-}
-
-function execute(
+async function collect(
   command: Command,
   repos: Repos,
   io: Io,
-): Promise<Envelope<PullRequestItem>> | string {
-  if (command.repo === "all") {
-    return listAll(repos, io);
-  }
-  const repoConfig = repos.find(([repo]) => repo === command.repo)?.[1];
-  if (repoConfig === undefined) {
-    return `reviews-cli: ${command.repo} is not configured in config.toml\n`;
-  }
-  return command.kind === "get"
-    ? getPullRequest({ ...command, config: repoConfig }, io)
-    : listReviews(command.repo, repoConfig, io);
+): Promise<Envelope<PullRequestItem>> {
+  const selected = repos.filter(
+    ([repo]) => command.repo === null || repo === command.repo,
+  );
+  const envelopes = await Promise.all(
+    selected.map(([repo, config]) =>
+      command.verb === "get"
+        ? getPullRequest({ config, number: command.number, repo }, io)
+        : listReviews(repo, config, io),
+    ),
+  );
+  const [only] = envelopes;
+  return command.repo !== null && only !== undefined
+    ? only
+    : {
+        complete: envelopes.every((each) => each.complete),
+        errors: envelopes.flatMap((each) => each.errors),
+        items: envelopes.flatMap((each) => each.items),
+        observed_at: timestamp(io.now()),
+        source: "forge:*",
+        v: 1,
+      };
 }
 
 const main: Tool = async (argv, io) => {
   const command = parseCommand(argv);
-  if (command === null) {
-    io.err(USAGE);
+  const loaded =
+    command === null ? null : loadConfig(resolvePaths(io.env).config);
+  const repos: Repos = loaded?.ok === true ? [...loaded.config.repos] : [];
+  const target = command?.repo ?? null;
+  const unknown = target !== null && !repos.some(([repo]) => repo === target);
+  if (command === null || loaded?.ok !== true || unknown) {
+    const reason =
+      loaded?.ok === false
+        ? loaded.error
+        : `${target ?? ""} is not configured in config.toml`;
+    io.err(command === null ? USAGE : `reviews-cli: ${reason}\n`);
     return EXIT.usage;
   }
-  const loaded = loadConfig(resolvePaths(io.env).config);
-  if (!loaded.ok) {
-    io.err(`reviews-cli: ${loaded.error}\n`);
-    return EXIT.usage;
-  }
-  const repos: Repos = [...loaded.config.repos];
-  const pending = execute(command, repos, io);
-  if (typeof pending === "string") {
-    io.err(pending);
-    return EXIT.usage;
-  }
-  const result = await pending;
+  const result = await collect(command, repos, io);
   io.out(`${JSON.stringify(result)}\n`);
-  const sources = command.repo === "all" ? repos.length : 1;
-  return exitCode(result, sources);
+  const down = new Set(
+    result.errors
+      .filter((error) => UNREACHABLE.has(error.code))
+      .map((error) => error.source),
+  );
+  const sources = command.repo === null ? repos.length : 1;
+  if (result.complete) {
+    return EXIT.ok;
+  }
+  return down.size >= sources && result.items.length === 0
+    ? EXIT.source
+    : EXIT.partial;
 };
 
 export { main };

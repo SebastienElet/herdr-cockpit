@@ -10,23 +10,24 @@ type PullRequestRef = Readonly<{
   number: number;
 }>;
 
+const ADAPTERS = {
+  bitbucket: { get: getBitbucket, list: listBitbucket },
+  github: { get: getGithub, list: listGithub },
+} as const;
+
 function listReviews(
   repo: Repo,
   config: RepoConfig,
   io: Io,
 ): Promise<Envelope<PullRequestItem>> {
-  return config.forge === "github"
-    ? listGithub(repo, io)
-    : listBitbucket(repo, io);
+  return ADAPTERS[config.forge].list(repo, io);
 }
 
 function getPullRequest(
   pr: PullRequestRef,
   io: Io,
 ): Promise<Envelope<PullRequestItem>> {
-  return pr.config.forge === "github"
-    ? getGithub(pr.repo, pr.number, io)
-    : getBitbucket(pr.repo, pr.number, io);
+  return ADAPTERS[pr.config.forge].get(pr.repo, pr.number, io);
 }
 
 export type { PullRequestRef };

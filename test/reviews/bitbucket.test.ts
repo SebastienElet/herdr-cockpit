@@ -50,12 +50,12 @@ describe("Bitbucket review-requested pull requests (shape derived from bkt sourc
       "pr",
       "list",
       "--reviewer",
+      "--limit",
+      "501",
       "--workspace",
       "acme",
       "--repo",
       "billing-api",
-      "--limit",
-      "501",
       "--json",
     ]);
   });

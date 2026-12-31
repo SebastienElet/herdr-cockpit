@@ -12,7 +12,7 @@ const LIST_CAP = 500;
 const listed = await fixture("gh/pr-list-review-requested.json");
 const [captured] = listedPullRequests;
 const viewer = (login: string): ReturnType<typeof when> =>
-  when(["gh", "api", "user"], ok(`${login}\n`));
+  when(["gh", "api", "user"], ok(JSON.stringify({ login })));
 const prList = (stdout: string): ReturnType<typeof when> =>
   when(["gh", "pr", "list"], ok(stdout));
 
