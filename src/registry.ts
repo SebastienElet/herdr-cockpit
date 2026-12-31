@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS runs (
   terminal_id TEXT,
   state TEXT NOT NULL,
   verdict TEXT,
+  started_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (work_key, attempt)
 ) STRICT;

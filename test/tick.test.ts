@@ -1,0 +1,304 @@
+import type {
+  Envelope,
+  PullRequestItem,
+  Repo,
+  TicketItem,
+} from "../src/contracts.ts";
+import type { RunTool, ToolResult } from "../src/process.ts";
+import type { Sources, State } from "../src/tick/types.ts";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import {
+  parseRepo,
+  parseSha,
+  parseTimestamp,
+  workId,
+} from "../src/contracts.ts";
+import { captureIo } from "./support.ts";
+import { join } from "node:path";
+import { openRegistry } from "../src/registry.ts";
+import { run } from "../src/cli.ts";
+import { tick } from "../src/tick/main.ts";
+import { tmpdir } from "node:os";
+
+const must = <Value>(value: Value | null): Value => {
+  if (value === null) {
+    throw new Error("invalid fixture value");
+  }
+  return value;
+};
+
+const WEBAPP = must(parseRepo("acme/webapp"));
+const BILLING = must(parseRepo("acme/billing-api"));
+const SHA = must(parseSha("66e61dccf9dde509ac81c7d2280b5a7f3d4d1ef3"));
+const PR_SHA = must(parseSha("4a1dfd320b8994044baa09deea0b153f899ef142"));
+const AT = must(parseTimestamp("2026-12-31T22:00:00Z"));
+const RUN_ID = "20261231T220500Z-c3d4e5";
+
+const CONFIG = `# kept verbatim
+paused = false
+
+[repos."acme/webapp"]
+checkout = "~/Code/webapp"
+forge = "github"
+tracker = "github"
+public = false
+trusted = true
+max_active = 2
+
+[repos."acme/billing-api"]
+checkout = "~/Code/billing-api"
+forge = "bitbucket"
+tracker = "linear"
+public = false
+trusted = true
+linear = { workspace = "acme", team = "REP" }
+`;
+
+let home = "";
+
+const env = (): Record<string, string> => ({
+  XDG_CONFIG_HOME: join(home, "config"),
+  XDG_STATE_HOME: join(home, "state"),
+});
+const stateDirectory = (): string => join(home, "state", "herdr-cockpit");
+const configPath = (): string =>
+  join(home, "config", "herdr-cockpit", "config.toml");
+
+function envelope<Item>(
+  source: string,
+  items: readonly Item[],
+): Envelope<Item> {
+  return { complete: true, errors: [], items, observed_at: AT, source, v: 1 };
+}
+
+function pullRequest(repo: Repo, number: number, sha = SHA): PullRequestItem {
+  return {
+    author: "fixture-alice",
+    ci: "pass",
+    forge: "github",
+    head_sha: sha,
+    is_draft: false,
+    my_review: null,
+    number,
+    repo,
+    review_decision: "pending",
+    state: "open",
+    title: `PR ${number}`,
+    updated_at: AT,
+    url: `https://github.com/${repo}/pull/${number}`,
+    work_id: workId.githubPullRequest(repo, number),
+  };
+}
+
+function ticket(
+  repo: Repo,
+  number: number,
+  priority: TicketItem["priority"],
+): TicketItem {
+  return {
+    blocked_by: [],
+    key: `#${number}`,
+    priority,
+    repo,
+    state: "ready",
+    title: `Ticket ${number}`,
+    tracker: "github",
+    updated_at: AT,
+    url: `https://github.com/${repo}/issues/${number}`,
+    work_id: workId.githubIssue(repo, number),
+  };
+}
+
+const hcListing: RunTool = (argv): Promise<ToolResult> => {
+  const filtered = argv.includes("--label");
+  const terminals = filtered
+    ? [{ address: "t1", state: "live", status: "working" }]
+    : [
+        { address: "t1", state: "live", status: "working" },
+        { address: "t2", state: "live", status: "done" },
+        { address: "t3", state: "live" },
+      ];
+  return Promise.resolve({
+    kind: "ok",
+    stderr: "",
+    stdout: JSON.stringify({ terminals }),
+  });
+};
+
+function healthySources(overrides: Partial<Sources> = {}): Sources {
+  return {
+    getPullRequest: ({ repo, number }) =>
+      Promise.resolve(
+        envelope(`forge:${repo}`, [
+          { ...pullRequest(repo, number, PR_SHA), ci: "fail" },
+        ]),
+      ),
+    listReviews: (repo) =>
+      Promise.resolve(envelope(`forge:${repo}`, [pullRequest(repo, 101)])),
+    listTickets: (repo) =>
+      Promise.resolve(
+        envelope(`tracker:${repo}`, [
+          ticket(repo, 17, "P1"),
+          ticket(repo, 18, "P0"),
+        ]),
+      ),
+    ...overrides,
+  };
+}
+
+async function runTick(
+  sources: Sources,
+): Promise<{ code: number; state: State }> {
+  const io = captureIo({ env: env(), runTool: hcListing });
+  const code = await tick(sources)(["once", "--read-only", "--json"], io);
+  const state = JSON.parse(
+    readFileSync(join(stateDirectory(), "state.json"), "utf8"),
+  ) as State;
+  return { code, state };
+}
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "herdr-cockpit-tick-"));
+  mkdirSync(join(home, "config", "herdr-cockpit"), { recursive: true });
+  writeFileSync(configPath(), CONFIG);
+});
+
+afterEach(() => {
+  rmSync(home, { force: true, recursive: true });
+});
+
+describe("cockpit-tick once --read-only", () => {
+  test("publishes a complete state with plan order, capacity and tracked PRs", async () => {
+    const database = openRegistry(join(stateDirectory(), "registry.sqlite"));
+    database.run(
+      "INSERT INTO runs (work_key, attempt, kind, repo, run_id, state, started_at, updated_at) VALUES (?, 1, 'ticket', ?, ?, 'finished', ?, ?)",
+      [workId.githubIssue(WEBAPP, 17), WEBAPP, RUN_ID, AT, AT],
+    );
+    database.close();
+    mkdirSync(join(stateDirectory(), "runs"));
+    writeFileSync(
+      join(stateDirectory(), "runs", `${RUN_ID}.json`),
+      readFileSync(
+        join(import.meta.dir, "..", "fixtures", "runs", `${RUN_ID}.json`),
+      ),
+    );
+    const { code, state } = await runTick(healthySources());
+    expect(code).toBe(0);
+    expect(state.capacity.active).toBe(1);
+    expect(state.capacity.repos[WEBAPP]?.active).toBe(1);
+    const tracked = state.tickets.find(
+      (item) => item.work_id === workId.githubIssue(WEBAPP, 17),
+    );
+    expect(tracked?.pr).toEqual({
+      ci: "fail",
+      head_sha: PR_SHA,
+      number: 102,
+      review: "pending",
+      url: `https://github.com/${WEBAPP}/pull/102`,
+    });
+    expect(tracked?.run_id).toBe(RUN_ID);
+    expect(
+      state.queue.map((entry) => [entry.work_id, entry.wait_reason]),
+    ).toEqual([
+      [workId.githubIssue(BILLING, 18), "Plafond dépôt atteint (1/1)"],
+      [workId.githubIssue(WEBAPP, 18), null],
+      [workId.githubPullRequest(BILLING, 101), "Plafond dépôt atteint (1/1)"],
+      [workId.githubPullRequest(WEBAPP, 101), "Plafond dépôt atteint (2/2)"],
+      [workId.githubIssue(BILLING, 17), "Plafond dépôt atteint (1/1)"],
+    ]);
+    expect(readFileSync(configPath(), "utf8")).toBe(CONFIG);
+  });
+
+  test("isolates a failing forge and keeps its previous items with their age", async () => {
+    await runTick(healthySources());
+    const failing = healthySources({
+      listReviews: (repo) =>
+        Promise.resolve(
+          repo === BILLING
+            ? {
+                ...envelope<PullRequestItem>(`forge:${repo}`, []),
+                complete: false,
+                errors: [
+                  {
+                    code: "auth",
+                    message: "bkt: no active context",
+                    source: `forge:${repo}`,
+                  },
+                ],
+              }
+            : envelope(`forge:${repo}`, [pullRequest(repo, 101)]),
+        ),
+    });
+    const io = captureIo({
+      env: env(),
+      now: () => new Date("2026-12-31T23:00:00Z"),
+      runTool: hcListing,
+    });
+    expect(await tick(failing)(["once", "--read-only"], io)).toBe(4);
+    const state = JSON.parse(
+      readFileSync(join(stateDirectory(), "state.json"), "utf8"),
+    ) as State;
+    expect(state.sources.repos[BILLING]?.forge).toEqual({
+      complete: false,
+      error: "bkt: no active context",
+      observed_at: AT,
+      ok: false,
+    });
+    expect(state.sources.repos[WEBAPP]?.forge.ok).toBe(true);
+    expect(
+      state.reviews.filter((review) => review.repo === BILLING),
+    ).toHaveLength(1);
+    expect(
+      state.queue.find(
+        (entry) => entry.work_id === workId.githubPullRequest(BILLING, 101),
+      )?.wait_reason,
+    ).toBe("Source indisponible");
+    expect(state.errors).toContainEqual({
+      code: "auth",
+      message: "bkt: no active context",
+      source: `forge:${BILLING}`,
+    });
+  });
+
+  test("refuses an invalid config.toml without publishing", async () => {
+    writeFileSync(configPath(), "paused = ");
+    const io = captureIo({ env: env(), runTool: hcListing });
+    expect(await tick(healthySources())(["once", "--read-only"], io)).toBe(2);
+    expect(() => readFileSync(join(stateDirectory(), "state.json"))).toThrow();
+  });
+});
+
+describe("cockpit-config", () => {
+  const config = (...args: readonly string[]): Promise<number> =>
+    run("cockpit-config", args, captureIo({ env: env() }));
+
+  test("refuses public and trusted overrides and never rewrites config.toml", async () => {
+    expect(await config("set", "repo.acme/webapp.public", "true")).toBe(2);
+    expect(await config("set", "trusted", "false")).toBe(2);
+    expect(await config("unset", "repo.acme/webapp.trusted")).toBe(2);
+    expect(await config("set", "repo.acme/unknown.max_active", "1")).toBe(2);
+    expect(await config("set", "max_active", '"three"')).toBe(2);
+    expect(await config("set", "repo.acme/webapp.auto_review", "true")).toBe(0);
+    expect(await config("unset", "repo.acme/webapp.auto_review")).toBe(0);
+    expect(readFileSync(configPath(), "utf8")).toBe(CONFIG);
+  });
+
+  test("overrides win over config.toml and pins lead the queue", async () => {
+    expect(await config("set", "repo.acme/webapp.max_active", "0")).toBe(0);
+    expect(await config("pin", workId.githubIssue(WEBAPP, 17))).toBe(0);
+    const { state } = await runTick(healthySources());
+    expect(state.capacity.repos[WEBAPP]?.max_active).toBe(0);
+    expect(state.queue[0]).toMatchObject({
+      pinned: true,
+      wait_reason: "Plafond dépôt atteint (1/0)",
+      work_id: workId.githubIssue(WEBAPP, 17),
+    });
+  });
+});
