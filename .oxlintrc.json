@@ -127,6 +127,16 @@
             "from": "package",
             "name": "Database",
             "package": "bun:sqlite"
+          },
+          {
+            "from": "file",
+            "name": [
+              "Repo",
+              "WorkId",
+              "Sha",
+              "Timestamp"
+            ],
+            "path": "src/contracts.ts"
           }
         ]
       }

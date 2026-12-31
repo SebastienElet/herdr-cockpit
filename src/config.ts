@@ -48,7 +48,12 @@ const configSchema = z.strictObject({
   repos: z.record(z.string().regex(REPO_PATTERN), repoSchema).default({}),
 });
 
-type RepoConfig = Readonly<z.infer<typeof repoSchema>>;
+type RepoConfig = Readonly<
+  Omit<z.infer<typeof repoSchema>, "linear" | "preserve_ignored"> & {
+    linear?: Readonly<{ team: string; workspace: string }> | undefined;
+    preserve_ignored: readonly string[];
+  }
+>;
 
 interface Config {
   readonly paused: boolean;
