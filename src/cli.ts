@@ -7,12 +7,14 @@ import { main as overrides } from "./overrides/main.ts";
 import packageJson from "../package.json" with { type: "json" };
 import { main as reviews } from "./reviews/main.ts";
 import { tick } from "./tick/main.ts";
+import { main as wt } from "./wt/main.ts";
 
 const TOOLS: Readonly<Record<string, Tool>> = {
   "cockpit-config": overrides,
   "cockpit-tick": tick(liveSources),
   "issues-cli": issues,
   "reviews-cli": reviews,
+  wt,
 };
 
 const USAGE = `Usage: herdr-cockpit <${Object.keys(TOOLS).join("|")}> [args]
