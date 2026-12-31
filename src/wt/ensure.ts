@@ -108,6 +108,19 @@ async function addReview(context: AddContext, sha: Sha): Promise<GitResult> {
   );
 }
 
+async function branchBase(
+  repo: RepoInfo,
+  branch: string,
+  io: Io,
+): Promise<string> {
+  const remoteRef = `refs/remotes/origin/${branch}`;
+  const hasRemote = await git(
+    { args: ["show-ref", "--verify", "--quiet", remoteRef], cwd: repo.main },
+    io,
+  );
+  return hasRemote.ok ? remoteRef : defaultBaseRef(repo, io);
+}
+
 async function addBranch(
   context: AddContext,
   branch: string,
@@ -138,7 +151,7 @@ async function addBranch(
     },
     io,
   );
-  const base = await defaultBaseRef(repo, io);
+  const base = await branchBase(repo, branch, io);
   return git(
     {
       args: ["worktree", "add", "-b", branch, targetPath, base],

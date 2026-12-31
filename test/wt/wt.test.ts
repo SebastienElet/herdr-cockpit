@@ -46,6 +46,25 @@ async function makeTempRepo(
   return { headSha, path: realpathSync(repoDir) };
 }
 
+async function seedRemoteBranch(
+  base: string,
+  branch: string,
+): Promise<{ readonly origin: string; readonly remoteSha: string }> {
+  const origin = join(base, "origin.git");
+  mkdirSync(origin, { recursive: true });
+  await gitSync(origin, ["init", "--bare", "-b", "main"]);
+  const seed = await makeTempRepo(base, "seed");
+  await gitSync(seed.path, ["remote", "add", "origin", origin]);
+  await gitSync(seed.path, ["push", "-u", "origin", "main"]);
+  await gitSync(seed.path, ["checkout", "-b", branch]);
+  writeFileSync(join(seed.path, "fix.txt"), "remote fix\n");
+  await gitSync(seed.path, ["add", "fix.txt"]);
+  await gitSync(seed.path, ["commit", "-m", "remote commit"]);
+  const remoteSha = await gitSync(seed.path, ["rev-parse", "HEAD"]);
+  await gitSync(seed.path, ["push", "-u", "origin", branch]);
+  return { origin, remoteSha };
+}
+
 describe("wt conventions (aligned with Herdr App worktree mod)", () => {
   test("slug normalizes NFC, replaces non-word runs, and hashes symbol-only names", () => {
     expect(slug("feat/ENG-42")).toBe("feat-ENG-42");
@@ -258,5 +277,40 @@ trusted = true
       readonly items: readonly unknown[];
     };
     expect(listed.items).toHaveLength(2);
+
+    const badFlags = captureIo({ env, runTool });
+    expect(
+      await wtMain(
+        ["ensure", "--repo", "acme/webapp", "--branch", "--json"],
+        badFlags,
+      ),
+    ).toBe(2);
+    expect(
+      await wtMain(
+        ["list", "--repo", "acme/webapp", "--unknown", "--json"],
+        badFlags,
+      ),
+    ).toBe(2);
+  });
+
+  test("tracks origin/<branch> when remote branch exists without local branch", async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "wt-remote-")));
+    const { origin, remoteSha } = await seedRemoteBranch(base, "fix/pr-9");
+    const cloneDir = join(base, "clone");
+    await gitSync(base, ["clone", origin, cloneDir]);
+    const io = captureIo({
+      env: { HOME: base, XDG_CONFIG_HOME: join(base, "cfg") },
+      runTool,
+    });
+    const ensured = await ensureWorktree(
+      { branch: "fix/pr-9", checkout: cloneDir, kind: "branch", repo: REPO },
+      io,
+    );
+    expect(ensured.ok).toBe(true);
+    if (ensured.ok) {
+      expect(await gitSync(ensured.path, ["rev-parse", "HEAD"])).toBe(
+        remoteSha,
+      );
+    }
   });
 });

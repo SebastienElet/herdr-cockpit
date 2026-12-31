@@ -121,6 +121,10 @@ function substitute(
 ):
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly error: string } {
+  const withoutValid = template.replaceAll(PLACEHOLDER, "");
+  if (UNRESOLVED_BRACES.test(withoutValid)) {
+    return { error: "malformed template braces remain in prompt", ok: false };
+  }
   const missing: string[] = [];
   const rendered = template.replaceAll(
     PLACEHOLDER,
@@ -136,9 +140,6 @@ function substitute(
   if (missing.length > 0) {
     const unique = [...new Set(missing)].toSorted().join(", ");
     return { error: `unresolved prompt variables: ${unique}`, ok: false };
-  }
-  if (UNRESOLVED_BRACES.test(rendered)) {
-    return { error: "malformed template braces remain in prompt", ok: false };
   }
   return { ok: true, text: rendered };
 }

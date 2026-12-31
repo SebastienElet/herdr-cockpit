@@ -23,6 +23,13 @@ describe("prompt rendering", () => {
       error: "malformed template braces remain in prompt",
       ok: false,
     });
+
+    const ghExpr = ["$", "{{ github.sha }}"].join("");
+    expect(
+      substitute("PR: {{pr.title}}", {
+        "pr.title": `Fix ${ghExpr} in workflow`,
+      }),
+    ).toEqual({ ok: true, text: `PR: Fix ${ghExpr} in workflow` });
   });
 
   test("resolves default file, repo override, inline/file append, and separate entry_skill", () => {
