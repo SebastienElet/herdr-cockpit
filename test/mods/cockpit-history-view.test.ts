@@ -329,6 +329,7 @@ beforeAll(async () => {
     readTextFile: (): Promise<null> => Promise.resolve(null),
     run: noop,
     settings: (): ReadonlyDict => ({ zoom: 1 }),
+    shared: (): null => null,
     spaces: (): readonly unknown[] => [],
     terminals: (): readonly unknown[] => [],
     theme: (): Readonly<Record<string, string>> => TEST_THEME,

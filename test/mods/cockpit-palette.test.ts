@@ -228,6 +228,14 @@ await mock.module("gpui-base", () => ({
   v_flex: (): unknown => makeElement("v_flex"),
 }));
 
+let mockLayoutValue: unknown = null;
+let mockPropsValue: ReadonlyDict = {};
+let mockSharedValues: Readonly<Record<string, unknown>> = {};
+const mockRunCalls: {
+  readonly command: string;
+  readonly args: unknown;
+}[] = [];
+
 await mock.module("herdr", () => ({
   agents: (): readonly unknown[] => [],
   checking: (): boolean => true,
@@ -236,13 +244,17 @@ await mock.module("herdr", () => ({
     Promise.resolve({ code: 0, stderr: "", stdout: "" }),
   focused: (): null => null,
   home: (): string => "/Users/tester",
-  layout: (): null => null,
+  layout: (): unknown => mockLayoutValue,
   nextCommand: (): Promise<string> => Promise.resolve(""),
   openOverlay: noop,
-  props: (): ReadonlyDict => ({}),
+  props: (): ReadonlyDict => mockPropsValue,
   readTextFile: (): Promise<null> => Promise.resolve(null),
-  run: noop,
+  run: (command: string, args?: unknown): null => {
+    mockRunCalls.push({ args, command });
+    return null;
+  },
   settings: (): ReadonlyDict => ({ zoom: 1 }),
+  shared: (key: string): unknown => mockSharedValues[key],
   spaces: (): readonly unknown[] => [],
   terminals: (): readonly unknown[] => [],
   theme: (): Readonly<Record<string, string>> => TEST_THEME,
@@ -492,6 +504,190 @@ function makeCockpitInstance(
     state: null,
   };
   return view;
+}
+
+function requireById(tree: unknown, id: string): ReadonlyFakeNode {
+  const found = findById(tree, id);
+  if (found === null) {
+    throw new Error(`Expected node with id ${id}`);
+  }
+  return found;
+}
+
+function buildFoldedRailFixtureVm(): ReturnType<typeof buildSidebarViewModel> {
+  return buildSidebarViewModel({
+    agents: [
+      {
+        address: "t-wait",
+        app: "claude-code",
+        focused: false,
+        pane: "p-wait",
+        pane_name: null,
+        pinned: false,
+        program: { agent: true, key: "claude", name: "Claude Code" },
+        seq: 1,
+        since: NOW_MS - 10 * 60 * 1000,
+        space: "sp-42",
+        space_name: "#42",
+        status: "blocked",
+        tab: "tab-1",
+        tab_index: 1,
+        tab_name: "1",
+        title: "Waiting",
+      },
+      {
+        address: "t-run",
+        app: "claude-code",
+        focused: true,
+        pane: "p-run",
+        pane_name: null,
+        pinned: false,
+        program: { agent: true, key: "claude", name: "Claude Code" },
+        seq: 2,
+        since: NOW_MS - 30 * 60 * 1000,
+        space: "sp-46",
+        space_name: "#46",
+        status: "working",
+        tab: "tab-2",
+        tab_index: 1,
+        tab_name: "1",
+        title: "Working",
+      },
+    ],
+    focused: { pane: "p-run", space: "sp-46", terminal: "t-run" },
+    locale: "fr",
+    nowMs: NOW_MS,
+    otherSpacesExpanded: true,
+    parsedKind: "ready",
+    spaces: [
+      {
+        active: false,
+        branch: "issue-42",
+        folder: "/Users/tester/Code/herdr-cockpit-wt-42",
+        id: "sp-42",
+        index: 0,
+        machine: null,
+        name: "#42",
+        named: true,
+        status: "blocked",
+        tabs: [],
+      },
+      {
+        active: true,
+        branch: "issue-46",
+        folder: "/Users/tester/Code/herdr-cockpit-wt-46",
+        id: "sp-46",
+        index: 1,
+        machine: null,
+        name: "#46",
+        named: true,
+        status: "working",
+        tabs: [],
+      },
+      {
+        active: false,
+        branch: "main",
+        folder: "/Users/tester/Code/dotfiles",
+        id: "sp-dotfiles",
+        index: 2,
+        machine: null,
+        name: "dotfiles",
+        named: true,
+        status: null,
+        tabs: [],
+      },
+    ],
+    state: makeBaseState({
+      interventions: [
+        {
+          body: "Need confirmation",
+          category: "human_action",
+          delivery: "pending",
+          fingerprint: "fp-42",
+          observed_at: "2026-12-31T22:20:00Z",
+          origin: "agent",
+          repo: "SebastienElet/herdr-cockpit",
+          terminal_id: "t-wait",
+          title: "#42 Confirm rail",
+        },
+      ],
+      runs: [
+        {
+          attempt: 1,
+          kind: "ticket",
+          repo: "SebastienElet/herdr-cockpit",
+          run_id: "run-42",
+          started_at: "2026-12-31T22:00:00Z",
+          state: "active",
+          terminal_id: "t-wait",
+          updated_at: "2026-12-31T22:20:00Z",
+          work_id: "github:SebastienElet/herdr-cockpit/issues/42",
+        },
+        {
+          attempt: 1,
+          kind: "ticket",
+          repo: "SebastienElet/herdr-cockpit",
+          run_id: "run-46",
+          started_at: "2026-12-31T22:00:00Z",
+          state: "active",
+          terminal_id: "t-run",
+          updated_at: "2026-12-31T22:25:00Z",
+          work_id: "github:SebastienElet/herdr-cockpit/issues/46",
+        },
+      ],
+      tickets: [
+        {
+          key: "#42",
+          pr: null,
+          priority: "high",
+          repo: "SebastienElet/herdr-cockpit",
+          run_id: "run-42",
+          state: "started",
+          title: "Confirm rail",
+          updated_at: "2026-12-31T22:20:00Z",
+          url: "https://github.com/SebastienElet/herdr-cockpit/issues/42",
+          work_id: "github:SebastienElet/herdr-cockpit/issues/42",
+        },
+        {
+          key: "#46",
+          pr: null,
+          priority: "medium",
+          repo: "SebastienElet/herdr-cockpit",
+          run_id: "run-46",
+          state: "started",
+          title: "Running work",
+          updated_at: "2026-12-31T22:25:00Z",
+          url: "https://github.com/SebastienElet/herdr-cockpit/issues/46",
+          work_id: "github:SebastienElet/herdr-cockpit/issues/46",
+        },
+      ],
+    }),
+    terminals: [
+      { address: "t-wait", state: "running", status: "blocked" },
+      { address: "t-run", state: "running", status: "working" },
+    ],
+  });
+}
+
+function renderFoldedRailFixture(
+  extraHandlers: Readonly<Record<string, unknown>> = {},
+): unknown {
+  return renderUnifiedSidebar(
+    TEST_THEME,
+    buildFoldedRailFixtureVm(),
+    {
+      canExpand: true,
+      handle: {},
+      narrow: true,
+      overlay: null,
+      refreshing: false,
+      scroll: {},
+      searchFocused: false,
+      searchInput: {},
+      showHeader: false,
+    },
+    { ...noopHandlers(), ...extraHandlers },
+  );
 }
 
 describe("cockpit sober grey palette (#67)", () => {
@@ -1402,5 +1598,126 @@ describe("cockpit sober grey palette (#67)", () => {
     );
     assertSoberPaletteInvariants(activityTree);
     expect(findAttentionNodes(activityTree)).toHaveLength(1);
+  });
+
+  test("unified sidebar folded rail renders compact items with t.blocked attention dot and sober palette", () => {
+    const activated: unknown[] = [];
+    const railTree = renderFoldedRailFixture({
+      activateWorkItem: (row: unknown): void => {
+        activated.push(row);
+      },
+    });
+
+    assertSoberPaletteInvariants(railTree);
+    expect(findById(railTree, "sidebar-search-bar")).toBeNull();
+    expect(findById(railTree, "sidebar-rail-list")).not.toBeNull();
+
+    const waitCell = requireById(
+      railTree,
+      "sidebar-rail-work-github:SebastienElet/herdr-cockpit/issues/42",
+    );
+    expect(nodeText(waitCell)).toContain("#42");
+    const attentionDot = requireById(
+      railTree,
+      "sidebar-rail-attention-github:SebastienElet/herdr-cockpit/issues/42",
+    );
+    expect(attentionDot.bg).toBe(TEST_THEME.blocked);
+    expect(attentionDot.size).toBe(5);
+    waitCell.onClick?.({}, {});
+    expect(activated).toHaveLength(1);
+
+    const runCell = requireById(
+      railTree,
+      "sidebar-rail-work-github:SebastienElet/herdr-cockpit/issues/46",
+    );
+    expect(runCell.bg).toBe(TEST_THEME.selected);
+    expect(
+      findById(
+        railTree,
+        "sidebar-rail-attention-github:SebastienElet/herdr-cockpit/issues/46",
+      ),
+    ).toBeNull();
+  });
+
+  test("unified sidebar folded rail supports other spaces toggle, space selection, and » expand control", () => {
+    const activated: unknown[] = [];
+    let expandClicks = 0;
+    let otherSpaceToggles = 0;
+    const railTree = renderFoldedRailFixture({
+      activateOtherSpace: (row: unknown): void => {
+        activated.push(row);
+      },
+      expandSidebar: (): void => {
+        expandClicks += 1;
+      },
+      toggleOtherSpaces: (): void => {
+        otherSpaceToggles += 1;
+      },
+    });
+
+    const otherSpacesToggle = requireById(
+      railTree,
+      "sidebar-rail-other-spaces-toggle",
+    );
+    otherSpacesToggle.onClick?.({}, {});
+    expect(otherSpaceToggles).toBe(1);
+
+    const otherSpaceCell = requireById(
+      railTree,
+      "sidebar-rail-space-sp-dotfiles",
+    );
+    expect(nodeText(otherSpaceCell)).toContain("DO");
+    otherSpaceCell.onClick?.({}, {});
+    expect(activated).toHaveLength(1);
+
+    const expandBtn = requireById(railTree, "sidebar-rail-expand");
+    expect(nodeText(expandBtn)).toBe("»");
+    expect(expandBtn.tooltip).toBe("Déplier la barre latérale");
+    expandBtn.onClick?.({}, {});
+    expect(expandClicks).toBe(1);
+  });
+
+  test("Cockpit sidebar view renders folded rail at 76px and expands sidebar via layout.resize on » click", () => {
+    const prev = {
+      layout: mockLayoutValue,
+      props: mockPropsValue,
+      shared: mockSharedValues,
+    };
+    mockRunCalls.length = 0;
+    try {
+      mockPropsValue = { mode: "sidebar" };
+      mockLayoutValue = {
+        children: [{ id: "sidebar", size: { px: 76 } }],
+        id: "root",
+      };
+      mockSharedValues = {
+        layout: "cockpit-usage",
+        [JSON.stringify(["sidebar.width", "cockpit-usage"])]: 284,
+      };
+      const view = new (
+        Cockpit as unknown as new () => {
+          init: (initialProps: unknown, cx: unknown) => void;
+          render: (cx: unknown) => unknown;
+        }
+      )();
+      const cx = {
+        focus_handle: (): ReadonlyDict => ({ focus: noop }),
+        notify: noop,
+        stop_propagation: noop,
+      };
+      view.init({ mode: "sidebar" }, cx);
+      const rendered = view.render(cx);
+      assertSoberPaletteInvariants(rendered);
+      requireById(rendered, "sidebar-rail-list");
+      requireById(rendered, "sidebar-rail-expand").onClick?.({}, cx);
+      expect(mockRunCalls).toEqual([
+        { args: { id: "sidebar", px: 284 }, command: "layout.resize" },
+      ]);
+    } finally {
+      mockLayoutValue = prev.layout;
+      mockPropsValue = prev.props;
+      mockSharedValues = prev.shared;
+      mockRunCalls.length = 0;
+    }
   });
 });

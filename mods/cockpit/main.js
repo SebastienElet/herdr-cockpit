@@ -27,6 +27,7 @@ import {
   readTextFile,
   run,
   settings,
+  shared,
   spaces,
   terminals,
   theme,
@@ -109,6 +110,8 @@ import {
 import {
   buildSidebarViewModel,
   isSidebarMode,
+  resolveExpandSidebarCommands,
+  resolveSidebarRailState,
 } from "./unified-sidebar-model.js";
 import { launchItemMeta } from "./launch-model.js";
 import { renderActivityView } from "./views-activity.js";
@@ -150,6 +153,7 @@ export default class Cockpit extends View {
     this.locale = this.explicitLocale ?? detectRuntimeLocale();
     this.sidebarMode = isSidebarMode(modProps);
     this.sidebarPreview = Boolean(modProps?.preview || modProps?.overlay);
+    this.sidebarWidth = null;
     this.otherSpacesExpanded = false;
     this.searchFocused = false;
     this.searchInput = this.sidebarMode ? this.createSearchInput("") : null;
@@ -1625,7 +1629,25 @@ export default class Cockpit extends View {
     });
   }
 
-  currentSidebarViewModel(nowMs) {
+  sidebarRailState() {
+    const overlay = props()?.overlay ?? null;
+    return resolveSidebarRailState(layout(), {
+      isOverlay: Boolean(overlay),
+      isPreview: this.sidebarPreview,
+      measuredWidth: this.sidebarWidth,
+    });
+  }
+
+  expandSidebar() {
+    const commands = resolveExpandSidebarCommands(layout(), (key) =>
+      shared(key),
+    );
+    for (const action of commands) {
+      run(action.command, action.args);
+    }
+  }
+
+  currentSidebarViewModel(nowMs, options = {}) {
     return buildSidebarViewModel({
       agents: agents(),
       focused: focused(),
@@ -1636,7 +1658,7 @@ export default class Cockpit extends View {
       parseError: this.parsed.error,
       parsedKind: this.parsed.kind,
       pendingStops: [this.pendingUndo, ...this.finalizingStops],
-      query: this.searchInput?.value?.() ?? "",
+      query: options?.narrow ? "" : (this.searchInput?.value?.() ?? ""),
       spaces: spaces(),
       state: this.effectiveState(),
       terminals: terminals(),
@@ -1659,8 +1681,9 @@ export default class Cockpit extends View {
 
   onSidebarKeyDown(event, cx) {
     const key = event?.key ?? event?.keystroke ?? "";
+    const { narrow } = this.sidebarRailState();
     if (key === "escape") {
-      if ((this.searchInput?.value?.() ?? "").length > 0) {
+      if (!narrow && (this.searchInput?.value?.() ?? "").length > 0) {
         this.searchInput.set_value("");
         cx.notify();
       } else if (this.searchFocused) {
@@ -1671,7 +1694,7 @@ export default class Cockpit extends View {
       return;
     }
     if (this.searchFocused) return;
-    if (key === "/" || key === "f") {
+    if (!narrow && (key === "/" || key === "f")) {
       this.searchInput?.focus?.();
       cx.stop_propagation();
     } else if (key === "r") {
@@ -1682,12 +1705,17 @@ export default class Cockpit extends View {
 
   renderSidebar(t, nowMs) {
     const overlay = props()?.overlay ?? null;
-    const sidebarVm = this.currentSidebarViewModel(nowMs);
+    const railState = this.sidebarRailState();
+    const sidebarVm = this.currentSidebarViewModel(nowMs, {
+      narrow: railState.narrow,
+    });
     return renderUnifiedSidebar(
       t,
       sidebarVm,
       {
+        canExpand: railState.canExpand,
         handle: this.handle,
+        narrow: railState.narrow,
         overlay,
         refreshing: this.refreshing,
         scroll: this.scroll,
@@ -1705,7 +1733,18 @@ export default class Cockpit extends View {
         closeOverlay: () => {
           if (overlay) closeOverlay(overlay);
         },
+        expandSidebar: () => this.expandSidebar(),
         onKeyDown: (event, nextCx) => this.onSidebarKeyDown(event, nextCx),
+        onSizeChange: (size, nextCx) => {
+          const zoom = Number(settings()?.zoom) || 1;
+          const nextWidth = Math.round((size?.width ?? 268) / zoom);
+          if (!Number.isFinite(nextWidth) || nextWidth <= 0) return;
+          const prevNarrow = this.sidebarRailState().narrow;
+          this.sidebarWidth = nextWidth;
+          if (this.sidebarRailState().narrow !== prevNarrow) {
+            nextCx.notify();
+          }
+        },
         refresh: (nextCx) => this.triggerReadOnlyRefresh(nextCx),
         toggleOtherSpaces: (nextCx) => {
           this.otherSpacesExpanded = !this.otherSpacesExpanded;

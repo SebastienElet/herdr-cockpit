@@ -7,9 +7,140 @@ import {
 
 const COMBINING_MARKS_RE = /[\u0300-\u036f]/g;
 const WHITESPACE_RE = /\s+/g;
+const HASH_KEY_RE = /^#\d+$/;
+const LEADING_HASH_KEY_RE = /^(#\d+)\b/;
+const PR_KEY_RE = /^PR\s*#(\d+)$/i;
+const TRACKER_KEY_RE = /^([A-Za-z]+)-(\d+)$/;
+const WORD_TOKEN_RE = /[\p{L}\p{N}]+/gu;
+
+export const SIDEBAR_NODE_ID = "sidebar";
+export const SIDEBAR_MARGIN_NODE_ID = "sheet-left-margin";
+export const DEFAULT_SIDEBAR_WIDTH = 268;
+export const SIDEBAR_EXPANDED_MIN_PX = 160;
 
 export function isSidebarMode(modProps) {
   return modProps?.mode === "sidebar" || modProps?.view === "sidebar";
+}
+
+export function findLayoutNode(node, id) {
+  if (!node || typeof node !== "object") return null;
+  if (node.id === id) return node;
+  if (!Array.isArray(node.children)) return null;
+  for (const child of node.children) {
+    const found = findLayoutNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function isExpandedSidebarWidth(width) {
+  return (
+    typeof width === "number" &&
+    Number.isFinite(width) &&
+    width >= SIDEBAR_EXPANDED_MIN_PX
+  );
+}
+
+export function sidebarWidthKey(layoutName) {
+  return JSON.stringify(["sidebar.width", layoutName]);
+}
+
+export function resolveSidebarRailState(layoutRoot, options = {}) {
+  const isPreview = Boolean(options?.isPreview);
+  const isOverlay = Boolean(options?.isOverlay);
+  const measuredWidth =
+    typeof options?.measuredWidth === "number" &&
+    Number.isFinite(options.measuredWidth) &&
+    options.measuredWidth > 0
+      ? options.measuredWidth
+      : null;
+  const sidebarNode = findLayoutNode(layoutRoot, SIDEBAR_NODE_ID);
+  const dockedInSidebar = Boolean(sidebarNode) && !isPreview && !isOverlay;
+  const layoutWidth =
+    dockedInSidebar &&
+    typeof sidebarNode?.size?.px === "number" &&
+    Number.isFinite(sidebarNode.size.px)
+      ? sidebarNode.size.px
+      : null;
+  const sidebarWidth = layoutWidth ?? measuredWidth ?? DEFAULT_SIDEBAR_WIDTH;
+  const narrow = !isExpandedSidebarWidth(sidebarWidth);
+  const canExpand = dockedInSidebar && (narrow || Boolean(sidebarNode?.hidden));
+  return {
+    canExpand,
+    narrow,
+    sidebarWidth,
+  };
+}
+
+export function resolveExpandSidebarCommands(
+  layoutRoot,
+  readShared = (_key) => undefined,
+) {
+  const sidebarNode = findLayoutNode(layoutRoot, SIDEBAR_NODE_ID);
+  if (!sidebarNode) return [];
+  const currentWidth = sidebarNode.size?.px;
+  const hidden = Boolean(sidebarNode.hidden);
+  if (!hidden && isExpandedSidebarWidth(currentWidth)) return [];
+  const layoutName = readShared("layout");
+  const clonedFrom = layoutRoot?.cloned_from?.name;
+  const candidates = [
+    currentWidth,
+    readShared(sidebarWidthKey(layoutName)),
+    clonedFrom ? readShared(sidebarWidthKey(clonedFrom)) : null,
+    readShared("sidebar.width"),
+  ];
+  const targetWidth =
+    candidates.find((candidate) => isExpandedSidebarWidth(candidate)) ??
+    DEFAULT_SIDEBAR_WIDTH;
+  const resize = {
+    args: { id: SIDEBAR_NODE_ID, px: targetWidth },
+    command: "layout.resize",
+  };
+  if (!hidden) return [resize];
+  const show = {
+    args: { id: SIDEBAR_NODE_ID },
+    command: "layout.show",
+  };
+  if (findLayoutNode(layoutRoot, SIDEBAR_MARGIN_NODE_ID)) {
+    return [
+      resize,
+      show,
+      {
+        args: { id: SIDEBAR_MARGIN_NODE_ID },
+        command: "layout.hide",
+      },
+    ];
+  }
+  return [resize, show];
+}
+
+export function formatRailLabel(input = {}) {
+  const key = nonEmpty(input?.key);
+  if (key) {
+    if (HASH_KEY_RE.test(key)) return key;
+    const prMatch = PR_KEY_RE.exec(key);
+    if (prMatch) return `#${prMatch[1]}`;
+    const trackerMatch = TRACKER_KEY_RE.exec(key);
+    if (trackerMatch) {
+      return `${trackerMatch[1][0].toUpperCase()}${trackerMatch[2]}`;
+    }
+    if (key.length <= 4) return key;
+  }
+  const title = nonEmpty(input?.title);
+  if (title) {
+    const leadingHash = LEADING_HASH_KEY_RE.exec(title);
+    if (leadingHash) return leadingHash[1];
+  }
+  const source = nonEmpty(input?.name) ?? title ?? nonEmpty(input?.project);
+  if (!source) return "•";
+  const tokens = source.match(WORD_TOKEN_RE);
+  if (tokens && tokens.length >= 2) {
+    return `${tokens[0][0]}${tokens[1][0]}`.toUpperCase();
+  }
+  if (tokens && tokens.length === 1) {
+    return tokens[0].slice(0, 2).toUpperCase();
+  }
+  return "•";
 }
 
 export function normalizeSearchText(value) {
@@ -184,6 +315,7 @@ function buildOtherSpaceRow(space, options) {
     id: space.id,
     machine,
     name,
+    railLabel: formatRailLabel({ name }),
     spaceId: space.id,
     tooltip,
   };
@@ -268,6 +400,7 @@ function buildSidebarRow(item, options) {
     id: item.id,
     isFixing: Boolean(item.isFixing),
     project,
+    railLabel: formatRailLabel({ key: item.key, project, title }),
     spaceId: item.spaceId ?? null,
     statusCode: item.statusCode,
     statusText,
