@@ -35,6 +35,7 @@ function buildRepoCapacities(
         forge: repoConfig.forge,
         max_active: repoConfig.max_active,
         public: repoConfig.public,
+        trusted: repoConfig.trusted,
       },
     ]),
   );

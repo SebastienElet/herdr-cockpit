@@ -31,6 +31,7 @@ function capacities(snapshot: Snapshot): Map<Repo, RepoCapacity> {
         forge: config.forge,
         max_active: config.max_active,
         public: config.public,
+        trusted: config.trusted,
       },
     ]),
   );

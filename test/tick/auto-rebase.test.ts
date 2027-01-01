@@ -826,9 +826,32 @@ describe("auto_rebase config, overrides, and watch dispatch", () => {
     expect(validateState(state), JSON.stringify(validateState.errors)).toBe(
       true,
     );
-    expect(state.capacity.repos[UNTRUSTED]?.auto_rebase).toBe(false);
-    expect(state.capacity.repos[PUBLIC_TRUSTED]?.auto_rebase).toBe(true);
-    expect(state.capacity.repos[PRIVATE_TRUSTED]?.auto_rebase).toBe(true);
+    expect(state.capacity.repos[UNTRUSTED]).toMatchObject({
+      auto_rebase: false,
+      trusted: false,
+    });
+    expect(state.capacity.repos[PUBLIC_TRUSTED]).toMatchObject({
+      auto_rebase: true,
+      trusted: true,
+    });
+    expect(state.capacity.repos[PRIVATE_TRUSTED]).toMatchObject({
+      auto_rebase: true,
+      trusted: true,
+    });
+
+    expect(
+      await config("set", `repo.${PUBLIC_TRUSTED}.auto_rebase`, "false"),
+    ).toBe(0);
+    const reprojected = readState(fixture.statePath);
+    expect(
+      validateState(reprojected),
+      JSON.stringify(validateState.errors),
+    ).toBe(true);
+    expect(reprojected.capacity.repos[UNTRUSTED]?.trusted).toBe(false);
+    expect(reprojected.capacity.repos[PUBLIC_TRUSTED]).toMatchObject({
+      auto_rebase: false,
+      trusted: true,
+    });
   });
 
   test("cockpit-tick watch does not launch fix when auto_rebase=false and launches with --if-sha when auto_rebase=true on trusted (including public) repos within max_launches_per_tick", async () => {

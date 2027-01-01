@@ -392,6 +392,8 @@ describe("cockpit-config instant state.json re-projection", () => {
     );
     const updated = readState();
     expect(updated.capacity.repos[WEBAPP]?.auto_rebase).toBe(true);
+    expect(updated.capacity.repos[WEBAPP]?.trusted).toBe(true);
+    expect(updated.capacity.repos[SITE]?.trusted).toBe(true);
     expect(
       updated.queue.some(
         (entry) =>
