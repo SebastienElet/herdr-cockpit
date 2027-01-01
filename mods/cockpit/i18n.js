@@ -363,12 +363,12 @@ const MESSAGES = {
     "activity.empty": "Aucune activité automatique enregistrée.",
     "activity.emptyFiltered":
       "Aucune activité ne correspond aux filtres actifs.",
-    "activity.event.auto_closed": "Clos auto",
-    "activity.event.auto_launched": "Lancé auto",
-    "activity.event.auto_merged": "Fusionné auto",
-    "activity.event.auto_pruned": "Nettoyé auto",
-    "activity.event.auto_skipped": "Ignoré auto",
-    "activity.event.prune_failed": "Échec nettoyage",
+    "activity.event.auto_closed": "Clôture auto",
+    "activity.event.auto_launched": "Lancement auto",
+    "activity.event.auto_merged": "Fusion auto",
+    "activity.event.auto_pruned": "Nettoyage auto",
+    "activity.event.auto_skipped": "Ignoré",
+    "activity.event.prune_failed": "Échec du nettoyage",
     "activity.filterLabel": "Filtre",
     "activity.hintExpand":
       "Cliquez sur une ligne pour afficher le détail technique (run_id, branche/SHA, règle exacte).",

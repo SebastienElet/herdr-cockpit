@@ -4,7 +4,7 @@ import {
   formatActivityReason,
   msg,
 } from "./i18n.js";
-import { shortSha } from "./model.js";
+import { shortKeyFromWorkId, shortRepo, shortSha } from "./model.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GITHUB_ISSUE_URL_RE =
@@ -76,6 +76,12 @@ export function formatActivityTime(iso, options = null) {
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
+export function formatActivityActionTitle(entry, locale = DEFAULT_LOCALE) {
+  const eventLabel = formatActivityEvent(entry?.event, locale);
+  const workKey = shortKeyFromWorkId(entry?.work_id);
+  return workKey ? `${eventLabel} · ${workKey}` : eventLabel;
+}
+
 export function formatActivitySummaryText(entry, locale = DEFAULT_LOCALE) {
   const reasonText = formatActivityReason(entry, locale);
   const kind = entry?.kind;
@@ -85,6 +91,15 @@ export function formatActivitySummaryText(entry, locale = DEFAULT_LOCALE) {
   if (kindText && kindText !== kindKey) parts.push(kindText);
   if (reasonText) parts.push(reasonText);
   return parts.join(" · ") || formatActivityEvent(entry?.event, locale);
+}
+
+export function formatActivityMetaLine(entry, locale = DEFAULT_LOCALE) {
+  const parts = [];
+  const repoLabel = shortRepo(entry?.repo);
+  if (repoLabel) parts.push(repoLabel);
+  const summary = formatActivitySummaryText(entry, locale);
+  if (summary) parts.push(summary);
+  return parts.join(" · ");
 }
 
 export function formatActivityDetailLine(entry) {
@@ -112,6 +127,7 @@ function findStateUrl(state, workId) {
   if (!state || !workId) return null;
   const pools = [
     state.tickets,
+    state.triage,
     state.reviews,
     state.my_pull_requests,
     state.auto_merged_pull_requests,
