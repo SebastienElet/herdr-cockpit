@@ -14,6 +14,8 @@ import {
 } from "./run-store.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
+import type { RunRow } from "./types.ts";
+import { appendAudit } from "../arbitrate/store.ts";
 import { openRegistry } from "../registry.ts";
 import { resolvePaths } from "../paths.ts";
 import { withLock } from "../lock.ts";
@@ -39,6 +41,34 @@ interface InterruptCommand {
   readonly fingerprint: string;
 }
 
+function auditStop(
+  stateDirectory: string,
+  entry: Readonly<{
+    event: "intervention_closed" | "intervention_interrupted";
+    fingerprint: string;
+    run: RunRow | null;
+    state: string | null;
+    terminal: string;
+  }>,
+  now: Readonly<Date>,
+): void {
+  appendAudit(
+    stateDirectory,
+    {
+      detail: {
+        fingerprint: entry.fingerprint,
+        run_id: entry.run?.run_id ?? null,
+        state: entry.state,
+        terminal_id: entry.terminal,
+        work_id: entry.run?.work_id ?? null,
+      },
+      event: entry.event,
+      repo: entry.run?.repo ?? null,
+    },
+    now,
+  );
+}
+
 function runClose(command: CloseCommand, io: Io): Promise<number> {
   const paths = resolvePaths(io.env);
   return withLock(paths.lock, LOCK_TIMEOUT_SECONDS, async () => {
@@ -49,14 +79,26 @@ function runClose(command: CloseCommand, io: Io): Promise<number> {
         io.err(`cockpit-tick: ${closed.error}\n`);
         return EXIT.source;
       }
+      const now = io.now();
       const run = findRunByTerminal(database, command.terminal);
       if (run !== null) {
         updateRun(database, {
-          now: timestamp(io.now()),
+          now: timestamp(now),
           runId: run.run_id,
           state: command.state,
         });
       }
+      auditStop(
+        paths.stateDirectory,
+        {
+          event: "intervention_closed",
+          fingerprint: command.fingerprint,
+          run,
+          state: command.state,
+          terminal: command.terminal,
+        },
+        now,
+      );
       io.out(
         `${JSON.stringify({
           fingerprint: command.fingerprint,
@@ -189,23 +231,60 @@ function runReply(command: ReplyCommand, io: Io): Promise<number> {
   });
 }
 
-async function runInterrupt(
-  command: InterruptCommand,
-  io: Io,
-): Promise<number> {
-  const result = await interruptTerminal(command.terminal, io);
-  if (!result.ok) {
-    io.err(`cockpit-tick: ${result.error}\n`);
-    return EXIT.source;
+function interruptedRunState(
+  run: RunRow | null,
+): "abandoned" | "closed" | null {
+  if (run === null) {
+    return null;
   }
-  io.out(
-    `${JSON.stringify({
-      fingerprint: command.fingerprint,
-      interrupted: command.terminal,
-      v: 1,
-    })}\n`,
-  );
-  return EXIT.ok;
+  return run.state === "closed" ? "closed" : "abandoned";
+}
+
+function runInterrupt(command: InterruptCommand, io: Io): Promise<number> {
+  const paths = resolvePaths(io.env);
+  return withLock(paths.lock, LOCK_TIMEOUT_SECONDS, async () => {
+    const result = await interruptTerminal(command.terminal, io);
+    if (!result.ok) {
+      io.err(`cockpit-tick: ${result.error}\n`);
+      return EXIT.source;
+    }
+    const database = openRegistry(paths.registry);
+    try {
+      const now = io.now();
+      const run = findRunByTerminal(database, command.terminal);
+      const nextState = interruptedRunState(run);
+      if (run !== null && nextState === "abandoned") {
+        updateRun(database, {
+          now: timestamp(now),
+          runId: run.run_id,
+          state: "abandoned",
+        });
+      }
+      auditStop(
+        paths.stateDirectory,
+        {
+          event: "intervention_interrupted",
+          fingerprint: command.fingerprint,
+          run,
+          state: nextState,
+          terminal: command.terminal,
+        },
+        now,
+      );
+      io.out(
+        `${JSON.stringify({
+          fingerprint: command.fingerprint,
+          interrupted: command.terminal,
+          run_id: run?.run_id ?? null,
+          state: nextState,
+          v: 1,
+        })}\n`,
+      );
+      return EXIT.ok;
+    } finally {
+      database.close();
+    }
+  });
 }
 
 export type { CloseCommand, InterruptCommand, ReplyCommand };

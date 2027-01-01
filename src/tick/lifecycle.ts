@@ -95,6 +95,9 @@ function evaluateClosure(
   terminalState: Readonly<{ state: string; status: string | null }>,
   evidence: CloseEvidence,
 ): ClosureDecision {
+  if (evidence.run.state === "abandoned" || evidence.run.state === "closed") {
+    return { action: "keep" };
+  }
   const ended =
     terminalState.state === "finished" ||
     (terminalState.state === "live" &&

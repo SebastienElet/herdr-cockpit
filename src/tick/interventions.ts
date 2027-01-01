@@ -248,8 +248,13 @@ function collectInterventions(
     byFingerprint.set(item.fingerprint, item);
   };
   for (const term of snapshot.agents.terminals) {
-    if (term.state === "live" && BLOCKED_STATUSES.has(term.status ?? "")) {
-      add(terminalIntervention(term, runByTerminal.get(term.address), context));
+    const run = runByTerminal.get(term.address);
+    if (
+      term.state === "live" &&
+      BLOCKED_STATUSES.has(term.status ?? "") &&
+      run?.state !== "abandoned"
+    ) {
+      add(terminalIntervention(term, run, context));
     }
   }
   const notes =

@@ -14,6 +14,10 @@ import { reconcileRun } from "./lifecycle.ts";
 import { withLock } from "../lock.ts";
 
 const LOCK_TIMEOUT_SECONDS = 10;
+const ACTIVE_RUNS_SQL =
+  "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE state = 'active' AND terminal_id IS NOT NULL ORDER BY updated_at DESC, attempt DESC";
+const RECENT_RUNS_SQL =
+  "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs ORDER BY updated_at DESC, attempt DESC LIMIT 100";
 
 interface ReconcileOutcome {
   readonly runs: Snapshot["runs"];
@@ -129,7 +133,7 @@ async function reconcilePruneFailures(
 
 async function reconcileLocked(
   input: Readonly<{
-    active: readonly Snapshot["runs"][number][];
+    reconcileRuns: boolean;
     pendingFinished: readonly (readonly [WorkId, Timestamp])[];
     snapshot: Snapshot;
     target: ReconcileTarget;
@@ -139,27 +143,26 @@ async function reconcileLocked(
   readonly arbitrations: readonly ArbitrationNote[];
   readonly runs: Snapshot["runs"];
 }> {
-  const { active, io, pendingFinished, snapshot, target } = input;
+  const { io, pendingFinished, reconcileRuns, snapshot, target } = input;
   const database = openRegistry(target.registry);
   try {
-    const arbitrations = await reconcileActiveRuns({
-      active,
-      database,
-      io,
-      snapshot,
-      stateDirectory: target.stateDirectory,
-    });
+    const arbitrations = reconcileRuns
+      ? await reconcileActiveRuns({
+          active: database
+            .query<Snapshot["runs"][number], []>(ACTIVE_RUNS_SQL)
+            .all(),
+          database,
+          io,
+          snapshot,
+          stateDirectory: target.stateDirectory,
+        })
+      : [];
     if (pendingFinished.length > 0) {
       stampFinishedWorktrees(database, pendingFinished);
     }
-    const runs =
-      active.length === 0
-        ? snapshot.runs
-        : database
-            .query<Snapshot["runs"][number], []>(
-              "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs ORDER BY updated_at DESC LIMIT 100",
-            )
-            .all();
+    const runs = reconcileRuns
+      ? database.query<Snapshot["runs"][number], []>(RECENT_RUNS_SQL).all()
+      : snapshot.runs;
     return { arbitrations, runs };
   } finally {
     database.close();
@@ -193,9 +196,9 @@ async function reconcileOpenRuns(
   }
   const locked = await withLock(target.lock, LOCK_TIMEOUT_SECONDS, () =>
     reconcileLocked({
-      active,
       io: options.io,
       pendingFinished,
+      reconcileRuns: active.length > 0,
       snapshot,
       target,
     }),
