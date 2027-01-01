@@ -47,7 +47,6 @@ type ClosureDecision =
   | {
       readonly action: "close";
       readonly verdict?: string | null | undefined;
-      readonly finishWorktree?: boolean | undefined;
     }
   | {
       readonly action: "arbitrate";
@@ -138,7 +137,7 @@ function evaluateTicket(evidence: CloseEvidence): ClosureDecision {
     }
     if (file.value.outcome === "no_change") {
       return isTicketNoLongerOpen(evidence)
-        ? { action: "close", finishWorktree: true }
+        ? { action: "close" }
         : {
             action: "arbitrate",
             reason: REASON_NO_CHANGE,
@@ -206,25 +205,22 @@ function markClosed(
   database: Database,
   input: Readonly<{
     evidence: CloseEvidence;
-    finishWorktree: boolean;
     verdict: string | null;
     now: ReturnType<typeof timestamp>;
   }>,
 ): void {
-  const { evidence, finishWorktree, now, verdict } = input;
+  const { evidence, now, verdict } = input;
   updateRun(database, {
     now,
     runId: evidence.run.run_id,
     state: "closed",
     verdict,
   });
-  if (evidence.kind === "review" || finishWorktree) {
-    database
-      .query(
-        "UPDATE worktrees SET finished_at = ? WHERE work_key = ? AND finished_at IS NULL",
-      )
-      .run(now, evidence.run.work_id);
-  }
+  database
+    .query(
+      "UPDATE worktrees SET finished_at = ? WHERE work_key = ? AND finished_at IS NULL",
+    )
+    .run(now, evidence.run.work_id);
 }
 
 async function reconcileRun(
@@ -264,7 +260,6 @@ async function reconcileRun(
   }
   markClosed(database, {
     evidence,
-    finishWorktree: decision.finishWorktree === true,
     now: timestamp(io.now()),
     verdict: decision.verdict ?? null,
   });
