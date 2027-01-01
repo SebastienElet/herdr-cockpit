@@ -14,8 +14,8 @@ const MAX_PRUNE_TITLE_LEN = 180;
 const MAX_PRUNE_REASON_LEN = 2000;
 const MAX_PRUNE_PATH_LEN = 1024;
 const PRUNE_TITLE_PREFIX = "Worktree ";
-const PRUNE_TITLE_SUFFIX = " — Échec wt prune";
-const PRUNE_BODY_PATH_PREFIX = "Worktree : ";
+const PRUNE_TITLE_SUFFIX = " — wt prune failed";
+const PRUNE_BODY_PATH_PREFIX = "Worktree: ";
 
 function collapseWhitespace(value: string): string {
   return value.replaceAll(/\s+/gu, " ").trim();
@@ -92,6 +92,7 @@ function pruneFailureIntervention(
       path: cleanPath.slice(0, MAX_PRUNE_PATH_LEN),
       reason,
     },
+    reason: { code: "worktree_prune_failed" },
     repo: failure.repo,
     terminal_id: null,
     title: formatPruneFailureTitle(cleanPath),

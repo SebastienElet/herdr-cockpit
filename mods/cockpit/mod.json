@@ -11,16 +11,16 @@
   },
   "palette": [
     {
-      "title": "Cockpit: Ouvrir ou fermer la fenêtre",
+      "title": "Cockpit: Toggle window",
       "command": "mod.open",
       "args": {
         "name": "cockpit"
       },
       "group": "Cockpit",
-      "words": "tickets reviews prs file arbitrer queue"
+      "words": "tickets reviews prs queue file arbitrate arbitrer"
     },
     {
-      "title": "Cockpit: Ouvrir dans un nouvel onglet",
+      "title": "Cockpit: Open in new tab",
       "command": "tab.new",
       "args": {
         "name": "Cockpit",
@@ -30,7 +30,7 @@
       "words": "tab onglet panel panneau"
     },
     {
-      "title": "Cockpit: Afficher ou masquer le panneau",
+      "title": "Cockpit: Toggle panel",
       "command": "layout.toggle",
       "args": {
         "id": "cockpit"
@@ -39,16 +39,16 @@
       "words": "panel panneau sidebar"
     },
     {
-      "title": "Cockpit: Actualiser l'état (lecture seule)",
+      "title": "Cockpit: Refresh state (read-only)",
       "command": "cockpit.refresh",
       "group": "Cockpit",
-      "words": "reload sync state"
+      "words": "reload sync state actualiser"
     },
     {
-      "title": "Cockpit: Rejoindre le prochain élément urgent",
+      "title": "Cockpit: Focus next urgent item",
       "command": "cockpit.focus-next",
       "group": "Cockpit",
-      "words": "next urgent arbitrer focus"
+      "words": "next urgent arbitrate arbitrer focus"
     }
   ]
 }

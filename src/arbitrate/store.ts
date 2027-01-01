@@ -8,6 +8,7 @@ import {
   readdirSync,
 } from "node:fs";
 import { parseRepo, parseTimestamp, timestamp } from "../contracts.ts";
+import type { FullAutoBlockerCode } from "../tick/types.ts";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -25,9 +26,14 @@ const MAX_ANSWER_LEN = 4000;
 const MAX_SOURCES = 10;
 const MAX_ITEMS = 50;
 
+const FULL_AUTO_BLOCKER_CODES: readonly FullAutoBlockerCode[] = [
+  "p0_1_conditional_send_unproven",
+  "p0_2_isolated_arbitrator_profile_unproven",
+];
+
 const FULL_AUTO_BLOCKERS: readonly string[] = [
-  "P0-1: remise conditionnelle hc send --if-question <fp> non prouvée dans hc",
-  "P0-2: profil arbitre isolé sans accès direct à hc, Git ni inbox.md non prouvé",
+  "P0-1: conditional hc send --if-question <fp> delivery is not proven in hc",
+  "P0-2: isolated arbitrator profile without direct access to hc, Git, or inbox.md is not proven",
 ];
 
 const sourceRefSchema = z.strictObject({
@@ -182,6 +188,7 @@ function loadProposals(
 export type { AuditEntry, InterventionProposal, ProposalRead, ProposalSource };
 export {
   AUDIT_FILE,
+  FULL_AUTO_BLOCKER_CODES,
   FULL_AUTO_BLOCKERS,
   appendAudit,
   loadProposals,

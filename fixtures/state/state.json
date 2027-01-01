@@ -43,7 +43,8 @@
       "title": "Count background workers in the status panel",
       "pinned": false,
       "launchable": false,
-      "wait_reason": "acme/webapp: 2/2 actifs"
+      "wait": { "code": "repo_cap_reached", "active": 2, "max_active": 2 },
+      "wait_reason": "Repo cap reached (2/2)"
     }
   ],
   "tickets": [

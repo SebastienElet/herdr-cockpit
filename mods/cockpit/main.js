@@ -18,6 +18,13 @@ import {
   window,
 } from "herdr";
 import {
+  detectMacOsLocale,
+  detectRuntimeLocale,
+  getTabs,
+  msg,
+  normalizeLocale,
+} from "./i18n.js";
+import {
   TABS,
   UNDO_WINDOW_MS,
   applyOptimisticConfig,
@@ -63,15 +70,13 @@ export default class Cockpit extends View {
   init(initialProps, cx) {
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
-    this.replyInput = TextareaState.new({
-      placeholder: "Votre réponse à l'agent…",
-      rows: 3,
-    });
-    this.replyInput.on("change", (_event, nextCx) => nextCx.notify());
-    this.replyInput.on("submit", (_event, nextCx) =>
-      this.submitActiveReply(nextCx),
-    );
     const modProps = props() ?? initialProps ?? {};
+    this.explicitLocale =
+      typeof modProps?.locale === "string" && modProps.locale.length > 0
+        ? normalizeLocale(modProps.locale)
+        : null;
+    this.locale = this.explicitLocale ?? detectRuntimeLocale();
+    this.replyInput = this.createReplyInput("");
     this.activeTab = this.validTab(modProps?.tab) ?? "arbitrer";
     this.originFilter = "all";
     this.ticketsActionableOnly = true;
@@ -106,10 +111,41 @@ export default class Cockpit extends View {
     this.stateFile = `${this.stateDir}/state.json`;
 
     if (checking()) return;
+    if (!this.explicitLocale) {
+      this.detectLocale(cx);
+    }
     this.loadState(cx);
     this.startCommands(cx);
     this.startWatcher(cx);
     this.startPolling(cx);
+  }
+
+  createReplyInput(value) {
+    const input = TextareaState.new({
+      placeholder: msg(this.locale, "reply.placeholder"),
+      rows: 3,
+      value,
+    });
+    input.on("change", (_event, nextCx) => nextCx.notify());
+    input.on("submit", (_event, nextCx) => this.submitActiveReply(nextCx));
+    return input;
+  }
+
+  detectLocale(cx) {
+    if (this.closed || checking() || this.explicitLocale) return;
+    cx.spawn(async (cx) => {
+      const detected = await detectMacOsLocale(exec);
+      if (this.closed || this.explicitLocale || detected === this.locale) {
+        return;
+      }
+      this.locale = detected;
+      const currentValue = this.replyInput?.value?.() ?? "";
+      const refocus = Boolean(this.replyingFp || this.productConfirm);
+      this.replyInput?.release?.();
+      this.replyInput = this.createReplyInput(currentValue);
+      if (refocus) this.replyInput.focus();
+      cx.notify();
+    });
   }
 
   validTab(value) {
@@ -239,7 +275,7 @@ export default class Cockpit extends View {
           try {
             const text = await readTextFile(this.stateFile);
             if (this.closed) return;
-            this.parsed = parseState(text);
+            this.parsed = parseState(text, this.locale);
             for (const item of this.parsed.state?.interventions ?? []) {
               const local = this.localDeliveries[item.fingerprint];
               if (local) {
@@ -294,7 +330,12 @@ export default class Cockpit extends View {
         if (res.code !== 0 && res.code !== 4) {
           this.setNotice(
             "error",
-            res.stderr || res.stdout || `cockpit-tick code ${res.code}`,
+            res.stderr ||
+              res.stdout ||
+              msg(this.locale, "notice.commandFailed", {
+                cmd: "cockpit-tick",
+                code: res.code,
+              }),
           );
         }
       } catch (err) {
@@ -330,7 +371,9 @@ export default class Cockpit extends View {
         } else {
           this.setNotice(
             res.code === 6 ? "warn" : "error",
-            res.stderr || res.stdout || `${cmd} code ${res.code}`,
+            res.stderr ||
+              res.stdout ||
+              msg(this.locale, "notice.commandFailed", { cmd, code: res.code }),
           );
         }
       } catch (err) {
@@ -358,7 +401,12 @@ export default class Cockpit extends View {
           this.pendingConfig = null;
           this.setNotice(
             res.code === 6 ? "warn" : "error",
-            res.stderr || res.stdout || `cockpit-config code ${res.code}`,
+            res.stderr ||
+              res.stdout ||
+              msg(this.locale, "notice.commandFailed", {
+                cmd: "cockpit-config",
+                code: res.code,
+              }),
           );
         }
       } catch (err) {
@@ -429,6 +477,7 @@ export default class Cockpit extends View {
       terminals(),
       Date.now(),
       this.localDeliveries,
+      this.locale,
     );
     const liveBlockReason = drawerLaunchBlockReason(vm, drawer);
     if (liveBlockReason) {
@@ -472,7 +521,10 @@ export default class Cockpit extends View {
           if (parsed.first_message_sent === false) {
             this.setNotice(
               "warn",
-              `Session ${parsed.terminal_id} ouverte — premier message non confirmé (${parsed.reason ?? "vérifier la CLI"}).`,
+              msg(this.locale, "notice.firstMessageUnconfirmed", {
+                reason: parsed.reason ?? msg(this.locale, "notice.checkCli"),
+                terminalId: parsed.terminal_id,
+              }),
             );
           }
         } catch {
@@ -504,7 +556,9 @@ export default class Cockpit extends View {
         if (res.code !== 0 && !this.closed) {
           this.setNotice(
             "error",
-            res.stderr || res.stdout || `Impossible d'ouvrir ${folderPath}`,
+            res.stderr ||
+              res.stdout ||
+              msg(this.locale, "notice.openFolderFailed", { path: folderPath }),
           );
           cx.notify();
         }
@@ -534,7 +588,12 @@ export default class Cockpit extends View {
         if (res.code !== 0) {
           this.setNotice(
             res.code === 5 || res.code === 6 ? "warn" : "error",
-            res.stderr || res.stdout || `cockpit-tick dismiss code ${res.code}`,
+            res.stderr ||
+              res.stdout ||
+              msg(this.locale, "notice.commandFailed", {
+                cmd: "cockpit-tick dismiss",
+                code: res.code,
+              }),
           );
           if (res.code === 5) {
             await exec("cockpit-tick", ["once", "--read-only", "--json"], {
@@ -559,6 +618,7 @@ export default class Cockpit extends View {
       terminals(),
       Date.now(),
       this.localDeliveries,
+      this.locale,
     );
     const item = vm?.interventions.find((entry) => entry.fingerprint === fp);
     if (!item || !item.canInlineReply || item.delivery === "sending") return;
@@ -582,7 +642,12 @@ export default class Cockpit extends View {
     if (!item?.canDecideProduct) return;
     if (this.productConfirm?.fp === item.fingerprint) return;
     this.replyingFp = null;
-    const initial = defaultProductConfirmNote(item, action, optionKey);
+    const initial = defaultProductConfirmNote(
+      item,
+      action,
+      optionKey,
+      this.locale,
+    );
     this.productConfirm = { fp: item.fingerprint, action, optionKey };
     this.replyInput.set_value(initial);
     this.replyInput.focus();
@@ -601,12 +666,13 @@ export default class Cockpit extends View {
       item,
       current.action,
       current.optionKey,
+      this.locale,
     );
     const currentNote = this.replyInput.value();
     this.productConfirm = { ...current, optionKey };
     if (currentNote.trim().length === 0 || currentNote === prevDefault) {
       this.replyInput.set_value(
-        defaultProductConfirmNote(item, "decide", optionKey),
+        defaultProductConfirmNote(item, "decide", optionKey, this.locale),
       );
     }
     this.replyInput.focus();
@@ -663,6 +729,7 @@ export default class Cockpit extends View {
       terminals(),
       Date.now(),
       this.localDeliveries,
+      this.locale,
     );
     const blockReason = arbitrateBlockReason(vm, repo);
     if (blockReason) {
@@ -691,6 +758,7 @@ export default class Cockpit extends View {
       terminals(),
       Date.now(),
       this.localDeliveries,
+      this.locale,
     );
     if (this.productConfirm) {
       const item = vm?.interventions.find(
@@ -715,6 +783,7 @@ export default class Cockpit extends View {
       terminals(),
       Date.now(),
       this.localDeliveries,
+      this.locale,
     );
     const liveItem = vm?.interventions.find(
       (entry) => entry.fingerprint === item.fingerprint,
@@ -768,8 +837,7 @@ export default class Cockpit extends View {
           };
           this.setNotice(
             "warn",
-            res.stderr ||
-              "Remise incertaine — utilisez Confirmer renvoi ou Rejoindre la CLI.",
+            res.stderr || msg(this.locale, "notice.uncertainDelivery"),
           );
         } else {
           this.localDeliveries[fp] = {
@@ -778,7 +846,11 @@ export default class Cockpit extends View {
           };
           this.setNotice(
             "error",
-            res.stderr || `cockpit-tick reply code ${res.code}`,
+            res.stderr ||
+              msg(this.locale, "notice.commandFailed", {
+                cmd: "cockpit-tick reply",
+                code: res.code,
+              }),
           );
         }
       } catch (err) {
@@ -875,7 +947,10 @@ export default class Cockpit extends View {
               res.code === 6 ? "warn" : "error",
               res.stderr ||
                 res.stdout ||
-                `cockpit-tick ${kind} code ${res.code}`,
+                msg(this.locale, "notice.commandFailed", {
+                  cmd: `cockpit-tick ${kind}`,
+                  code: res.code,
+                }),
             );
             asyncCx.notify();
           }
@@ -959,7 +1034,10 @@ export default class Cockpit extends View {
               res.code === 5 ? "warn" : "error",
               res.stderr ||
                 res.stdout ||
-                `cockpit-tick restore code ${res.code}`,
+                msg(this.locale, "notice.commandFailed", {
+                  cmd: "cockpit-tick restore",
+                  code: res.code,
+                }),
             );
             cx?.notify();
           }
@@ -1067,7 +1145,10 @@ export default class Cockpit extends View {
             res.code === 6 ? "warn" : "error",
             res.stderr ||
               res.stdout ||
-              `cockpit-tick ${entry.kind} code ${res.code}`,
+              msg(this.locale, "notice.commandFailed", {
+                cmd: `cockpit-tick ${entry.kind}`,
+                code: res.code,
+              }),
           );
         }
       }
@@ -1132,6 +1213,7 @@ export default class Cockpit extends View {
       terminals(),
       Date.now(),
       this.localDeliveries,
+      this.locale,
     );
     const target = pickNextFocusTarget(vm);
     if (!target) return;
@@ -1192,7 +1274,9 @@ export default class Cockpit extends View {
     const paused = Boolean(vm?.state?.paused);
     const busyCfg = Boolean(this.busyConfig);
     const pendingPause = this.busyConfig === "cfg:paused";
-    const refreshTip = vm ? `Actualiser · maj ${vm.ageLabel}` : "Actualiser";
+    const refreshTip = vm
+      ? msg(this.locale, "header.refreshTip", { age: vm.ageLabel })
+      : msg(this.locale, "header.refresh");
     return h_flex()
       .h(36)
       .pl(14)
@@ -1218,7 +1302,12 @@ export default class Cockpit extends View {
               .text_size(11)
               .text_color(active >= maxActive ? t.working : t.dim)
               .hover((s) => s.bg(t.hover).text_color(t.foreground))
-              .tooltip(`Agents actifs sur ce Mac (${active}/${maxActive})`)
+              .tooltip(
+                msg(this.locale, "header.activeAgentsTip", {
+                  active,
+                  max: maxActive,
+                }),
+              )
               .child(`${active}/${maxActive}`),
           )
           .child(
@@ -1238,8 +1327,8 @@ export default class Cockpit extends View {
                   .opacity(0.55)
                   .tooltip(
                     pendingPause
-                      ? "Confirmation en cours…"
-                      : "Modification de configuration en cours…",
+                      ? msg(this.locale, "header.confirming")
+                      : msg(this.locale, "header.configUpdating"),
                   ),
               )
               .when(!busyCfg, (el) =>
@@ -1248,8 +1337,8 @@ export default class Cockpit extends View {
                   .hover((s) => s.bg(t.hover).text_color(t.foreground))
                   .tooltip(
                     paused
-                      ? "Auto en pause — cliquer pour activer"
-                      : "Auto actif — cliquer pour mettre en pause",
+                      ? msg(this.locale, "header.autoPausedTip")
+                      : msg(this.locale, "header.autoActiveTip"),
                   )
                   .on_click((_e, cx) => this.setConfig("paused", !paused, cx)),
               )
@@ -1263,11 +1352,11 @@ export default class Cockpit extends View {
               .child(
                 pendingPause
                   ? paused
-                    ? "Pause…"
-                    : "Auto…"
+                    ? msg(this.locale, "header.pausing")
+                    : msg(this.locale, "header.autoStarting")
                   : paused
-                    ? "Pause"
-                    : "Auto",
+                    ? msg(this.locale, "header.paused")
+                    : msg(this.locale, "header.auto"),
               ),
           ),
       )
@@ -1314,6 +1403,7 @@ export default class Cockpit extends View {
   }
 
   renderTabBar(t, vm, compact) {
+    const tabs = getTabs(this.locale);
     const foot = (side) =>
       svg(`mods/cockpit/icons/foot-${side}.svg`)
         .size(9)
@@ -1329,7 +1419,7 @@ export default class Cockpit extends View {
       .flex_none()
       .items_end()
       .children(
-        TABS.map((tab, index) => {
+        tabs.map((tab, index) => {
           const selected = this.activeTab === tab.id;
           const count = vm ? vm.counts[tab.id] : 0;
           const countColor = selected ? t.muted : t.dim;
@@ -1407,8 +1497,8 @@ export default class Cockpit extends View {
               .text_color(isMissing ? t.foreground : t.blocked)
               .child(
                 isMissing
-                  ? "NO STATE — state.json introuvable"
-                  : "state.json illisible",
+                  ? msg(this.locale, "empty.noStateTitle")
+                  : msg(this.locale, "empty.unreadableTitle"),
               ),
           ),
       )
@@ -1418,8 +1508,8 @@ export default class Cockpit extends View {
           .text_color(t.muted)
           .child(
             isMissing
-              ? "Exécutez `cockpit-tick once --read-only --json` ou cliquez sur Rafraîchir pour générer la projection."
-              : (this.parsed.error ?? "Erreur de lecture JSON."),
+              ? msg(this.locale, "empty.noStateBody")
+              : (this.parsed.error ?? msg(this.locale, "empty.jsonError")),
           ),
       )
       .child(
@@ -1428,8 +1518,8 @@ export default class Cockpit extends View {
             t,
             "empty-refresh",
             this.refreshing
-              ? "Lecture en cours…"
-              : "Rafraîchir (lecture seule)",
+              ? msg(this.locale, "empty.refreshing")
+              : msg(this.locale, "empty.refreshReadOnly"),
             this.refreshing,
             (cx) => this.triggerReadOnlyRefresh(cx),
             true,
@@ -1452,6 +1542,7 @@ export default class Cockpit extends View {
       terminals(),
       nowMs,
       this.localDeliveries,
+      this.locale,
     );
 
     const handlers = {
@@ -1642,6 +1733,7 @@ export default class Cockpit extends View {
       : null;
 
     const ui = {
+      locale: this.locale,
       nowMs,
       compact,
       hoveredRow: this.hoveredRow,

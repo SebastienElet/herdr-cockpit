@@ -227,14 +227,14 @@ describe("cockpit-tick once --read-only", () => {
     expect(
       state.queue.map((entry) => [entry.work_id, entry.wait_reason]),
     ).toEqual([
-      [workId.githubIssue(BILLING, 18), "Plafond dépôt atteint (1/1)"],
-      [workId.githubIssue(SITE, 18), "Plafond dépôt atteint (1/1)"],
+      [workId.githubIssue(BILLING, 18), "Repo cap reached (1/1)"],
+      [workId.githubIssue(SITE, 18), "Repo cap reached (1/1)"],
       [workId.githubIssue(WEBAPP, 18), null],
-      [workId.githubPullRequest(BILLING, 101), "Plafond ce Mac atteint (3/3)"],
-      [workId.githubPullRequest(SITE, 101), "Plafond ce Mac atteint (3/3)"],
-      [workId.githubPullRequest(WEBAPP, 101), "Plafond ce Mac atteint (3/3)"],
-      [workId.githubIssue(BILLING, 17), "Plafond ce Mac atteint (3/3)"],
-      [workId.githubIssue(SITE, 17), "Plafond ce Mac atteint (3/3)"],
+      [workId.githubPullRequest(BILLING, 101), "Machine cap reached (3/3)"],
+      [workId.githubPullRequest(SITE, 101), "Machine cap reached (3/3)"],
+      [workId.githubPullRequest(WEBAPP, 101), "Machine cap reached (3/3)"],
+      [workId.githubIssue(BILLING, 17), "Machine cap reached (3/3)"],
+      [workId.githubIssue(SITE, 17), "Machine cap reached (3/3)"],
     ]);
     expect(readFileSync(configPath(), "utf8")).toBe(CONFIG);
   });
@@ -282,7 +282,7 @@ describe("cockpit-tick once --read-only", () => {
       state.queue.find(
         (entry) => entry.work_id === workId.githubPullRequest(BILLING, 101),
       )?.wait_reason,
-    ).toBe("Source indisponible");
+    ).toBe("Source unavailable");
     expect(state.errors).toContainEqual({
       code: "auth",
       message: "bkt: no active context",
@@ -597,7 +597,8 @@ describe("cockpit-config", () => {
     expect(state.capacity.repos[WEBAPP]?.max_active).toBe(0);
     expect(state.queue[0]).toMatchObject({
       pinned: true,
-      wait_reason: "Plafond dépôt atteint (1/0)",
+      wait: { active: 1, code: "repo_cap_reached", max_active: 0 },
+      wait_reason: "Repo cap reached (1/0)",
       work_id: workId.githubIssue(WEBAPP, 17),
     });
   });

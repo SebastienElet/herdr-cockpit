@@ -38,6 +38,7 @@ declare module "*/mods/cockpit/model.js" {
     pendingUndo: Readonly<{
       readonly targetLabel?: string | null;
     }> | null,
+    locale?: string | null,
   ): string;
 
   function applyPendingStops(
@@ -56,7 +57,30 @@ declare module "*/mods/cockpit/model.js" {
       | undefined,
   ): boolean;
 
-  function parseState(text: string | null | undefined): {
+  function formatAge(
+    iso: string | null | undefined,
+    nowMs: number,
+    locale?: string | null,
+  ): string;
+
+  function prFixReasons(
+    pr: StateRecord | null | undefined,
+    locale?: string | null,
+  ): readonly string[];
+
+  function defaultProductConfirmNote(
+    ...args: readonly [
+      item: StateRecord | null | undefined,
+      action: string,
+      optionKey: string | null,
+      locale?: string | null,
+    ]
+  ): string;
+
+  function parseState(
+    text: string | null | undefined,
+    locale?: string | null,
+  ): {
     readonly kind: "missing" | "invalid" | "ready";
     readonly state: StateRecord | null;
     readonly error: string | null;
@@ -79,14 +103,19 @@ declare module "*/mods/cockpit/model.js" {
   ): string;
 
   function buildViewModel(
-    state: StateRecord | null,
-    liveTerminals: readonly StateRecord[],
-    nowMs: number,
+    ...args: readonly [
+      state: StateRecord | null,
+      liveTerminals: readonly StateRecord[],
+      nowMs: number,
+      localDeliveries?: Readonly<Record<string, unknown>>,
+      locale?: string | null,
+    ]
   ): StateRecord | null;
 
   function resolveQueueLaunch(
     vm: StateRecord | null,
     entry: StateRecord,
+    locale?: string | null,
   ): {
     readonly kind: string;
     readonly target: StateRecord | null;
@@ -100,6 +129,7 @@ declare module "*/mods/cockpit/model.js" {
   function arbitrateBlockReason(
     vm: StateRecord | null,
     repo: string | null,
+    locale?: string | null,
   ): string | null;
 
   function pruneFailureInfo(
@@ -120,11 +150,14 @@ declare module "*/mods/cockpit/model.js" {
     buildPendingStopEntry,
     buildPromptPreview,
     buildViewModel,
+    defaultProductConfirmNote,
+    formatAge,
     formatUndoBannerMessage,
     interventionBadgeLabel,
     mergeDeliveryState,
     parseState,
     pickNextFocusTarget,
+    prFixReasons,
     pruneFailureInfo,
     resolveQueueLaunch,
     shouldRestoreOnUndo,

@@ -1,11 +1,24 @@
+import type {
+  InterventionReason,
+  RunInterventionReasonCode,
+  StateMyPullRequest,
+  StateReview,
+  StateTicket,
+} from "./types.ts";
 import type { LiveTerminal, TerminalDetails } from "./hc.ts";
-import type { StateMyPullRequest, StateReview, StateTicket } from "./types.ts";
+import {
+  MAX_HUMAN_BODY_LEN,
+  MAX_KEY_LEN,
+  RUN_REASON_COPY,
+  TERMINAL_STATUS_COPY,
+  buildReasonPayload,
+  collapseText,
+  truncateText,
+} from "./intervention-reasons.ts";
 import type { Snapshot } from "./collect.ts";
 import type { WorkId } from "../contracts.ts";
 
 const MAX_HUMAN_TITLE_LEN = 180;
-const MAX_HUMAN_BODY_LEN = 200;
-const MAX_KEY_LEN = 48;
 const MAX_SUFFIX_LEN = 80;
 const MIN_TITLE_BUDGET = 12;
 const MIN_DETAIL_BUDGET = 16;
@@ -19,40 +32,6 @@ const PULL_REQUEST_RE =
 const LINEAR_RE = /^linear:(?<key>[A-Z][A-Z0-9]*-[1-9][0-9]*)$/u;
 const ARBITRATE_RE = /^arbitrate:(?<repo>[^/]+\/[^/]+)$/u;
 
-const RUN_REASON_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  "Bloqué (blocked)": "Résultat blocked déclaré par l'agent",
-  "Fix sans push": "Correctif terminé sans nouveau commit poussé sur la PR",
-  "Lancement incertain":
-    "Lancement incertain : vérifier si le terminal tourne avant de relancer",
-  "Review sans verdict": "Review terminée sans verdict sur le SHA courant",
-  "Sans changement (no_change)": "Résultat no_change déclaré par l'agent",
-  "Terminal introuvable":
-    "Terminal introuvable dans hc ; vérifier l'avancement avant de relancer ou fermer",
-  "Terminé sans PR": "Terminal terminé sans PR liée ni fichier résultat",
-};
-
-const TERMINAL_STATUS_COPY: Readonly<
-  Record<string, Readonly<{ label: string; description: string }>>
-> = {
-  auth: {
-    description: "Terminal en attente d'autorisation ou d'authentification",
-    label: "Autorisation requise",
-  },
-  blocked: {
-    description: "Terminal en attente d'une réponse humaine pour continuer",
-    label: "Bloqué",
-  },
-  error: {
-    description:
-      "Terminal arrêté sur une erreur ; vérifier la sortie avant de reprendre",
-    label: "En erreur",
-  },
-  trust: {
-    description: "Terminal en attente de validation de confiance du dossier",
-    label: "Confiance requise",
-  },
-};
-
 interface WorkSummary {
   readonly key: string;
   readonly title: string | null;
@@ -61,19 +40,7 @@ interface WorkSummary {
 interface FormattedIntervention {
   readonly title: string;
   readonly body: string;
-}
-
-function collapse(value: string): string {
-  return value.replaceAll(/\s+/gu, " ").trim();
-}
-
-function truncate(value: string, maxLength: number): string {
-  if (value.length <= maxLength) {
-    return value;
-  }
-  return maxLength <= 1
-    ? value.slice(0, maxLength)
-    : `${value.slice(0, maxLength - 1).trimEnd()}…`;
+  readonly reason: InterventionReason;
 }
 
 function shortKeyFromWorkId(workId: WorkId): string {
@@ -91,7 +58,7 @@ function shortKeyFromWorkId(workId: WorkId): string {
   }
   const arbRepo = ARBITRATE_RE.exec(workId)?.groups?.repo;
   if (arbRepo !== undefined) {
-    return `Arbitrage ${arbRepo}`;
+    return `Arbitrate ${arbRepo}`;
   }
   const colon = workId.indexOf(":");
   return colon === -1 ? workId : workId.slice(colon + 1);
@@ -149,27 +116,27 @@ function liveTerminalToDetails(terminal: LiveTerminal): TerminalDetails {
 }
 
 function terminationNote(terminal: TerminalDetails): string | null {
-  const reason = collapse(terminal.reason ?? "");
+  const reason = collapseText(terminal.reason ?? "");
   const { exitCode, signal } = terminal;
   if (reason === "killed" && signal !== null && signal !== undefined) {
-    return `tué par signal ${signal}`;
+    return `killed by signal ${signal}`;
   }
   if (exitCode !== null && exitCode !== undefined) {
-    return `code de sortie ${exitCode}`;
+    return `exit code ${exitCode}`;
   }
   if (signal !== null && signal !== undefined) {
     return `signal ${signal}`;
   }
-  return reason === "" ? null : `motif ${reason}`;
+  return reason === "" ? null : `reason ${reason}`;
 }
 
 function pickDetailText(
   terminal: TerminalDetails,
   skipTitle: string | null | undefined,
 ): string {
-  const message = collapse(terminal.message ?? "");
-  const title = collapse(terminal.title ?? "");
-  return message || (title === collapse(skipTitle ?? "") ? "" : title);
+  const message = collapseText(terminal.message ?? "");
+  const title = collapseText(terminal.title ?? "");
+  return message || (title === collapseText(skipTitle ?? "") ? "" : title);
 }
 
 function formatTerminalContext(
@@ -187,14 +154,14 @@ function formatTerminalContext(
   if (termination !== null) {
     parts.push(termination);
   }
-  const status = collapse(terminal.status ?? "");
+  const status = collapseText(terminal.status ?? "");
   if (options.includeStatus && status !== "") {
-    parts.push(`statut ${status}`);
+    parts.push(`status ${status}`);
   }
   const detail = pickDetailText(terminal, options.skipTitle);
   const meta = parts.join(", ");
   if (meta !== "" && detail !== "") {
-    return `${meta} : ${detail}`;
+    return `${meta}: ${detail}`;
   }
   return detail || meta || null;
 }
@@ -204,12 +171,12 @@ function formatTitle(
   itemTitle: string | null,
   suffix: string,
 ): string {
-  const cleanKey = truncate(collapse(key), MAX_KEY_LEN);
-  const cleanSuffix = truncate(collapse(suffix), MAX_SUFFIX_LEN);
-  const cleanItem = itemTitle === null ? "" : collapse(itemTitle);
+  const cleanKey = truncateText(collapseText(key), MAX_KEY_LEN);
+  const cleanSuffix = truncateText(collapseText(suffix), MAX_SUFFIX_LEN);
+  const cleanItem = itemTitle === null ? "" : collapseText(itemTitle);
   const shortForm = `${cleanKey}${TITLE_REASON_SEP}${cleanSuffix}`;
   if (cleanItem === "") {
-    return truncate(shortForm, MAX_HUMAN_TITLE_LEN);
+    return truncateText(shortForm, MAX_HUMAN_TITLE_LEN);
   }
   const full = `${cleanKey}${TITLE_KEY_SEP}${cleanItem}${TITLE_REASON_SEP}${cleanSuffix}`;
   if (full.length <= MAX_HUMAN_TITLE_LEN) {
@@ -217,15 +184,15 @@ function formatTitle(
   }
   const budget = MAX_HUMAN_TITLE_LEN - shortForm.length - TITLE_KEY_SEP.length;
   if (budget >= MIN_TITLE_BUDGET) {
-    return `${cleanKey}${TITLE_KEY_SEP}${truncate(cleanItem, budget)}${TITLE_REASON_SEP}${cleanSuffix}`;
+    return `${cleanKey}${TITLE_KEY_SEP}${truncateText(cleanItem, budget)}${TITLE_REASON_SEP}${cleanSuffix}`;
   }
-  return truncate(shortForm, MAX_HUMAN_TITLE_LEN);
+  return truncateText(shortForm, MAX_HUMAN_TITLE_LEN);
 }
 
 function appendContext(base: string, detail: string | null): string {
-  const cleanBase = collapse(base).replace(/\.$/u, "");
+  const cleanBase = collapseText(base).replace(/\.$/u, "");
   if (detail === null || detail === "") {
-    return `${truncate(cleanBase, MAX_HUMAN_BODY_LEN - 1)}.`;
+    return `${truncateText(cleanBase, MAX_HUMAN_BODY_LEN - 1)}.`;
   }
   const full = `${cleanBase} (${detail}).`;
   if (full.length <= MAX_HUMAN_BODY_LEN) {
@@ -233,31 +200,42 @@ function appendContext(base: string, detail: string | null): string {
   }
   const budget = MAX_HUMAN_BODY_LEN - cleanBase.length - CONTEXT_WRAPPER_LEN;
   if (budget >= MIN_DETAIL_BUDGET) {
-    return `${cleanBase} (${truncate(detail, budget)}).`;
+    return `${cleanBase} (${truncateText(detail, budget)}).`;
   }
-  return `${truncate(cleanBase, MAX_HUMAN_BODY_LEN - 1)}.`;
+  return `${truncateText(cleanBase, MAX_HUMAN_BODY_LEN - 1)}.`;
 }
 
 function formatRunIntervention(
   input: Readonly<{
-    reason: string;
+    reason: RunInterventionReasonCode;
     work: WorkSummary;
     summary?: string | undefined;
     terminal?: TerminalDetails | undefined;
   }>,
 ): FormattedIntervention {
-  const base =
-    RUN_REASON_DESCRIPTIONS[input.reason] ??
-    `Action manuelle requise : ${collapse(input.reason)}`;
+  const copy = RUN_REASON_COPY[input.reason];
+  const summaryText = collapseText(input.summary ?? "");
+  const terminalDetail =
+    input.terminal === undefined
+      ? ""
+      : pickDetailText(input.terminal, input.work.title);
+  const detailText = summaryText || terminalDetail;
   const detail =
-    collapse(input.summary ?? "") ||
+    summaryText ||
     formatTerminalContext(input.terminal, {
       includeStatus: true,
       skipTitle: input.work.title,
     });
   return {
-    body: appendContext(base, detail),
-    title: formatTitle(input.work.key, input.work.title, input.reason),
+    body: appendContext(copy.description, detail),
+    reason: buildReasonPayload({
+      code: input.reason,
+      ...(detailText === "" ? {} : { detail: detailText }),
+      ...(input.terminal === undefined ? {} : { terminal: input.terminal }),
+      workKey: input.work.key,
+      workTitle: input.work.title,
+    }),
+    title: formatTitle(input.work.key, input.work.title, copy.label),
   };
 }
 
@@ -269,22 +247,39 @@ function formatTerminalIntervention(
   }>,
 ): FormattedIntervention {
   const copy = TERMINAL_STATUS_COPY[input.status] ?? {
-    description: `Terminal en état ${input.status} ; intervention humaine requise`,
+    code: "terminal_status" as const,
+    description: `Terminal in ${input.status} state; human intervention required`,
     label: input.status,
   };
   const fallbackLabel =
-    collapse(
+    collapseText(
       input.terminal.name ?? input.terminal.where ?? input.terminal.address,
     ) || input.terminal.address;
+  const details = liveTerminalToDetails(input.terminal);
   const title =
     input.work === null
       ? formatTitle(fallbackLabel, null, copy.label)
       : formatTitle(input.work.key, input.work.title, copy.label);
-  const detail = formatTerminalContext(liveTerminalToDetails(input.terminal), {
+  const detailText = pickDetailText(
+    details,
+    input.work?.title ?? fallbackLabel,
+  );
+  const detail = formatTerminalContext(details, {
     includeStatus: false,
     skipTitle: input.work?.title ?? fallbackLabel,
   });
-  return { body: appendContext(copy.description, detail), title };
+  return {
+    body: appendContext(copy.description, detail),
+    reason: buildReasonPayload({
+      code: copy.code,
+      ...(detailText === "" ? {} : { detail: detailText }),
+      terminal: details,
+      terminalStatus: input.status,
+      workKey: input.work?.key ?? fallbackLabel,
+      workTitle: input.work?.title ?? null,
+    }),
+    title,
+  };
 }
 
 export type { FormattedIntervention, WorkSummary };

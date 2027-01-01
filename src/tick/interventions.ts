@@ -7,6 +7,7 @@ import {
 } from "./prune-interventions.ts";
 import type { LiveTerminal, TerminalDetails } from "./hc.ts";
 import type {
+  RunInterventionReasonCode,
   RunRow,
   StateIntervention,
   StateMyPullRequest,
@@ -33,7 +34,7 @@ const BLOCKED_STATUSES: ReadonlySet<string> = new Set(BLOCKED_STATUS_LIST);
 
 interface ArbitrationNote {
   readonly run: RunRow;
-  readonly reason: string;
+  readonly reason: RunInterventionReasonCode;
   readonly summary?: string | undefined;
   readonly terminal?: TerminalDetails | undefined;
 }
@@ -54,13 +55,13 @@ function terminalIntervention(
   const fingerprint = hashFingerprint(["terminal", terminal.address, status]);
   const work =
     run === undefined ? null : resolveWork(run.work_id, context.workIndex);
-  const { body, title } = formatTerminalIntervention({
+  const formatted = formatTerminalIntervention({
     status,
     terminal,
     work,
   });
   return {
-    body,
+    ...formatted,
     category: "human_action",
     delivery: deliveryFor(fingerprint, context.deliveries),
     fingerprint,
@@ -68,7 +69,6 @@ function terminalIntervention(
     origin: "agent",
     repo: run?.repo ?? null,
     terminal_id: terminal.address,
-    title,
   };
 }
 
@@ -96,6 +96,7 @@ function productIntervention(
       revision: decision.revision,
       unlocks: decision.unlocks,
     },
+    reason: { code: "product_decision" },
     repo: decision.repo,
     terminal_id: null,
     title: `${decision.id} · ${decision.subject}`.slice(0, MAX_TITLE_LEN),
@@ -117,14 +118,14 @@ function runIntervention(
     (liveTerminal === undefined
       ? undefined
       : liveTerminalToDetails(liveTerminal));
-  const { body, title } = formatRunIntervention({
+  const formatted = formatRunIntervention({
     reason,
     ...(note.summary === undefined ? {} : { summary: note.summary }),
     terminal,
     work: resolveWork(run.work_id, context.workIndex),
   });
   return {
-    body,
+    ...formatted,
     category: "human_action",
     delivery: deliveryFor(fingerprint, context.deliveries),
     fingerprint,
@@ -132,7 +133,6 @@ function runIntervention(
     origin: "agent",
     repo: run.repo,
     terminal_id: run.terminal_id,
-    title,
   };
 }
 
@@ -175,7 +175,7 @@ function inferArbitrations(
     if (run.state === "uncertain" || run.state === "lost") {
       notes.push({
         reason:
-          run.state === "lost" ? "Terminal introuvable" : "Lancement incertain",
+          run.state === "lost" ? "terminal_not_found" : "launch_uncertain",
         run,
       });
     } else if (

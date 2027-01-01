@@ -63,8 +63,8 @@ function fixSinceFor(
 }
 
 function sourceOkForEntry(entry: QueueEntry, previous: State): boolean {
-  if (!previous.paused) {
-    return entry.wait_reason !== "Source indisponible";
+  if (!previous.paused && entry.wait !== undefined) {
+    return entry.wait?.code !== "source_unavailable";
   }
   const repoSources = previous.sources.repos[entry.repo];
   return entry.kind === "ticket"

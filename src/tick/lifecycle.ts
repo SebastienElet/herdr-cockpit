@@ -6,7 +6,11 @@ import type {
   TicketItem,
   WorkId,
 } from "../contracts.ts";
-import type { RunRow, TicketPullRequest } from "./types.ts";
+import type {
+  RunInterventionReasonCode,
+  RunRow,
+  TicketPullRequest,
+} from "./types.ts";
 import { closeTerminal, getTerminal } from "./hc-actions.ts";
 import { readRunResult, readVerdict } from "./runs.ts";
 import type { Database } from "bun:sqlite";
@@ -16,9 +20,15 @@ import { timestamp } from "../contracts.ts";
 import { updateRun } from "./run-store.ts";
 
 const DONE_STATUSES = new Set(["done", "idle"]);
-const REASON_NO_PR = "Terminé sans PR";
-const REASON_NO_CHANGE = "Sans changement (no_change)";
-const REASON_BLOCKED = "Bloqué (blocked)";
+const REASON_NO_PR: RunInterventionReasonCode = "run_no_pr";
+const REASON_NO_CHANGE: RunInterventionReasonCode = "run_no_change";
+const REASON_BLOCKED: RunInterventionReasonCode = "run_blocked";
+const REASON_REVIEW_NO_VERDICT: RunInterventionReasonCode = "review_no_verdict";
+const REASON_FIX_NO_PUSH: RunInterventionReasonCode = "fix_no_push";
+const REASON_TERMINAL_NOT_FOUND: RunInterventionReasonCode =
+  "terminal_not_found";
+const REASON_TERMINAL_CLOSE_FAILED: RunInterventionReasonCode =
+  "terminal_close_failed";
 
 interface CloseEvidenceSource {
   readonly repos: readonly Readonly<{
@@ -50,7 +60,7 @@ type ClosureDecision =
     }
   | {
       readonly action: "arbitrate";
-      readonly reason: string;
+      readonly reason: RunInterventionReasonCode;
       readonly summary?: string | undefined;
       readonly terminal?: TerminalDetails | undefined;
     };
@@ -115,7 +125,7 @@ function evaluateReview(evidence: CloseEvidence): ClosureDecision {
   ) {
     return { action: "close", verdict: forge.value };
   }
-  return { action: "arbitrate", reason: "Review sans verdict" };
+  return { action: "arbitrate", reason: REASON_REVIEW_NO_VERDICT };
 }
 
 function isTicketNoLongerOpen(evidence: CloseEvidence): boolean {
@@ -174,7 +184,7 @@ function evaluateFix(evidence: CloseEvidence): ClosureDecision {
       return { action: "close" };
     }
   }
-  return { action: "arbitrate", reason: "Fix sans push" };
+  return { action: "arbitrate", reason: REASON_FIX_NO_PUSH };
 }
 
 function evaluateClosure(
@@ -242,7 +252,7 @@ async function reconcileRun(
       runId: run.run_id,
       state: "lost",
     });
-    return { action: "arbitrate", reason: "Terminal introuvable" };
+    return { action: "arbitrate", reason: REASON_TERMINAL_NOT_FOUND };
   }
   const { kind: _kind, ...details } = lookup;
   const decision = evaluateClosure(
@@ -256,7 +266,12 @@ async function reconcileRun(
   }
   const closed = await closeTerminal(run.terminal_id, io);
   if (!closed.ok) {
-    return { action: "arbitrate", reason: closed.error, terminal: details };
+    return {
+      action: "arbitrate",
+      reason: REASON_TERMINAL_CLOSE_FAILED,
+      summary: closed.error,
+      terminal: details,
+    };
   }
   markClosed(database, {
     evidence,

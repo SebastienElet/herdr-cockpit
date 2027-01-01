@@ -50,10 +50,10 @@ function buildArbitratorPrompt(
   files: Readonly<{ requestPath: string; proposalPath: string }>,
 ): string {
   return [
-    `Mode arbitre en lecture seule (Avec validation) pour le dépôt ${repo} (batch ${batchId}).`,
-    `Lis uniquement ${files.requestPath}.`,
-    `Écris tes propositions sourcées (date YYYY-MM-DD) dans ${files.proposalPath} au schéma v1.`,
-    "Contraintes : ne réponds à aucun terminal hc, ne modifie ni Git ni inbox.md, n'approuve aucune permission CLI ni trust dialog, ne mélange aucun autre dépôt.",
+    `Read-only arbitrator mode (With confirmation) for repository ${repo} (batch ${batchId}).`,
+    `Read only ${files.requestPath}.`,
+    `Write your sourced proposals (date YYYY-MM-DD) to ${files.proposalPath} using schema v1.`,
+    "Constraints: do not reply to any hc terminal, do not modify Git or inbox.md, do not approve any CLI permission or trust dialog, and do not mix any other repository.",
   ].join("\n");
 }
 
