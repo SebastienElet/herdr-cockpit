@@ -25,6 +25,7 @@ type ResolvedTarget =
       readonly prNumber?: number | undefined;
       readonly branch: string;
       readonly nameKey: string;
+      readonly spaceLabel: string;
       readonly variables: Readonly<Record<string, string>>;
     }
   | { readonly ok: false; readonly code: number; readonly error: string };
@@ -106,6 +107,7 @@ async function resolveTicket(
     repo,
     repoConfig,
     sha: null,
+    spaceLabel: item.key,
     variables: {
       branch,
       repo,
@@ -166,6 +168,7 @@ async function resolvePullRequest(
     repo,
     repoConfig,
     sha: item.head_sha,
+    spaceLabel: `PR #${item.number}`,
     variables,
   };
 }
