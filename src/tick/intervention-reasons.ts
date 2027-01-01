@@ -7,6 +7,13 @@ import type { TerminalDetails } from "./hc.ts";
 
 const MAX_KEY_LEN = 48;
 const MAX_WORK_TITLE_LEN = 300;
+const MAX_HUMAN_TITLE_LEN = 180;
+const MAX_SUFFIX_LEN = 80;
+const MIN_TITLE_BUDGET = 12;
+const MIN_DETAIL_BUDGET = 16;
+const CONTEXT_WRAPPER_LEN = 4;
+const TITLE_KEY_SEP = " · ";
+const TITLE_REASON_SEP = " — ";
 const MAX_HUMAN_BODY_LEN = 200;
 const MAX_TERMINAL_STATUS_LEN = 64;
 
@@ -77,6 +84,11 @@ const TERMINAL_STATUS_COPY: Readonly<
     description: "Terminal stopped with an error; check output before resuming",
     label: "Error",
   },
+  question: {
+    code: "terminal_question",
+    description: "Agent is asking a question and waiting for your reply",
+    label: "Agent question",
+  },
   trust: {
     code: "terminal_trust",
     description: "Terminal waiting for folder trust confirmation",
@@ -100,14 +112,17 @@ function truncateText(value: string, maxLength: number): string {
 function buildReasonPayload(
   input: Readonly<{
     code: InterventionReason["code"];
-    workKey: string;
+    workKey: string | null;
     workTitle: string | null;
     detail?: string | undefined;
     terminal?: TerminalDetails | undefined;
     terminalStatus?: string | undefined;
   }>,
 ): InterventionReason {
-  const cleanKey = truncateText(collapseText(input.workKey), MAX_KEY_LEN);
+  const cleanKey =
+    input.workKey === null
+      ? ""
+      : truncateText(collapseText(input.workKey), MAX_KEY_LEN);
   const cleanTitle =
     input.workTitle === null
       ? ""
@@ -142,12 +157,55 @@ function buildReasonPayload(
   };
 }
 
+function formatTitle(
+  key: string | null,
+  itemTitle: string | null,
+  reasonLabel: string,
+): string {
+  const cleanKey =
+    key === null ? "" : truncateText(collapseText(key), MAX_KEY_LEN);
+  const cleanReason = truncateText(collapseText(reasonLabel), MAX_SUFFIX_LEN);
+  const cleanItem = itemTitle === null ? "" : collapseText(itemTitle);
+  const lead =
+    cleanKey === "" ? cleanReason : `${cleanKey}${TITLE_KEY_SEP}${cleanReason}`;
+  if (cleanItem === "") {
+    return truncateText(lead, MAX_HUMAN_TITLE_LEN);
+  }
+  const full = `${lead}${TITLE_REASON_SEP}${cleanItem}`;
+  if (full.length <= MAX_HUMAN_TITLE_LEN) {
+    return full;
+  }
+  const budget = MAX_HUMAN_TITLE_LEN - lead.length - TITLE_REASON_SEP.length;
+  if (budget >= MIN_TITLE_BUDGET) {
+    return `${lead}${TITLE_REASON_SEP}${truncateText(cleanItem, budget)}`;
+  }
+  return truncateText(lead, MAX_HUMAN_TITLE_LEN);
+}
+
+function appendContext(base: string, detail: string | null): string {
+  const cleanBase = collapseText(base).replace(/\.$/u, "");
+  if (detail === null || detail === "") {
+    return `${truncateText(cleanBase, MAX_HUMAN_BODY_LEN - 1)}.`;
+  }
+  const full = `${cleanBase} (${detail}).`;
+  if (full.length <= MAX_HUMAN_BODY_LEN) {
+    return full;
+  }
+  const budget = MAX_HUMAN_BODY_LEN - cleanBase.length - CONTEXT_WRAPPER_LEN;
+  if (budget >= MIN_DETAIL_BUDGET) {
+    return `${cleanBase} (${truncateText(detail, budget)}).`;
+  }
+  return `${truncateText(cleanBase, MAX_HUMAN_BODY_LEN - 1)}.`;
+}
+
 export {
   MAX_HUMAN_BODY_LEN,
   MAX_KEY_LEN,
   RUN_REASON_COPY,
   TERMINAL_STATUS_COPY,
+  appendContext,
   buildReasonPayload,
   collapseText,
+  formatTitle,
   truncateText,
 };

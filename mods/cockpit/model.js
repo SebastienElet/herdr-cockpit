@@ -1091,9 +1091,71 @@ export function pruneFailureInfo(item) {
   };
 }
 
-export function interventionBadgeLabel(item) {
-  if (item?.pruneFailure || pruneFailureInfo(item)) return null;
-  return item?.terminal_id ?? "hc";
+export function interventionBadgeLabel() {
+  return null;
+}
+
+export function agentInterventionOptions(item) {
+  const raw = item?.agentOptions ?? item?.options;
+  if (!Array.isArray(raw)) return [];
+  const options = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const label = cleanText(entry.label);
+    const value = cleanText(entry.value ?? entry.label);
+    if (!label || !value) continue;
+    const key = typeof entry.key === "string" ? cleanText(entry.key) : "";
+    options.push(key ? { key, label, value } : { label, value });
+  }
+  return options;
+}
+
+export function agentOptionAnswer(option) {
+  if (!option || typeof option !== "object") return "";
+  return cleanText(option.value ?? option.label);
+}
+
+export function agentQuestionText(item) {
+  const body = formatBodyText(item?.body);
+  if (body.length > 0 && !isRedundantRunBody(item)) return body;
+  return "";
+}
+
+function resolveAgentWorkKey(item, runByTerminal, workIndex) {
+  const reasonKey = cleanText(item?.reason?.work_key);
+  if (reasonKey && reasonKey !== item?.terminal_id) return reasonKey;
+  const run = item?.terminal_id ? runByTerminal.get(item.terminal_id) : null;
+  if (!run?.work_id) return null;
+  return workIndex.get(run.work_id)?.key ?? shortKeyFromWorkId(run.work_id);
+}
+
+export function formatAgentInterventionTitle(item, workKey = null) {
+  let base = cleanText(item?.title);
+  if (item?.terminal_id) {
+    const escapedTerm = String(item.terminal_id).replace(
+      /[.*+?^${}()|[\]\\]/g,
+      "\\$&",
+    );
+    base = base
+      .replace(new RegExp(`^${escapedTerm}(?:\\s*[·:\\-–—]\\s*|\\s+)`), "")
+      .trim();
+  }
+  base = base
+    .replace(
+      /\s*\(((?:github|bitbucket|linear):[^)\s]+)\)/g,
+      (_m, ref) => ` · ${formatWorkRef(ref, item?.repo)}`,
+    )
+    .replace(
+      /(?:github|bitbucket):[^/\s]+\/[^/\s]+\/(?:issues|pull|pull-requests)\/\d+/g,
+      (ref) => formatWorkRef(ref, item?.repo),
+    );
+  const key = cleanText(workKey);
+  if (!key) return base;
+  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (new RegExp(`^${escapedKey}(?:\\s*[·:\\-–—]|$)`).test(base)) {
+    return base;
+  }
+  return base ? `${key} · ${base}` : key;
 }
 
 export function isArbitrableItem(item, repo = null) {
@@ -1185,6 +1247,12 @@ export function buildViewModel(
   const stale = !Number.isFinite(generatedMs) || ageMs > STALE_MS;
 
   const runs = runById(state);
+  const runByTerminal = new Map();
+  for (const run of state.runs ?? []) {
+    if (run && run.terminal_id && !runByTerminal.has(run.terminal_id)) {
+      runByTerminal.set(run.terminal_id, run);
+    }
+  }
   const workIndex = buildWorkIndex(state);
   const pinnedIds = new Set(
     (state.queue ?? [])
@@ -1204,10 +1272,25 @@ export function buildViewModel(
     const proposal = validProposalFor(item);
     const pruneFailure = pruneFailureInfo(item);
     const localized = formatInterventionSummary(item, lang);
+    const workKey =
+      item.origin === "agent" && !pruneFailure
+        ? resolveAgentWorkKey(item, runByTerminal, workIndex)
+        : null;
+    const agentOptions =
+      item.origin === "agent" ? agentInterventionOptions(item) : [];
+    const title =
+      item.origin === "agent" && !pruneFailure
+        ? formatAgentInterventionTitle(
+            { ...item, title: localized.title },
+            workKey,
+          )
+        : localized.title;
     return {
       ...item,
+      agentOptions,
       body: localized.body,
-      title: localized.title,
+      title,
+      workKey,
       delivery,
       proposal,
       pruneFailure,

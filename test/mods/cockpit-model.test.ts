@@ -155,7 +155,7 @@ describe("cockpit UI mod model and assets", () => {
         pruneFailure: null,
         terminal_id: "t1n",
       }),
-    ).toBe("t1n");
+    ).toBeNull();
     const countsWith = vmWith?.counts as
       | { readonly arbitrer: number }
       | undefined;

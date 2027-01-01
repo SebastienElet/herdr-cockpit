@@ -15,8 +15,10 @@ const MAX_PRODUCT_PROJECT_LENGTH = 100;
 const MAX_PRODUCT_REFS = 50;
 const MAX_PRODUCT_REF_LENGTH = 32;
 const MAX_PRODUCT_OPTIONS = 20;
+const MAX_AGENT_OPTIONS = 20;
 const MAX_OPTION_KEY_LENGTH = 8;
 const MAX_OPTION_LABEL_LENGTH = 1000;
+const MAX_AGENT_OPTION_VALUE_LENGTH = 500;
 const MIN_BATCH_ID_LENGTH = 8;
 const MAX_BATCH_ID_LENGTH = 64;
 const MAX_RATIONALE_LENGTH = 2000;
@@ -63,6 +65,7 @@ const terminalInterventionReasonCodeSchema = z.enum([
   "terminal_auth",
   "terminal_blocked",
   "terminal_error",
+  "terminal_question",
   "terminal_trust",
   "terminal_status",
 ]);
@@ -104,6 +107,14 @@ const statePruneFailureInfoSchema = z
   .strictObject({
     path: z.string().min(1).max(MAX_PRUNE_PATH_LENGTH),
     reason: z.string().min(1).max(MAX_PRUNE_REASON_LENGTH),
+  })
+  .readonly();
+
+const stateAgentOptionSchema = z
+  .strictObject({
+    key: z.string().min(1).max(MAX_OPTION_KEY_LENGTH).optional(),
+    label: z.string().min(1).max(MAX_OPTION_LABEL_LENGTH),
+    value: z.string().min(1).max(MAX_AGENT_OPTION_VALUE_LENGTH),
   })
   .readonly();
 
@@ -166,6 +177,11 @@ const stateInterventionSchema = z
     delivery: interventionDeliverySchema,
     fingerprint: z.string().regex(FINGERPRINT_PATTERN),
     observed_at: timestampSchema,
+    options: z
+      .array(stateAgentOptionSchema)
+      .max(MAX_AGENT_OPTIONS)
+      .readonly()
+      .optional(),
     origin: z.enum(["agent", "product"]),
     product: stateProductInfoSchema.nullable().optional(),
     proposal: stateProposalSchema.nullable().optional(),
@@ -221,6 +237,7 @@ export {
   interventionReasonSchema,
   queueWaitSchema,
   runInterventionReasonCodeSchema,
+  stateAgentOptionSchema,
   stateInterventionSchema,
   stateProductInfoSchema,
   statePruneFailureInfoSchema,

@@ -11,6 +11,8 @@ import {
   SOURCE_ICONS,
   TEMPLATES,
   TRIAGE_SECTION_ID,
+  agentInterventionOptions,
+  agentQuestionText,
   arbitrateBlockReason,
   cleanText,
   closeActionBlockReason,
@@ -20,14 +22,11 @@ import {
   findLinkedTicketForPr,
   fixLaunchBlockReason,
   formatAge,
-  formatBodyText,
   formatInterventionTitle,
   formatUndoBannerMessage,
   hasDatedSource,
-  interventionBadgeLabel,
   isLostRun,
   isPrFixable,
-  isRedundantRunBody,
   isReviewActionable,
   isRunActive,
   isSourceDown,
@@ -1276,10 +1275,12 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
     : null;
   const closeReason = closeActionBlockReason(vm, ui.busyAction, locale);
   const draftEmpty = ui.replyDraft.trim().length === 0;
-  const keyText = interventionBadgeLabel(item);
-  const titleText = formatInterventionTitle(item, keyText);
-  const bodyText = isRedundantRunBody(item) ? "" : formatBodyText(item.body);
-  const showBody = bodyText.length > 0;
+  const titleText = formatInterventionTitle(item, null);
+  const questionText = agentQuestionText(item);
+  const showBody = questionText.length > 0 && !isReplying;
+  const agentOptions = agentInterventionOptions(item);
+  const showStaticOptions =
+    !isReplying && !item.canInlineReply && agentOptions.length > 0;
   const metaParts = [
     item.repo ? shortRepo(item.repo) : null,
     item.terminalMissing ? msg(locale, "intervention.terminalMissing") : null,
@@ -1362,23 +1363,14 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
         .min_w(0)
         .gap(3)
         .child(
-          h_flex()
-            .gap(7)
-            .items_center()
+          div()
+            .flex_1()
             .min_w(0)
-            .when(Boolean(keyText), (row) =>
-              row.child(pill(t, keyText, t.muted, t.raised)),
-            )
-            .child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .truncate()
-                .text_size(12.5)
-                .font_medium()
-                .text_color(t.foreground)
-                .child(titleText),
-            ),
+            .truncate()
+            .text_size(12.5)
+            .font_medium()
+            .text_color(t.foreground)
+            .child(titleText),
         )
         .when(metaParts.length > 0, (el) =>
           el.child(
@@ -1419,13 +1411,50 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
           .w_full()
           .min_w(0)
           .px(12)
-          .pb(hasActions || Boolean(item.proposal) || isReplying ? 8 : 10)
+          .pb(
+            hasActions || Boolean(item.proposal) || showStaticOptions ? 8 : 10,
+          )
           .child(
             div()
               .text_size(11.5)
               .line_height(1.42)
               .text_color(t.muted)
-              .child(bodyText),
+              .child(questionText),
+          ),
+      ),
+    )
+    .when(showStaticOptions, (el) =>
+      el.child(
+        v_flex()
+          .id(`options-${item.fingerprint}`)
+          .px(12)
+          .pb(hasActions || Boolean(item.proposal) ? 8 : 10)
+          .gap(5)
+          .children(
+            agentOptions.map((opt, index) =>
+              h_flex()
+                .id(`static-opt-${item.fingerprint}-${index}`)
+                .px(9)
+                .py(6)
+                .gap(8)
+                .rounded(6)
+                .items_start()
+                .bg(t.background)
+                .border_1()
+                .border_color(t.border)
+                .when(Boolean(opt.key), (row) =>
+                  row.child(pill(t, opt.key, t.muted, t.raised)),
+                )
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .text_size(11.5)
+                    .line_height(1.4)
+                    .text_color(t.muted)
+                    .child(opt.label),
+                ),
+            ),
           ),
       ),
     )
@@ -1529,6 +1558,75 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
           .pb(10)
           .child(
             drawerBox(t, `reply-box-${item.fingerprint}`, t.input)
+              .when(questionText.length > 0, (box) =>
+                box.child(
+                  div()
+                    .id(`reply-question-${item.fingerprint}`)
+                    .w_full()
+                    .min_w(0)
+                    .text_size(12)
+                    .line_height(1.45)
+                    .text_color(t.foreground)
+                    .child(questionText),
+                ),
+              )
+              .when(agentOptions.length > 0, (box) =>
+                box.child(
+                  v_flex()
+                    .id(`reply-options-${item.fingerprint}`)
+                    .w_full()
+                    .gap(6)
+                    .children(
+                      agentOptions.map((opt, index) => {
+                        let optionButton = h_flex()
+                          .id(`reply-opt-${item.fingerprint}-${index}`)
+                          .role("button")
+                          .w_full()
+                          .px(10)
+                          .py(7)
+                          .gap(8)
+                          .rounded(6)
+                          .items_start()
+                          .bg(t.background)
+                          .border_1()
+                          .border_color(t.border);
+                        if (anyBusy) {
+                          optionButton = optionButton.opacity(0.45);
+                          if (actionBusyReason) {
+                            optionButton =
+                              optionButton.tooltip(actionBusyReason);
+                          }
+                        } else {
+                          optionButton = optionButton
+                            .cursor_pointer()
+                            .hover((s) => s.bg(t.hover).border_color(t.input))
+                            .on_click((_e, cx) => {
+                              cx.stop_propagation();
+                              handlers.submitReplyOption(
+                                item,
+                                opt,
+                                isRetry,
+                                cx,
+                              );
+                            });
+                        }
+                        return optionButton
+                          .when(Boolean(opt.key), (row) =>
+                            row.child(pill(t, opt.key, t.foreground, t.raised)),
+                          )
+                          .child(
+                            div()
+                              .flex_1()
+                              .min_w(0)
+                              .text_size(12)
+                              .line_height(1.4)
+                              .text_color(t.foreground)
+                              .child(opt.label),
+                          );
+                      }),
+                    ),
+                ),
+              )
               .child(
                 Textarea.new(ui.replyInput)
                   .w_full()

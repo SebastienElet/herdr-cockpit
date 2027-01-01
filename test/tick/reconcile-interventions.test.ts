@@ -525,14 +525,14 @@ describe("PR #12 review fixes", () => {
     ) as StateSummary;
     expect(stateSchema.safeParse(published)).toMatchObject({ success: true });
     const stuckItem = published.interventions.find(
-      (item) => item.title === "#12 · Stuck ticket — Finished without PR",
+      (item) => item.title === "#12 · Finished without PR — Stuck ticket",
     );
     expect(stuckItem?.body).toBe(
       "Terminal finished without a linked PR or result file (status done: Aucune modification requise).",
     );
 
     const blockedItem = published.interventions.find(
-      (item) => item.title === "agent-55 — Blocked",
+      (item) => item.title === "agent-55 · Blocked",
     );
     expect(blockedItem).toBeDefined();
     const db2 = openRegistry(dbPath);

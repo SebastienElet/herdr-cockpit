@@ -37,6 +37,7 @@ import {
   DEFAULT_FOLDED_SECTIONS,
   TABS,
   UNDO_WINDOW_MS,
+  agentOptionAnswer,
   applyOptimisticConfig,
   applyPendingStops,
   applyPromptPreviewFallback,
@@ -935,8 +936,12 @@ export default class Cockpit extends View {
     this.submitReply(item, item.delivery === "uncertain", cx);
   }
 
-  submitReply(item, confirmRetry, cx) {
-    const answer = this.replyInput.value().trim();
+  submitReply(item, confirmRetry, cx, explicitAnswer = null) {
+    const answer = String(
+      explicitAnswer !== null && explicitAnswer !== undefined
+        ? explicitAnswer
+        : this.replyInput.value(),
+    ).trim();
     if (!answer || !item?.fingerprint || this.busyAction) return;
     const vm = buildViewModel(
       this.parsed.state,
@@ -1859,6 +1864,8 @@ export default class Cockpit extends View {
       runArbitrate: (repo, nextCx) => this.runArbitrate(repo, nextCx),
       submitReply: (item, retry, nextCx) =>
         this.submitReply(item, retry, nextCx),
+      submitReplyOption: (item, option, retry, nextCx) =>
+        this.submitReply(item, retry, nextCx, agentOptionAnswer(option)),
       interruptTerminal: (item, nextCx) => this.interruptTerminal(item, nextCx),
       openFolder: (folderPath, nextCx) => this.openFolder(folderPath, nextCx),
       dismissPruneFailure: (item, nextCx) =>

@@ -845,7 +845,7 @@ describe("ticket run closure on no_change and result-aware interventions (#45)",
       const state = readState(fixture.statePath);
       expect(state.interventions).toHaveLength(1);
       const [item] = state.interventions;
-      expect(item?.title).toBe("#1045 — Finished without PR");
+      expect(item?.title).toBe("#1045 · Finished without PR");
       expect(item?.reason?.code).toBe("run_no_pr");
       expect(item?.body).toContain(
         "Terminal finished without a linked PR or result file",

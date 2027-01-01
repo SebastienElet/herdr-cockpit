@@ -258,6 +258,7 @@ export {
   interventionReasonSchema,
   queueWaitSchema,
   runInterventionReasonCodeSchema,
+  stateAgentOptionSchema,
   stateInterventionSchema,
   stateProductInfoSchema,
   statePruneFailureInfoSchema,
