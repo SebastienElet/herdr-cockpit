@@ -24,9 +24,18 @@ type ResolvedTarget =
       readonly sha: Sha | null;
       readonly prNumber?: number | undefined;
       readonly branch: string;
+      readonly nameKey: string;
       readonly variables: Readonly<Record<string, string>>;
     }
   | { readonly ok: false; readonly code: number; readonly error: string };
+
+function defaultTicketBranch(
+  tracker: "github" | "linear",
+  key: string,
+): string {
+  const keySlug = slug(key);
+  return tracker === "github" ? `issue-${keySlug}` : keySlug;
+}
 
 const PR_NUMBER_RE = /\/(?:pull|pull-requests)\/(?<num>[1-9][0-9]*)$/u;
 
@@ -89,9 +98,10 @@ async function resolveTicket(
       `ticket ${command.workId} updated_at mismatch`,
     );
   }
-  const branch = command.branch ?? `cockpit/${slug(item.key)}`;
+  const branch = command.branch ?? defaultTicketBranch(item.tracker, item.key);
   return {
     branch,
+    nameKey: slug(item.key),
     ok: true,
     repo,
     repoConfig,
@@ -150,6 +160,7 @@ async function resolvePullRequest(
   };
   return {
     branch,
+    nameKey: `pr-${item.number}`,
     ok: true,
     prNumber: item.number,
     repo,

@@ -104,7 +104,7 @@ async function spawnAndRecord(
       tab: command.tab,
       workId: command.workId,
     },
-    name: shortName(command.kind, command.workId),
+    name: shortName(command.kind, target.nameKey),
     prompt: prepared.prompt,
     template: templateFor(command, target),
   };
