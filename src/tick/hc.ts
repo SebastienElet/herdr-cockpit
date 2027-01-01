@@ -12,22 +12,40 @@ const listing = z.object({
   terminals: z.array(
     z.object({
       address: z.string(),
-      name: z.string().optional(),
+      exit_code: z.number().int().nullable().optional(),
+      name: z.string().nullable().optional(),
+      reason: z.string().nullable().optional(),
+      signal: z.number().int().nullable().optional(),
       state: z.string(),
-      status: z.string().optional(),
-      template: z.string().optional(),
-      where: z.string().optional(),
+      status: z.string().nullable().optional(),
+      template: z.string().nullable().optional(),
+      title: z.string().nullable().optional(),
+      where: z.string().nullable().optional(),
     }),
   ),
 });
 
 interface LiveTerminal {
   readonly address: string;
-  readonly name?: string | undefined;
+  readonly exit_code?: number | null | undefined;
+  readonly name?: string | null | undefined;
+  readonly reason?: string | null | undefined;
+  readonly signal?: number | null | undefined;
   readonly state: string;
-  readonly status?: string | undefined;
-  readonly template?: string | undefined;
-  readonly where?: string | undefined;
+  readonly status?: string | null | undefined;
+  readonly template?: string | null | undefined;
+  readonly title?: string | null | undefined;
+  readonly where?: string | null | undefined;
+}
+
+interface TerminalDetails {
+  readonly state: string;
+  readonly status: string | null;
+  readonly title?: string | null | undefined;
+  readonly message?: string | null | undefined;
+  readonly reason?: string | null | undefined;
+  readonly exitCode?: number | null | undefined;
+  readonly signal?: number | null | undefined;
 }
 
 interface AgentCounts {
@@ -71,7 +89,7 @@ async function countActive(labels: readonly string[], io: Io): Promise<Count> {
   const active = parsed.data.terminals.filter(
     (terminal) =>
       terminal.state === "live" &&
-      (terminal.status ?? terminal.template) !== undefined &&
+      (terminal.status ?? terminal.template ?? null) !== null &&
       !IDLE_STATUSES.has(terminal.status ?? ""),
   ).length;
   return { active, ok: true, terminals: parsed.data.terminals };
@@ -120,5 +138,41 @@ async function collectAgents(
   };
 }
 
-export type { AgentCounts, LiveTerminal };
-export { collectAgents };
+const statusObject = z.object({
+  msg: z.string().nullable().optional(),
+  state: z.string(),
+  title: z.string().nullable().optional(),
+});
+
+const terminalGetSchema = z.object({
+  exit_code: z.number().int().nullable().optional(),
+  reason: z.string().nullable().optional(),
+  signal: z.number().int().nullable().optional(),
+  state: z.string(),
+  status: z.union([z.string(), statusObject, z.null()]).optional(),
+  title: z.string().nullable().optional(),
+});
+
+const nonEmpty = (value: string | null | undefined): string | null =>
+  value !== null && value !== undefined && value !== "" ? value : null;
+
+function parseTerminalGet(document: unknown): TerminalDetails | null {
+  const parsed = terminalGetSchema.safeParse(document);
+  if (!parsed.success) {
+    return null;
+  }
+  const raw = parsed.data.status;
+  const obj = typeof raw === "object" && raw !== null ? raw : null;
+  return {
+    exitCode: parsed.data.exit_code ?? null,
+    message: nonEmpty(obj?.msg),
+    reason: nonEmpty(parsed.data.reason),
+    signal: parsed.data.signal ?? null,
+    state: parsed.data.state,
+    status: typeof raw === "string" ? raw : (obj?.state ?? null),
+    title: nonEmpty(parsed.data.title) ?? nonEmpty(obj?.title),
+  };
+}
+
+export type { AgentCounts, LiveTerminal, TerminalDetails };
+export { collectAgents, parseTerminalGet };

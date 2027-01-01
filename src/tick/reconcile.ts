@@ -64,7 +64,13 @@ function reconcileOpenRuns(
         if (evidence !== null) {
           const decision = await reconcileRun(evidence, database, io);
           if (decision.action === "arbitrate") {
-            arbitrations.push({ reason: decision.reason, run });
+            arbitrations.push({
+              reason: decision.reason,
+              run,
+              ...(decision.terminal === undefined
+                ? {}
+                : { terminal: decision.terminal }),
+            });
           }
         }
       }

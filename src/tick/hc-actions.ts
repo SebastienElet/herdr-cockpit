@@ -1,5 +1,7 @@
 import type { Io } from "../tool.ts";
+import type { TerminalDetails } from "./hc.ts";
 import type { ToolResult } from "../process.ts";
+import { parseTerminalGet } from "./hc.ts";
 import { z } from "zod";
 
 const HC_TIMEOUT_MS = 5000;
@@ -40,11 +42,7 @@ type HcCloseResult =
   | { readonly ok: false; readonly error: string };
 
 type TerminalLookup =
-  | {
-      readonly kind: "found";
-      readonly state: string;
-      readonly status: string | null;
-    }
+  | ({ readonly kind: "found" } & TerminalDetails)
   | { readonly kind: "not_found" }
   | { readonly kind: "error"; readonly error: string };
 
@@ -73,12 +71,6 @@ const listSchema = z.object({
   ),
 });
 const killSchema = z.object({ address: z.string().min(1), state: z.string() });
-const getSchema = z.object({
-  state: z.string(),
-  status: z
-    .union([z.string(), z.object({ state: z.string() }), z.null()])
-    .optional(),
-});
 const sendSchema = z.object({ sent: z.boolean().optional() });
 
 function parseJson(text: string): unknown {
@@ -220,13 +212,11 @@ async function getTerminal(terminal: string, io: Io): Promise<TerminalLookup> {
   if (result.kind !== "ok") {
     return { error: failDetail("hc get", result), kind: "error" };
   }
-  const parsed = getSchema.safeParse(parseJson(result.stdout));
-  if (!parsed.success) {
+  const details = parseTerminalGet(parseJson(result.stdout));
+  if (details === null) {
     return { error: "hc get returned unexpected JSON", kind: "error" };
   }
-  const raw = parsed.data.status;
-  const status = typeof raw === "string" ? raw : (raw?.state ?? null);
-  return { kind: "found", state: parsed.data.state, status };
+  return { ...details, kind: "found" };
 }
 
 async function sendToTerminal(

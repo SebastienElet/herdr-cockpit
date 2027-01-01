@@ -1,7 +1,20 @@
-import type { Repo, SourceError, Timestamp } from "../contracts.ts";
-import type { RunRow, StateIntervention } from "./types.ts";
+import type { LiveTerminal, TerminalDetails } from "./hc.ts";
+import type { Repo, SourceError, Timestamp, WorkId } from "../contracts.ts";
+import type {
+  RunRow,
+  StateIntervention,
+  StateReview,
+  StateTicket,
+} from "./types.ts";
+import {
+  type WorkSummary,
+  buildWorkIndex,
+  formatRunIntervention,
+  formatTerminalIntervention,
+  liveTerminalToDetails,
+  resolveWork,
+} from "./intervention-format.ts";
 import type { DeliveryRow } from "./run-store.ts";
-import type { LiveTerminal } from "./hc.ts";
 import type { ProductDecision } from "../arbitrate/inbox.ts";
 import type { Snapshot } from "./collect.ts";
 import { createHash } from "node:crypto";
@@ -16,6 +29,7 @@ const BLOCKED_STATUSES = new Set(["blocked", "auth", "trust", "error"]);
 interface ArbitrationNote {
   readonly run: RunRow;
   readonly reason: string;
+  readonly terminal?: TerminalDetails | undefined;
 }
 
 function hashFingerprint(parts: readonly string[]): string {
@@ -35,6 +49,8 @@ function deliveryFor(
 interface InterventionContext {
   readonly deliveries: ReadonlyMap<string, DeliveryRow>;
   readonly now: Timestamp;
+  readonly workIndex: ReadonlyMap<WorkId, WorkSummary>;
+  readonly terminalByAddress: ReadonlyMap<string, LiveTerminal>;
 }
 
 function terminalIntervention(
@@ -44,9 +60,15 @@ function terminalIntervention(
 ): StateIntervention {
   const status = terminal.status ?? "blocked";
   const fingerprint = hashFingerprint(["terminal", terminal.address, status]);
-  const label = terminal.name ?? terminal.where ?? terminal.address;
+  const work =
+    run === undefined ? null : resolveWork(run.work_id, context.workIndex);
+  const { body, title } = formatTerminalIntervention({
+    status,
+    terminal,
+    work,
+  });
   return {
-    body: `Terminal ${terminal.address} (${label}) est en état ${status}. Ouvrir la CLI pour répondre ou débloquer.`,
+    body,
     category: "human_action",
     delivery: deliveryFor(fingerprint, context.deliveries),
     fingerprint,
@@ -54,7 +76,7 @@ function terminalIntervention(
     origin: "agent",
     repo: run?.repo ?? null,
     terminal_id: terminal.address,
-    title: `${label} : ${status}`,
+    title,
   };
 }
 
@@ -90,31 +112,70 @@ function productIntervention(
 
 function runIntervention(
   note: ArbitrationNote,
-  deliveries: ReadonlyMap<string, DeliveryRow>,
-  now: Timestamp,
+  context: InterventionContext,
 ): StateIntervention {
   const { reason, run } = note;
   const fingerprint = hashFingerprint(["run", run.run_id, reason]);
+  const liveTerminal =
+    run.terminal_id === null
+      ? undefined
+      : context.terminalByAddress.get(run.terminal_id);
+  const terminal =
+    note.terminal ??
+    (liveTerminal === undefined
+      ? undefined
+      : liveTerminalToDetails(liveTerminal));
+  const { body, title } = formatRunIntervention({
+    reason,
+    terminal,
+    work: resolveWork(run.work_id, context.workIndex),
+  });
   return {
-    body: `Run ${run.run_id} (${run.kind} sur ${run.work_id}) : ${reason}.`,
+    body,
     category: "human_action",
-    delivery: deliveryFor(fingerprint, deliveries),
+    delivery: deliveryFor(fingerprint, context.deliveries),
     fingerprint,
-    observed_at: now,
+    observed_at: context.now,
     origin: "agent",
     repo: run.repo,
     terminal_id: run.terminal_id,
-    title: `${reason} (${run.work_id})`,
+    title,
   };
+}
+
+function inferActiveNote(
+  run: RunRow & { readonly kind: "ticket" | "review" | "fix" },
+  term: LiveTerminal,
+  input: Readonly<{ snapshot: Snapshot; stateDirectory: string }>,
+): ArbitrationNote | null {
+  const { snapshot, stateDirectory } = input;
+  const review = snapshot.repos
+    .find((entry) => entry.repo === run.repo)
+    ?.reviews.items.find((item) => item.work_id === run.work_id);
+  const pr =
+    run.kind === "review"
+      ? review
+      : snapshot.ticketPullRequests.get(run.work_id);
+  const decision = evaluateClosure(
+    { state: term.state, status: term.status ?? null },
+    {
+      forgeReview: review?.my_review ?? null,
+      kind: run.kind,
+      pr,
+      run,
+      stateDirectory,
+    },
+  );
+  return decision.action === "arbitrate"
+    ? { reason: decision.reason, run, terminal: liveTerminalToDetails(term) }
+    : null;
 }
 
 function inferArbitrations(
   snapshot: Snapshot,
   stateDirectory: string,
+  terminalByAddress: ReadonlyMap<string, LiveTerminal>,
 ): ArbitrationNote[] {
-  const terminalByAddress = new Map(
-    snapshot.agents.terminals.map((term) => [term.address, term]),
-  );
   const notes: ArbitrationNote[] = [];
   for (const run of snapshot.runs) {
     if (run.state === "uncertain" || run.state === "lost") {
@@ -129,30 +190,15 @@ function inferArbitrations(
       run.kind !== "arbitrate"
     ) {
       const term = terminalByAddress.get(run.terminal_id);
-      if (term !== undefined) {
-        const repoSnap = snapshot.repos.find(
-          (entry) => entry.repo === run.repo,
-        );
-        const review = repoSnap?.reviews.items.find(
-          (item) => item.work_id === run.work_id,
-        );
-        const pr =
-          run.kind === "review"
-            ? review
-            : snapshot.ticketPullRequests.get(run.work_id);
-        const decision = evaluateClosure(
-          { state: term.state, status: term.status ?? null },
-          {
-            forgeReview: review?.my_review ?? null,
-            kind: run.kind,
-            pr,
-            run,
-            stateDirectory,
-          },
-        );
-        if (decision.action === "arbitrate") {
-          notes.push({ reason: decision.reason, run });
-        }
+      const note =
+        term === undefined
+          ? null
+          : inferActiveNote({ ...run, kind: run.kind }, term, {
+              snapshot,
+              stateDirectory,
+            });
+      if (note !== null) {
+        notes.push(note);
       }
     }
   }
@@ -170,15 +216,14 @@ function attachProposals(
     stateDirectory,
     new Set(items.map((item) => item.fingerprint)),
   );
-  const enriched: StateIntervention[] = [];
-  for (const item of items) {
+  const enriched = items.map((item) => {
     const proposal = byFingerprint.get(item.fingerprint);
-    const sameRepo =
-      proposal !== undefined &&
+    return proposal !== undefined &&
       item.repo !== null &&
-      proposal.repo === item.repo;
-    enriched.push(sameRepo ? { ...item, proposal } : item);
-  }
+      proposal.repo === item.repo
+      ? { ...item, proposal }
+      : item;
+  });
   const byRepo = (repo: Repo | null): string => repo ?? "";
   return {
     errors,
@@ -192,40 +237,53 @@ function attachProposals(
   };
 }
 
-function buildInterventions(
-  input: Readonly<{
-    snapshot: Snapshot;
-    deliveries: ReadonlyMap<string, DeliveryRow>;
-    arbitrations: readonly ArbitrationNote[];
-    stateDirectory: string;
-    now: Timestamp;
-  }>,
-): { items: StateIntervention[]; errors: readonly SourceError[] } {
+interface BuildInterventionsInput {
+  readonly snapshot: Snapshot;
+  readonly deliveries: ReadonlyMap<string, DeliveryRow>;
+  readonly arbitrations: readonly ArbitrationNote[];
+  readonly stateDirectory: string;
+  readonly now: Timestamp;
+  readonly tickets?: readonly StateTicket[] | undefined;
+  readonly reviews?: readonly StateReview[] | undefined;
+}
+
+function buildInterventions(input: BuildInterventionsInput): {
+  items: StateIntervention[];
+  errors: readonly SourceError[];
+} {
   const { deliveries, now, snapshot } = input;
-  const runByTerminal = new Map<string, RunRow>(
-    snapshot.runs
-      .filter(
-        (run): run is RunRow & { terminal_id: string } =>
-          run.terminal_id !== null,
-      )
-      .map((run) => [run.terminal_id, run]),
+  const terminalByAddress = new Map(
+    snapshot.agents.terminals.map((term) => [term.address, term]),
   );
+  const context: InterventionContext = {
+    deliveries,
+    now,
+    terminalByAddress,
+    workIndex: buildWorkIndex(snapshot, input),
+  };
+  const runByTerminal = new Map<string, RunRow>();
+  for (const run of snapshot.runs) {
+    if (run.terminal_id !== null && !runByTerminal.has(run.terminal_id)) {
+      runByTerminal.set(run.terminal_id, run);
+    }
+  }
   const byFingerprint = new Map<string, StateIntervention>();
   for (const term of snapshot.agents.terminals) {
     if (term.state === "live" && BLOCKED_STATUSES.has(term.status ?? "")) {
-      const item = terminalIntervention(term, runByTerminal.get(term.address), {
-        deliveries,
-        now,
-      });
+      const item = terminalIntervention(
+        term,
+        runByTerminal.get(term.address),
+        context,
+      );
       byFingerprint.set(item.fingerprint, item);
     }
   }
   const notes =
     input.arbitrations.length > 0
       ? input.arbitrations
-      : inferArbitrations(snapshot, input.stateDirectory);
+      : inferArbitrations(snapshot, input.stateDirectory, terminalByAddress);
   for (const note of notes) {
-    const item = runIntervention(note, deliveries, now);
+    const item = runIntervention(note, context);
     byFingerprint.set(item.fingerprint, item);
   }
   for (const decision of snapshot.inbox?.decisions ?? []) {
