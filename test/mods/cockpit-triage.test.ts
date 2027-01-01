@@ -224,7 +224,8 @@ describe("cockpit UI mod triage section in Tickets (#49)", () => {
       ),
     ).toEqual({
       level: "error",
-      message: "gh: HTTP 403 Forbidden",
+      message:
+        "Could not update this issue on GitHub. Check your permissions or connection and try again.",
     });
 
     expect(
@@ -239,7 +240,8 @@ describe("cockpit UI mod triage section in Tickets (#49)", () => {
       ),
     ).toEqual({
       level: "warn",
-      message: "github:acme/webapp/issues/49 is already assigned (alice)",
+      message:
+        "Cette issue a déjà changé sur GitHub. Actualisez pour voir son dernier état.",
     });
 
     expect(
@@ -253,21 +255,24 @@ describe("cockpit UI mod triage section in Tickets (#49)", () => {
       ),
     ).toEqual({
       level: "warn",
-      message: "command timed out",
+      message:
+        "Triage status is uncertain. Refresh to check whether the change applied.",
     });
 
     expect(
       formatTriageError({ code: 3, stderr: "", stdout: "" }, "en"),
     ).toEqual({
       level: "error",
-      message: "cockpit-tick triage exited with code 3",
+      message:
+        "Could not update this issue on GitHub. Check your permissions or connection and try again.",
     });
 
     expect(
       formatTriageError({ code: null, stderr: "", stdout: "" }, "fr"),
     ).toEqual({
       level: "error",
-      message: "Échec de l'action de triage",
+      message:
+        "Impossible de mettre à jour cette issue sur GitHub. Vérifiez vos droits ou votre connexion et réessayez.",
     });
 
     const errors = {

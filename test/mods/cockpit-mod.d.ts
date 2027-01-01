@@ -210,6 +210,11 @@ declare module "*/mods/cockpit/model.js" {
     item: StateRecord | null | undefined,
   ): readonly AgentOption[];
 
+  function agentInterventionMeta(
+    item: StateRecord | null | undefined,
+    locale?: string | null,
+  ): readonly string[];
+
   function agentOptionAnswer(option: AgentOption | null | undefined): string;
 
   function agentQuestionText(item: StateRecord | null | undefined): string;
@@ -273,6 +278,7 @@ declare module "*/mods/cockpit/model.js" {
     TRIAGE_OPTIMISTIC_TTL_MS,
     TRIAGE_SECTION_ID,
     UNDO_WINDOW_MS,
+    agentInterventionMeta,
     agentInterventionOptions,
     agentOptionAnswer,
     agentQuestionText,

@@ -21,13 +21,11 @@ const MESSAGES = {
     "age.never": "never",
     "arbitrator.button": "Arbitrator",
     "arbitrator.buttonActive": "Arbitrator ({count})",
-    "arbitrator.disabledReason": "With confirmation disabled: {reason}",
+    "arbitrator.disabledReason": "Prepare proposals disabled: {reason}",
     "arbitrator.drawerTitle": "Arbitrator · per repo",
-    "arbitrator.fullAutoLocked": "Full auto (locked)",
-    "arbitrator.fullAutoPrereqs": "Full auto locked — P0 prerequisites:",
+    "arbitrator.prepareProposals": "Prepare proposals",
     "arbitrator.preparing": "Preparing…",
     "arbitrator.repo": "Repo",
-    "arbitrator.withConfirm": "With confirmation",
     "arbitrer.empty": "No pending arbitrations.",
     "arbitrer.filterAgents": "Agents",
     "arbitrer.filterAll": "All",
@@ -49,7 +47,7 @@ const MESSAGES = {
     "block.machineCapReached": "Machine cap reached ({active}/{max})",
     "block.noArbitrableOpen": "No arbitrable items open for {repo}",
     "block.onlyNonArbitrableOpen":
-      "Only non-arbitrable CLI interventions are open for {repo} (use Reply, Resume, or Close)",
+      "Only non-arbitrable terminal interventions are open for {repo} (use Reply, Resume, or Close)",
     "block.openDependency": "Open dependency ({count})",
     "block.prIncomplete": "Incomplete PR",
     "block.prNotFound": "PR not found",
@@ -74,13 +72,23 @@ const MESSAGES = {
     "common.edit": "Edit",
     "common.open": "Open",
     "common.public": "public",
-    "empty.jsonError": "JSON read error.",
+    "delivery.applied": "Reply applied",
+    "delivery.pending": "Reply pending",
+    "delivery.sending": "Sending reply…",
+    "delivery.sent": "Reply sent",
+    "delivery.stale": "Request stale",
+    "delivery.uncertain": "Uncertain delivery",
+    "delivery.unknown": "Unknown delivery status",
+    "empty.jsonError":
+      "The local state file could not be read. Click Refresh to regenerate it.",
     "empty.noStateBody":
-      "Run `cockpit-tick once --read-only --json` or click Refresh to generate the projection.",
-    "empty.noStateTitle": "NO STATE — state.json not found",
-    "empty.refreshReadOnly": "Refresh (read-only)",
+      "Click Refresh to load your workspaces, or wait for the next automatic sync.",
+    "empty.noStateTitle": "Cockpit state not ready yet",
+    "empty.refreshReadOnly": "Refresh",
     "empty.refreshing": "Reading…",
-    "empty.unreadableTitle": "state.json unreadable",
+    "empty.unreadableTitle": "Unable to read cockpit state",
+    "empty.unsupportedVersionBody":
+      "This state file was created by an incompatible version. Click Refresh to update it.",
     "feedback.autoAttached": "Auto-attached: {fields}",
     "feedback.create": "Create",
     "feedback.created": "Issue created in {repo}",
@@ -137,14 +145,11 @@ const MESSAGES = {
     "header.pausing": "Pausing…",
     "header.refresh": "Refresh",
     "header.refreshTip": "Refresh · updated {age}",
-    "intervention.cli": "CLI",
-    "intervention.cliBlocked": "CLI blocked",
     "intervention.closeRun": "Close",
     "intervention.closeRunTip":
       "Close terminal and abandon the run (abandoned)",
     "intervention.closing": "Closing…",
     "intervention.confirmRetry": "Confirm retry",
-    "intervention.delivery": "Delivery: {state}",
     "intervention.peek": "Peek",
     "intervention.prefill": "Prefill",
     "intervention.reply": "Reply",
@@ -156,6 +161,8 @@ const MESSAGES = {
     "intervention.send": "Send",
     "intervention.sending": "Sending…",
     "intervention.stop": "Stop",
+    "intervention.terminal": "Terminal",
+    "intervention.terminalBlocked": "Terminal blocked",
     "intervention.terminalMissing": "Terminal missing",
     "launch.blocked": "Blocked: {reason}",
     "launch.launch": "Launch",
@@ -169,13 +176,12 @@ const MESSAGES = {
     "lost.relaunchable": "Relaunchable",
     "lost.tooltip": "Terminal missing · Relaunchable",
     "lost.unknownTerminal": "Unknown terminal",
-    "notice.checkCli": "check CLI",
-    "notice.commandFailed": "{cmd} exited with code {code}",
+    "notice.checkTerminal": "check the terminal",
     "notice.firstMessageUnconfirmed":
-      "Session {terminalId} opened — first message not confirmed ({reason}).",
+      "Terminal opened — first message not confirmed. Open Terminal to check.",
     "notice.openFolderFailed": "Unable to open {path}",
     "notice.uncertainDelivery":
-      "Uncertain delivery — use Confirm retry or Focus CLI.",
+      "Uncertain delivery — use Confirm retry or open Terminal.",
     "product.affects": "Affects {items}",
     "product.approve": "Approve",
     "product.confirmDecide": "Confirm decision",
@@ -233,7 +239,7 @@ const MESSAGES = {
     "sidebar.empty": "No active work items.",
     "sidebar.hcDown": "Herdr Core unavailable",
     "sidebar.noMatches": "No matching work items.",
-    "sidebar.noState": "state.json not found",
+    "sidebar.noState": "Cockpit state not ready yet",
     "sidebar.noTerminal": "No live terminal",
     "sidebar.previewTitle": "Work list",
     "sidebar.searchPlaceholder": "Search",
@@ -279,13 +285,12 @@ const MESSAGES = {
     "age.never": "jamais",
     "arbitrator.button": "Arbitre",
     "arbitrator.buttonActive": "Arbitre ({count})",
-    "arbitrator.disabledReason": "Avec validation désactivé : {reason}",
+    "arbitrator.disabledReason":
+      "Préparer des propositions désactivé : {reason}",
     "arbitrator.drawerTitle": "Arbitre · par dépôt",
-    "arbitrator.fullAutoLocked": "Full auto (verrouillé)",
-    "arbitrator.fullAutoPrereqs": "Full auto verrouillé — prérequis P0 :",
+    "arbitrator.prepareProposals": "Préparer des propositions",
     "arbitrator.preparing": "Préparation…",
     "arbitrator.repo": "Dépôt",
-    "arbitrator.withConfirm": "Avec validation",
     "arbitrer.empty": "Aucun arbitrage en attente.",
     "arbitrer.filterAgents": "Agents",
     "arbitrer.filterAll": "Tous",
@@ -309,7 +314,7 @@ const MESSAGES = {
     "block.machineCapReached": "Cap ce Mac atteint ({active}/{max})",
     "block.noArbitrableOpen": "Aucune demande arbitrable ouverte pour {repo}",
     "block.onlyNonArbitrableOpen":
-      "Seules des interventions non arbitrables par la CLI sont ouvertes pour {repo} (utiliser Répondre, Reprendre ou Clore)",
+      "Seules des interventions terminal non arbitrables sont ouvertes pour {repo} (utiliser Répondre, Reprendre ou Clore)",
     "block.openDependency": "Dépendance ouverte ({count})",
     "block.prIncomplete": "PR incomplète",
     "block.prNotFound": "PR introuvable",
@@ -334,13 +339,23 @@ const MESSAGES = {
     "common.edit": "Éditer",
     "common.open": "Ouvrir",
     "common.public": "public",
-    "empty.jsonError": "Erreur de lecture JSON.",
+    "delivery.applied": "Réponse prise en compte",
+    "delivery.pending": "Envoi en attente",
+    "delivery.sending": "Envoi en cours…",
+    "delivery.sent": "Réponse envoyée",
+    "delivery.stale": "Demande obsolète",
+    "delivery.uncertain": "Envoi incertain",
+    "delivery.unknown": "État d'envoi inconnu",
+    "empty.jsonError":
+      "Le fichier d'état local est illisible. Cliquez sur Actualiser pour le régénérer.",
     "empty.noStateBody":
-      "Exécutez `cockpit-tick once --read-only --json` ou cliquez sur Rafraîchir pour générer la projection.",
-    "empty.noStateTitle": "NO STATE — state.json introuvable",
-    "empty.refreshReadOnly": "Rafraîchir (lecture seule)",
+      "Cliquez sur Actualiser pour charger vos espaces de travail, ou attendez la prochaine synchronisation automatique.",
+    "empty.noStateTitle": "État du cockpit pas encore prêt",
+    "empty.refreshReadOnly": "Actualiser",
     "empty.refreshing": "Lecture en cours…",
-    "empty.unreadableTitle": "state.json illisible",
+    "empty.unreadableTitle": "Impossible de lire l'état du cockpit",
+    "empty.unsupportedVersionBody":
+      "Ce fichier d'état provient d'une version incompatible. Cliquez sur Actualiser pour le mettre à jour.",
     "feedback.autoAttached": "Joint automatiquement : {fields}",
     "feedback.create": "Créer",
     "feedback.created": "Issue créée dans {repo}",
@@ -396,14 +411,11 @@ const MESSAGES = {
     "header.pausing": "Pause…",
     "header.refresh": "Actualiser",
     "header.refreshTip": "Actualiser · maj {age}",
-    "intervention.cli": "CLI",
-    "intervention.cliBlocked": "Blocage CLI",
     "intervention.closeRun": "Clore",
     "intervention.closeRunTip":
       "Fermer le terminal et abandonner le run (abandoned)",
     "intervention.closing": "Clôture…",
     "intervention.confirmRetry": "Confirmer renvoi",
-    "intervention.delivery": "Remise : {state}",
     "intervention.peek": "Aperçu",
     "intervention.prefill": "Pré-remplir",
     "intervention.reply": "Répondre",
@@ -415,6 +427,8 @@ const MESSAGES = {
     "intervention.send": "Envoyer",
     "intervention.sending": "Envoi…",
     "intervention.stop": "Stop",
+    "intervention.terminal": "Terminal",
+    "intervention.terminalBlocked": "Terminal bloqué",
     "intervention.terminalMissing": "Terminal disparu",
     "launch.blocked": "Bloqué : {reason}",
     "launch.launch": "Lancer",
@@ -428,13 +442,12 @@ const MESSAGES = {
     "lost.relaunchable": "Relançable",
     "lost.tooltip": "Terminal disparu · Relançable",
     "lost.unknownTerminal": "Terminal inconnu",
-    "notice.checkCli": "vérifier la CLI",
-    "notice.commandFailed": "{cmd} code {code}",
+    "notice.checkTerminal": "vérifier le terminal",
     "notice.firstMessageUnconfirmed":
-      "Session {terminalId} ouverte — premier message non confirmé ({reason}).",
+      "Terminal ouvert — premier message non confirmé. Ouvrez Terminal pour vérifier.",
     "notice.openFolderFailed": "Impossible d'ouvrir {path}",
     "notice.uncertainDelivery":
-      "Remise incertaine — utilisez Confirmer renvoi ou Rejoindre la CLI.",
+      "Envoi incertain — utilisez Confirmer renvoi ou ouvrez Terminal.",
     "product.affects": "Impacte {items}",
     "product.approve": "Valider",
     "product.confirmDecide": "Confirmer décision",
@@ -494,7 +507,7 @@ const MESSAGES = {
     "sidebar.empty": "Aucun travail suivi.",
     "sidebar.hcDown": "Herdr Core indisponible",
     "sidebar.noMatches": "Aucun travail correspondant.",
-    "sidebar.noState": "state.json introuvable",
+    "sidebar.noState": "État du cockpit pas encore prêt",
     "sidebar.noTerminal": "Aucun terminal actif",
     "sidebar.previewTitle": "Liste des travaux",
     "sidebar.searchPlaceholder": "Rechercher",
@@ -981,4 +994,350 @@ export function formatFullAutoBlockers(arbitrator, locale = DEFAULT_LOCALE) {
     return blockers;
   }
   return Object.values(table);
+}
+
+const DELIVERY_STATUS_KEYS = {
+  applied: "delivery.applied",
+  pending: "delivery.pending",
+  sending: "delivery.sending",
+  sent: "delivery.sent",
+  stale: "delivery.stale",
+  uncertain: "delivery.uncertain",
+};
+
+export function formatDeliveryStatus(state, locale = DEFAULT_LOCALE) {
+  if (typeof state !== "string") return null;
+  const trimmed = state.trim();
+  if (!trimmed || trimmed === "none") return null;
+  const key = DELIVERY_STATUS_KEYS[trimmed] ?? "delivery.unknown";
+  return msg(locale, key);
+}
+
+export function formatEmptyState(
+  parsed,
+  locale = DEFAULT_LOCALE,
+  refreshing = false,
+) {
+  const lang = normalizeLocale(locale);
+  const isMissing =
+    !parsed || parsed.kind === "missing" || parsed.kind === "loading";
+  const actionLabel = msg(
+    lang,
+    refreshing ? "empty.refreshing" : "empty.refreshReadOnly",
+  );
+  if (isMissing) {
+    return {
+      actionLabel,
+      body: msg(lang, "empty.noStateBody"),
+      title: msg(lang, "empty.noStateTitle"),
+    };
+  }
+  const unsupported =
+    parsed.error === msg(lang, "state.unsupportedVersion") ||
+    parsed.error === msg("en", "state.unsupportedVersion") ||
+    parsed.error === msg("fr", "state.unsupportedVersion");
+  return {
+    actionLabel,
+    body: msg(
+      lang,
+      unsupported ? "empty.unsupportedVersionBody" : "empty.jsonError",
+    ),
+    title: msg(lang, "empty.unreadableTitle"),
+  };
+}
+
+const ACTION_ERROR_COPY = {
+  en: {
+    arbitrate: {
+      conflict: "Pending requests changed. Refresh before preparing proposals.",
+      error: "Could not start the arbitrator. Check Herdr Core and try again.",
+      uncertain:
+        "Arbitrator launch status is uncertain. Refresh and check open terminals.",
+    },
+    close: {
+      conflict:
+        "This terminal changed state. Refresh to see its current status.",
+      error: "Could not close the terminal. Refresh and try again.",
+      uncertain:
+        "Could not confirm whether the terminal closed. Refresh to check.",
+    },
+    config: {
+      conflict: "Settings changed elsewhere. Refresh before updating again.",
+      error: "Could not save the setting. Try again.",
+      uncertain:
+        "Settings update status is uncertain. Refresh to verify the current state.",
+    },
+    default: {
+      conflict: "State changed since the last refresh. Refresh and try again.",
+      error: "The action could not be completed. Refresh and try again.",
+      uncertain: "Action status is uncertain. Refresh to verify the result.",
+    },
+    dismiss: {
+      conflict: "This alert is no longer active. Refresh to update the list.",
+      error: "Could not dismiss this alert. Try again.",
+      uncertain:
+        "Dismiss status is uncertain. Refresh to check whether it cleared.",
+    },
+    feedback: {
+      conflict: "This feedback item changed. Refresh and try again.",
+      error:
+        "Could not complete the feedback action. Check your configuration or connection and try again.",
+      uncertain:
+        "Feedback action status is uncertain. Refresh to verify the result.",
+    },
+    fix: {
+      conflict:
+        "This pull request changed since the last refresh. Refresh before launching a fix.",
+      error: "Could not launch the fix agent. Check Herdr Core and try again.",
+      uncertain:
+        "Fix launch status is uncertain. Refresh and check open terminals before retrying.",
+    },
+    interrupt: {
+      conflict:
+        "This terminal changed state. Refresh to see its current status.",
+      error: "Could not stop the terminal. Refresh and try again.",
+      uncertain:
+        "Could not confirm whether the terminal stopped. Refresh to check.",
+    },
+    launch: {
+      conflict:
+        "This item changed since the last refresh. Refresh before launching.",
+      error: "Could not launch the agent. Check Herdr Core and try again.",
+      uncertain:
+        "Launch status is uncertain. Refresh and check open terminals before retrying.",
+    },
+    open_folder: {
+      conflict: "Could not open this folder. Check that the worktree exists.",
+      error: "Could not open this folder. Check that the worktree exists.",
+      uncertain: "Could not confirm that the folder opened. Try again.",
+    },
+    product: {
+      conflict: "This decision changed in inbox.md. Refresh before confirming.",
+      error:
+        "Could not record the decision in inbox.md. Refresh and try again.",
+      uncertain:
+        "Decision write status is uncertain. Refresh to verify inbox.md.",
+    },
+    refresh: {
+      conflict:
+        "Could not refresh cockpit state. Check your connection and try again.",
+      error:
+        "Could not refresh cockpit state. Check your connection and try again.",
+      uncertain: "Refresh timed out. Try refreshing again.",
+    },
+    reply: {
+      conflict: "This request is no longer current. Refresh before replying.",
+      error: "Could not send your reply. Check Terminal or try again.",
+      uncertain: "Uncertain delivery — use Confirm retry or open Terminal.",
+    },
+    restore: {
+      conflict:
+        "This run already changed and could not be undone. Refresh to check its status.",
+      error: "Could not undo the stop action. Refresh to check its status.",
+      uncertain: "Undo status is uncertain. Refresh to verify the run status.",
+    },
+    resume: {
+      conflict: "This terminal changed state. Refresh before resuming.",
+      error: "Could not requeue the work item. Refresh and try again.",
+      uncertain: "Resume status is uncertain. Refresh to check the terminal.",
+    },
+    triage: {
+      conflict:
+        "This issue already changed on GitHub. Refresh to see the latest status.",
+      error:
+        "Could not update this issue on GitHub. Check your permissions or connection and try again.",
+      uncertain:
+        "Triage status is uncertain. Refresh to check whether the change applied.",
+    },
+  },
+  fr: {
+    arbitrate: {
+      conflict:
+        "Les demandes en attente ont changé. Actualisez avant de préparer des propositions.",
+      error:
+        "Impossible de démarrer l'arbitre. Vérifiez Herdr Core et réessayez.",
+      uncertain:
+        "Lancement de l'arbitre incertain. Actualisez et vérifiez les terminaux ouverts.",
+    },
+    close: {
+      conflict:
+        "L'état de ce terminal a changé. Actualisez pour voir son statut actuel.",
+      error: "Impossible de fermer le terminal. Actualisez et réessayez.",
+      uncertain:
+        "Impossible de confirmer la fermeture du terminal. Actualisez pour vérifier.",
+    },
+    config: {
+      conflict:
+        "Les réglages ont changé ailleurs. Actualisez avant de réessayer.",
+      error: "Impossible d'enregistrer le réglage. Réessayez.",
+      uncertain:
+        "Mise à jour des réglages incertaine. Actualisez pour vérifier l'état actuel.",
+    },
+    default: {
+      conflict:
+        "L'état a changé depuis la dernière actualisation. Actualisez et réessayez.",
+      error: "L'action n'a pas pu aboutir. Actualisez et réessayez.",
+      uncertain: "Résultat de l'action incertain. Actualisez pour vérifier.",
+    },
+    dismiss: {
+      conflict:
+        "Cette alerte n'est plus active. Actualisez pour mettre à jour la liste.",
+      error: "Impossible de masquer cette alerte. Réessayez.",
+      uncertain:
+        "Masquage incertain. Actualisez pour vérifier si l'alerte a disparu.",
+    },
+    feedback: {
+      conflict: "Ce retour a changé. Actualisez et réessayez.",
+      error:
+        "Impossible de traiter ce retour. Vérifiez votre configuration ou votre connexion et réessayez.",
+      uncertain: "Statut du retour incertain. Actualisez pour vérifier.",
+    },
+    fix: {
+      conflict:
+        "Cette PR a changé depuis la dernière actualisation. Actualisez avant de lancer un correctif.",
+      error:
+        "Impossible de lancer l'agent de correction. Vérifiez Herdr Core et réessayez.",
+      uncertain:
+        "Lancement du correctif incertain. Actualisez et vérifiez les terminaux ouverts avant de relancer.",
+    },
+    interrupt: {
+      conflict:
+        "L'état de ce terminal a changé. Actualisez pour voir son statut actuel.",
+      error: "Impossible d'arrêter le terminal. Actualisez et réessayez.",
+      uncertain:
+        "Impossible de confirmer l'arrêt du terminal. Actualisez pour vérifier.",
+    },
+    launch: {
+      conflict:
+        "Cet élément a changé depuis la dernière actualisation. Actualisez avant de lancer.",
+      error: "Impossible de lancer l'agent. Vérifiez Herdr Core et réessayez.",
+      uncertain:
+        "Lancement incertain. Actualisez et vérifiez les terminaux ouverts avant de relancer.",
+    },
+    open_folder: {
+      conflict:
+        "Impossible d'ouvrir ce dossier. Vérifiez que le worktree existe encore.",
+      error:
+        "Impossible d'ouvrir ce dossier. Vérifiez que le worktree existe encore.",
+      uncertain: "Impossible de confirmer l'ouverture du dossier. Réessayez.",
+    },
+    product: {
+      conflict:
+        "Cette décision a changé dans inbox.md. Actualisez avant de confirmer.",
+      error:
+        "Impossible d'enregistrer la décision dans inbox.md. Actualisez et réessayez.",
+      uncertain:
+        "Enregistrement de la décision incertain. Actualisez pour vérifier inbox.md.",
+    },
+    refresh: {
+      conflict:
+        "Impossible d'actualiser l'état du cockpit. Vérifiez votre connexion et réessayez.",
+      error:
+        "Impossible d'actualiser l'état du cockpit. Vérifiez votre connexion et réessayez.",
+      uncertain: "L'actualisation a expiré. Réessayez.",
+    },
+    reply: {
+      conflict: "Cette demande est obsolète. Actualisez avant de répondre.",
+      error:
+        "Impossible d'envoyer votre réponse. Vérifiez Terminal ou réessayez.",
+      uncertain:
+        "Envoi incertain — utilisez Confirmer renvoi ou ouvrez Terminal.",
+    },
+    restore: {
+      conflict:
+        "L'exécution a déjà changé et ne peut plus être annulée. Actualisez pour voir son statut.",
+      error:
+        "Impossible d'annuler l'arrêt. Actualisez pour vérifier l'état actuel.",
+      uncertain:
+        "Annulation incertaine. Actualisez pour vérifier l'état de l'exécution.",
+    },
+    resume: {
+      conflict:
+        "L'état de ce terminal a changé. Actualisez avant de reprendre.",
+      error:
+        "Impossible de remettre le travail dans la file. Actualisez et réessayez.",
+      uncertain: "Reprise incertaine. Actualisez pour vérifier le terminal.",
+    },
+    triage: {
+      conflict:
+        "Cette issue a déjà changé sur GitHub. Actualisez pour voir son dernier état.",
+      error:
+        "Impossible de mettre à jour cette issue sur GitHub. Vérifiez vos droits ou votre connexion et réessayez.",
+      uncertain:
+        "Statut du triage incertain. Actualisez pour vérifier si l'action a abouti.",
+    },
+  },
+};
+
+const TIMEOUT_ERROR_RE = /\btimed?\s*out\b/i;
+
+export function actionFromCommand(cmd, args = []) {
+  if (cmd === "cockpit-config") return "config";
+  if (cmd === "open") return "open_folder";
+  if (cmd !== "cockpit-tick") return "default";
+  const list = Array.isArray(args) ? args : [];
+  const sub = list[0];
+  if (sub === "once") return "refresh";
+  if (sub === "launch") return "launch";
+  if (sub === "fix") return "fix";
+  if (sub === "arbitrate") return "arbitrate";
+  if (sub === "decide" || sub === "defer") return "product";
+  if (sub === "reply") return "reply";
+  if (sub === "interrupt") return "interrupt";
+  if (sub === "restore") return "restore";
+  if (sub === "dismiss") return "dismiss";
+  if (sub === "feedback") return "feedback";
+  if (sub === "triage") return "triage";
+  if (sub === "close") {
+    const stateIdx = list.indexOf("--state");
+    if (stateIdx >= 0 && list[stateIdx + 1] === "to_resume") {
+      return "resume";
+    }
+    return "close";
+  }
+  return "default";
+}
+
+function extractRawErrorDetail(result) {
+  if (!result || typeof result !== "object") return null;
+  const fromError =
+    result.error instanceof Error
+      ? result.error.message
+      : typeof result.error === "string"
+        ? result.error
+        : result.error !== null && result.error !== undefined
+          ? String(result.error)
+          : "";
+  const raw = collapse(result.stderr || result.stdout || fromError);
+  if (!raw) return null;
+  return truncate(raw, 200);
+}
+
+export function formatActionError(action, result, locale = DEFAULT_LOCALE) {
+  const lang = normalizeLocale(locale);
+  const table = ACTION_ERROR_COPY[lang] ?? ACTION_ERROR_COPY.en;
+  const entry = (typeof action === "string" && table[action]) || table.default;
+  const code = typeof result?.code === "number" ? result.code : null;
+  const detail = extractRawErrorDetail(result);
+  const isTimeout =
+    code === null && Boolean(detail && TIMEOUT_ERROR_RE.test(detail));
+  if (code === 5) {
+    return {
+      detail,
+      level: "warn",
+      message: entry.conflict,
+    };
+  }
+  if (code === 6 || isTimeout) {
+    return {
+      detail,
+      level: "warn",
+      message: entry.uncertain,
+    };
+  }
+  return {
+    detail,
+    level: "error",
+    message: entry.error,
+  };
 }

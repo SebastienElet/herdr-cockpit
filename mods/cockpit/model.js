@@ -1,5 +1,7 @@
 import {
   DEFAULT_LOCALE,
+  formatActionError,
+  formatDeliveryStatus,
   formatFullAutoBlockers,
   formatInterventionSummary,
   getCategoryMeta,
@@ -434,20 +436,22 @@ export function triageActionBlockReason(
 }
 
 export function formatTriageError(result, locale = DEFAULT_LOCALE) {
-  const code = typeof result?.code === "number" ? result.code : null;
-  const level = code === 5 || code === 6 ? "warn" : "error";
-  const raw = String(result?.stderr || result?.stdout || "")
-    .replace(/^\s*cockpit-tick\s+triage:\s*/i, "")
-    .trim();
-  const message = raw
-    ? oneLine(raw, 160)
-    : code !== null
-      ? msg(locale, "notice.commandFailed", {
-          cmd: "cockpit-tick triage",
-          code,
-        })
-      : msg(locale, "tickets.triageUnknownError");
-  return { level, message };
+  const formatted = formatActionError("triage", result, locale);
+  return {
+    level: formatted.level,
+    message: formatted.message,
+  };
+}
+
+export function agentInterventionMeta(item, locale = DEFAULT_LOCALE) {
+  if (!item || typeof item !== "object") return [];
+  const delivery = formatDeliveryStatus(item.delivery, locale);
+  return [
+    item.repo ? shortRepo(item.repo) : null,
+    item.terminalMissing ? msg(locale, "intervention.terminalMissing") : null,
+    item.blockedTerminal ? msg(locale, "intervention.terminalBlocked") : null,
+    delivery,
+  ].filter(Boolean);
 }
 
 export function applyResolvedTriage(state, resolvedTriage, nowMs) {

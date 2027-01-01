@@ -15,6 +15,7 @@ import {
   SOURCE_ICONS,
   TEMPLATES,
   TRIAGE_SECTION_ID,
+  agentInterventionMeta,
   agentInterventionOptions,
   agentQuestionText,
   arbitrateBlockReason,
@@ -114,7 +115,7 @@ function groupCard(t, children) {
 }
 
 function emptyRow(t, text) {
-  return div().px(10).py(12).text_size(12).text_color(t.dim).child(text);
+  return div().px(10).py(12).text_size(12).text_color(t.muted).child(text);
 }
 
 export function chipButton(t, id, label, active, onClick) {
@@ -288,7 +289,7 @@ function ciDotColor(t, ci) {
   if (ci === "pass") return { label: "CI ✓", color: t.done };
   if (ci === "fail") return { label: "CI ✕", color: t.blocked };
   if (ci === "pending") return { label: "CI …", color: t.working };
-  return { label: "CI —", color: t.dim };
+  return { label: "CI —", color: t.muted };
 }
 
 function verdictText(t, verdict, headSha, locale = DEFAULT_LOCALE) {
@@ -322,7 +323,15 @@ function hexColor(value) {
   return /** @type {`#${string}`} */ (value);
 }
 
-function noticeBanner(t, id, tone, tag, message, onDismiss = null) {
+function noticeBanner(
+  t,
+  id,
+  tone,
+  tag,
+  message,
+  onDismiss = null,
+  tooltip = null,
+) {
   let el = h_flex()
     .id(id)
     .px(10)
@@ -342,6 +351,9 @@ function noticeBanner(t, id, tone, tag, message, onDismiss = null) {
         .text_color(t.foreground)
         .child(message),
     );
+  if (tooltip) {
+    el = el.tooltip(tooltip);
+  }
   if (onDismiss) {
     el = el.child(
       div()
@@ -431,6 +443,7 @@ export function renderBanners(
         tag,
         actionNotice.text,
         onDismissNotice,
+        actionNotice.detail ?? null,
       ),
     );
   }
@@ -845,7 +858,7 @@ function renderProductCard(t, vm, item, ui, handlers) {
         .child(
           div()
             .text_size(11)
-            .text_color(t.dim)
+            .text_color(t.muted)
             .flex_none()
             .when(showCardActions, (el) => el.opacity(0))
             .child(formatAge(item.observed_at, ui.nowMs, locale)),
@@ -1089,22 +1102,11 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
             "arb-run-prepare",
             busy
               ? msg(locale, "arbitrator.preparing")
-              : msg(locale, "arbitrator.withConfirm"),
+              : msg(locale, "arbitrator.prepareProposals"),
             Boolean(blockReason) || busy,
             (cx) => handlers.runArbitrate(repo, cx),
             !blockReason,
             blockReason,
-          ),
-        )
-        .child(
-          actionButton(
-            t,
-            "arb-full-auto",
-            msg(locale, "arbitrator.fullAutoLocked"),
-            true,
-            null,
-            false,
-            vm.arbitrator.full_auto_blockers.join(" · "),
           ),
         ),
     )
@@ -1118,30 +1120,6 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
             msg(locale, "arbitrator.disabledReason", { reason: blockReason }),
           ),
       ),
-    )
-    .child(
-      v_flex()
-        .gap(3)
-        .p(8)
-        .rounded(6)
-        .bg(t.background)
-        .border_1()
-        .border_color(t.border)
-        .child(
-          div()
-            .text_size(10.5)
-            .text_color(t.dim)
-            .child(msg(locale, "arbitrator.fullAutoPrereqs")),
-        )
-        .children(
-          vm.arbitrator.full_auto_blockers.map((blocker) =>
-            div()
-              .text_size(10.5)
-              .line_height(1.4)
-              .text_color(t.muted)
-              .child(`• ${blocker}`),
-          ),
-        ),
     );
 }
 
@@ -1192,7 +1170,7 @@ function renderPruneFailureRow(t, vm, item, ui, handlers) {
           el.child(
             div()
               .text_size(11.5)
-              .text_color(t.dim)
+              .text_color(t.muted)
               .truncate()
               .child(shortRepo(item.repo)),
           ),
@@ -1206,7 +1184,7 @@ function renderPruneFailureRow(t, vm, item, ui, handlers) {
         .child(
           div()
             .text_size(11)
-            .text_color(t.dim)
+            .text_color(t.muted)
             .child(formatAge(item.observed_at, ui.nowMs, locale)),
         )
         .child(statusDot(t.blocked)),
@@ -1266,7 +1244,7 @@ function renderPruneFailureRow(t, vm, item, ui, handlers) {
           div()
             .text_size(11)
             .line_height(1.35)
-            .text_color(t.dim)
+            .text_color(t.muted)
             .child(prune.path),
         ),
     )
@@ -1325,14 +1303,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
   const agentOptions = agentInterventionOptions(item);
   const showStaticOptions =
     !isReplying && !item.canInlineReply && agentOptions.length > 0;
-  const metaParts = [
-    item.repo ? shortRepo(item.repo) : null,
-    item.terminalMissing ? msg(locale, "intervention.terminalMissing") : null,
-    item.blockedTerminal ? msg(locale, "intervention.cliBlocked") : null,
-    item.delivery && item.delivery !== "none"
-      ? msg(locale, "intervention.delivery", { state: item.delivery })
-      : null,
-  ].filter(Boolean);
+  const metaParts = agentInterventionMeta(item, locale);
   const dotColor =
     item.blockedTerminal ||
     item.delivery === "uncertain" ||
@@ -1420,7 +1391,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
           el.child(
             div()
               .text_size(11.5)
-              .text_color(item.blockedTerminal ? t.blocked : t.dim)
+              .text_color(item.blockedTerminal ? t.blocked : t.muted)
               .truncate()
               .child(metaParts.join(" · ")),
           ),
@@ -1434,7 +1405,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
         .child(
           div()
             .text_size(11)
-            .text_color(t.dim)
+            .text_color(t.muted)
             .child(formatAge(item.observed_at, ui.nowMs, locale)),
         )
         .child(statusDot(dotColor)),
@@ -1560,7 +1531,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
                     actionButton(
                       t,
                       `focus-${item.fingerprint}`,
-                      msg(locale, "intervention.cli"),
+                      msg(locale, "intervention.terminal"),
                       false,
                       () => handlers.focusTerminal(item.terminal_id),
                       item.blockedTerminal,
@@ -1800,7 +1771,7 @@ function renderLostRunRow(t, vm, run, ui, handlers) {
         .child(
           div()
             .text_size(11.5)
-            .text_color(t.dim)
+            .text_color(t.muted)
             .truncate()
             .child(subParts.join(" · ")),
         ),
@@ -1814,7 +1785,7 @@ function renderLostRunRow(t, vm, run, ui, handlers) {
         .child(
           div()
             .text_size(11)
-            .text_color(t.dim)
+            .text_color(t.muted)
             .child(
               formatAge(run.updated_at ?? run.started_at, ui.nowMs, locale),
             ),
@@ -2346,7 +2317,7 @@ export function renderFileTab(t, vm, ui, handlers) {
                   .child(
                     div()
                       .text_size(11.5)
-                      .text_color(entry.pinned ? t.foreground : t.dim)
+                      .text_color(entry.pinned ? t.foreground : t.muted)
                       .flex_none()
                       .child(`${entry.rank}.`),
                   )
@@ -2366,7 +2337,7 @@ export function renderFileTab(t, vm, ui, handlers) {
                       .child(
                         div()
                           .text_size(11.5)
-                          .text_color(manualBlock ? t.blocked : t.dim)
+                          .text_color(manualBlock ? t.blocked : t.muted)
                           .truncate()
                           .child(`${shortRepo(entry.repo)} · ${statusText}`),
                       ),
@@ -2589,7 +2560,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11.5)
-              .text_color(subIsBlocked ? t.blocked : t.dim)
+              .text_color(subIsBlocked ? t.blocked : t.muted)
               .truncate()
               .child(subError ?? subParts.join(" · ")),
           )
@@ -2597,7 +2568,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
             col.child(
               div()
                 .text_size(11)
-                .text_color(t.dim)
+                .text_color(t.muted)
                 .truncate()
                 .child(fixDisabledLine),
             ),
@@ -2612,7 +2583,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11)
-              .text_color(t.dim)
+              .text_color(t.muted)
               .child(formatAge(ticket.updated_at, ui.nowMs, locale)),
           )
           .when(Boolean(dot), (r) => r.child(dot)),
@@ -2759,7 +2730,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11.5)
-              .text_color(t.dim)
+              .text_color(t.muted)
               .truncate()
               .child(subParts.join(" · ")),
           )
@@ -2790,7 +2761,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11)
-              .text_color(t.dim)
+              .text_color(t.muted)
               .child(formatAge(item.created_at, ui.nowMs, locale)),
           )
           .when(Boolean(dot), (r) => r.child(dot)),
@@ -3091,7 +3062,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11.5)
-              .text_color(fixable || down ? t.blocked : t.dim)
+              .text_color(fixable || down ? t.blocked : t.muted)
               .truncate()
               .child(subText),
           )
@@ -3099,7 +3070,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
             col.child(
               div()
                 .text_size(11)
-                .text_color(t.dim)
+                .text_color(t.muted)
                 .truncate()
                 .child(fixDisabledLine),
             ),
@@ -3114,7 +3085,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11)
-              .text_color(t.dim)
+              .text_color(t.muted)
               .child(formatAge(pr.updated_at, ui.nowMs, locale)),
           )
           .child(dot),
@@ -3245,7 +3216,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11.5)
-              .text_color(subError ? t.blocked : (verdict?.color ?? t.dim))
+              .text_color(subError ? t.blocked : (verdict?.color ?? t.muted))
               .truncate()
               .child(subError ?? subParts.join(" · ")),
           ),
@@ -3259,7 +3230,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11)
-              .text_color(t.dim)
+              .text_color(t.muted)
               .child(formatAge(review.updated_at, ui.nowMs, locale)),
           )
           .child(dot),
@@ -3366,7 +3337,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11)
-              .text_color(t.dim)
+              .text_color(t.muted)
               .child(formatAge(pr.merged_at, ui.nowMs, locale)),
           )
           .child(statusDot(t.done, autoMergedLabel)),

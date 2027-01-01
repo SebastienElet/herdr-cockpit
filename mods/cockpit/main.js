@@ -34,8 +34,11 @@ import {
   window,
 } from "herdr";
 import {
+  actionFromCommand,
   detectMacOsLocale,
   detectRuntimeLocale,
+  formatActionError,
+  formatEmptyState,
   getTabs,
   msg,
   normalizeLocale,
@@ -432,8 +435,17 @@ export default class Cockpit extends View {
     });
   }
 
-  setNotice(level, text) {
-    this.actionNotice = { level, text: oneLine(text, 160) };
+  setNotice(level, text, detail = null) {
+    this.actionNotice = {
+      detail: detail ? oneLine(detail, 200) : null,
+      level,
+      text: oneLine(text, 160),
+    };
+  }
+
+  setActionError(action, result) {
+    const formatted = formatActionError(action, result, this.locale);
+    this.setNotice(formatted.level, formatted.message, formatted.detail);
   }
 
   triggerReadOnlyRefresh(cx) {
@@ -449,18 +461,10 @@ export default class Cockpit extends View {
           { timeout: REFRESH_TIMEOUT_MS },
         );
         if (res.code !== 0 && res.code !== 4) {
-          this.setNotice(
-            "error",
-            res.stderr ||
-              res.stdout ||
-              msg(this.locale, "notice.commandFailed", {
-                cmd: "cockpit-tick",
-                code: res.code,
-              }),
-          );
+          this.setActionError("refresh", res);
         }
       } catch (err) {
-        this.setNotice("error", err?.message ?? String(err));
+        this.setActionError("refresh", { error: err });
       } finally {
         this.refreshing = false;
         await this.readStateOnce();
@@ -478,6 +482,7 @@ export default class Cockpit extends View {
     onSuccess = null,
   ) {
     if (this.closed || checking() || this.busyAction) return;
+    const action = actionFromCommand(cmd, args);
     this.busyAction = key;
     this.actionNotice = null;
     cx.notify();
@@ -490,15 +495,10 @@ export default class Cockpit extends View {
             timeout: REFRESH_TIMEOUT_MS,
           }).catch(() => null);
         } else {
-          this.setNotice(
-            res.code === 6 ? "warn" : "error",
-            res.stderr ||
-              res.stdout ||
-              msg(this.locale, "notice.commandFailed", { cmd, code: res.code }),
-          );
+          this.setActionError(action, res);
         }
       } catch (err) {
-        this.setNotice("error", err?.message ?? String(err));
+        this.setActionError(action, { error: err });
       } finally {
         this.busyAction = null;
         await this.readStateOnce();
@@ -520,19 +520,11 @@ export default class Cockpit extends View {
         });
         if (res.code !== 0) {
           this.pendingConfig = null;
-          this.setNotice(
-            res.code === 6 ? "warn" : "error",
-            res.stderr ||
-              res.stdout ||
-              msg(this.locale, "notice.commandFailed", {
-                cmd: "cockpit-config",
-                code: res.code,
-              }),
-          );
+          this.setActionError("config", res);
         }
       } catch (err) {
         this.pendingConfig = null;
-        this.setNotice("error", err?.message ?? String(err));
+        this.setActionError("config", { error: err });
       } finally {
         if (!this.closed) await this.readStateOnce();
         this.pendingConfig = null;
@@ -586,8 +578,9 @@ export default class Cockpit extends View {
           }).catch(() => null);
         } else {
           const formatted = formatTriageError(res, this.locale);
+          const detailed = formatActionError("triage", res, this.locale);
           this.triageErrors[workId] = formatted;
-          this.setNotice(formatted.level, formatted.message);
+          this.setNotice(formatted.level, formatted.message, detailed.detail);
           if (res.code === 5 || res.code === 6) {
             await exec("cockpit-tick", ["once", "--read-only", "--json"], {
               timeout: REFRESH_TIMEOUT_MS,
@@ -595,12 +588,14 @@ export default class Cockpit extends View {
           }
         }
       } catch (err) {
-        const formatted = formatTriageError(
-          { stderr: err?.message ?? String(err) },
+        const formatted = formatTriageError({ error: err }, this.locale);
+        const detailed = formatActionError(
+          "triage",
+          { error: err },
           this.locale,
         );
         this.triageErrors[workId] = formatted;
-        this.setNotice(formatted.level, formatted.message);
+        this.setNotice(formatted.level, formatted.message, detailed.detail);
       } finally {
         this.busyAction = null;
         await this.readStateOnce();
@@ -729,10 +724,8 @@ export default class Cockpit extends View {
           if (parsed.first_message_sent === false) {
             this.setNotice(
               "warn",
-              msg(this.locale, "notice.firstMessageUnconfirmed", {
-                reason: parsed.reason ?? msg(this.locale, "notice.checkCli"),
-                terminalId: parsed.terminal_id,
-              }),
+              msg(this.locale, "notice.firstMessageUnconfirmed"),
+              parsed.reason ?? null,
             );
           }
         } catch {
@@ -762,17 +755,12 @@ export default class Cockpit extends View {
       try {
         const res = await exec("open", [folderPath], { timeout: 5_000 });
         if (res.code !== 0 && !this.closed) {
-          this.setNotice(
-            "error",
-            res.stderr ||
-              res.stdout ||
-              msg(this.locale, "notice.openFolderFailed", { path: folderPath }),
-          );
+          this.setActionError("open_folder", res);
           cx.notify();
         }
       } catch (err) {
         if (!this.closed) {
-          this.setNotice("error", err?.message ?? String(err));
+          this.setActionError("open_folder", { error: err });
           cx.notify();
         }
       }
@@ -794,15 +782,7 @@ export default class Cockpit extends View {
           { timeout: ACTION_TIMEOUT_MS },
         );
         if (res.code !== 0) {
-          this.setNotice(
-            res.code === 5 || res.code === 6 ? "warn" : "error",
-            res.stderr ||
-              res.stdout ||
-              msg(this.locale, "notice.commandFailed", {
-                cmd: "cockpit-tick dismiss",
-                code: res.code,
-              }),
-          );
+          this.setActionError("dismiss", res);
           if (res.code === 5) {
             await exec("cockpit-tick", ["once", "--read-only", "--json"], {
               timeout: REFRESH_TIMEOUT_MS,
@@ -810,7 +790,7 @@ export default class Cockpit extends View {
           }
         }
       } catch (err) {
-        this.setNotice("error", err?.message ?? String(err));
+        this.setActionError("dismiss", { error: err });
       } finally {
         this.busyAction = null;
         await this.readStateOnce();
@@ -885,15 +865,7 @@ export default class Cockpit extends View {
           timeout: ACTION_TIMEOUT_MS,
         });
         if (res.code !== 0) {
-          this.setNotice(
-            res.code === 6 ? "warn" : "error",
-            res.stderr ||
-              res.stdout ||
-              msg(this.locale, "notice.commandFailed", {
-                cmd: "cockpit-tick feedback create",
-                code: res.code,
-              }),
-          );
+          this.setActionError("feedback", res);
           return;
         }
         const receipt = parseFeedbackCreateOutput(res.stdout);
@@ -908,7 +880,7 @@ export default class Cockpit extends View {
           };
         }
       } catch (err) {
-        this.setNotice("error", err?.message ?? String(err));
+        this.setActionError("feedback", { error: err });
       } finally {
         this.busyAction = null;
         await this.readStateOnce();
@@ -932,18 +904,10 @@ export default class Cockpit extends View {
           timeout: ACTION_TIMEOUT_MS,
         });
         if (res.code !== 0) {
-          this.setNotice(
-            "error",
-            res.stderr ||
-              res.stdout ||
-              msg(this.locale, "notice.commandFailed", {
-                cmd: "cockpit-tick feedback dismiss",
-                code: res.code,
-              }),
-          );
+          this.setActionError("feedback", res);
         }
       } catch (err) {
-        this.setNotice("error", err?.message ?? String(err));
+        this.setActionError("feedback", { error: err });
       } finally {
         this.busyAction = null;
         await this.readStateOnce();
@@ -1074,7 +1038,7 @@ export default class Cockpit extends View {
       this.localDeliveries,
       this.locale,
     );
-    const blockReason = arbitrateBlockReason(vm, repo);
+    const blockReason = arbitrateBlockReason(vm, repo, this.locale);
     if (blockReason) {
       this.setNotice("warn", blockReason);
       cx.notify();
@@ -1182,30 +1146,20 @@ export default class Cockpit extends View {
             state: "uncertain",
             updatedAt: Date.now(),
           };
-          this.setNotice(
-            "warn",
-            res.stderr || msg(this.locale, "notice.uncertainDelivery"),
-          );
+          this.setActionError("reply", res);
         } else {
           this.localDeliveries[fp] = {
             state: res.code === 5 ? "stale" : "uncertain",
             updatedAt: Date.now(),
           };
-          this.setNotice(
-            "error",
-            res.stderr ||
-              msg(this.locale, "notice.commandFailed", {
-                cmd: "cockpit-tick reply",
-                code: res.code,
-              }),
-          );
+          this.setActionError("reply", res);
         }
       } catch (err) {
         this.localDeliveries[fp] = {
           state: "uncertain",
           updatedAt: Date.now(),
         };
-        this.setNotice("error", err?.message ?? String(err));
+        this.setActionError("reply", { error: err });
       } finally {
         this.busyAction = null;
         await this.readStateOnce();
@@ -1290,15 +1244,7 @@ export default class Cockpit extends View {
             (item) => item !== entry,
           );
           if (!this.closed) {
-            this.setNotice(
-              res.code === 6 ? "warn" : "error",
-              res.stderr ||
-                res.stdout ||
-                msg(this.locale, "notice.commandFailed", {
-                  cmd: `cockpit-tick ${kind}`,
-                  code: res.code,
-                }),
-            );
+            this.setActionError(kind, res);
             asyncCx.notify();
           }
           return;
@@ -1330,7 +1276,7 @@ export default class Cockpit extends View {
           (item) => item !== entry,
         );
         if (!this.closed) {
-          this.setNotice("error", err?.message ?? String(err));
+          this.setActionError(kind, { error: err });
           asyncCx.notify();
         }
       } finally {
@@ -1377,15 +1323,7 @@ export default class Cockpit extends View {
         if (res.code !== 0) {
           if (this.pendingUndo === entry) this.pendingUndo = null;
           if (!this.closed) {
-            this.setNotice(
-              res.code === 5 ? "warn" : "error",
-              res.stderr ||
-                res.stdout ||
-                msg(this.locale, "notice.commandFailed", {
-                  cmd: "cockpit-tick restore",
-                  code: res.code,
-                }),
-            );
+            this.setActionError("restore", res);
             cx?.notify();
           }
           return;
@@ -1404,7 +1342,7 @@ export default class Cockpit extends View {
     } catch (err) {
       if (this.pendingUndo === entry) this.pendingUndo = null;
       if (!this.closed) {
-        this.setNotice("error", err?.message ?? String(err));
+        this.setActionError("restore", { error: err });
         cx?.notify();
       }
     }
@@ -1488,20 +1426,12 @@ export default class Cockpit extends View {
           }
         }
         if (!this.closed) {
-          this.setNotice(
-            res.code === 6 ? "warn" : "error",
-            res.stderr ||
-              res.stdout ||
-              msg(this.locale, "notice.commandFailed", {
-                cmd: `cockpit-tick ${entry.kind}`,
-                code: res.code,
-              }),
-          );
+          this.setActionError(entry.kind, res);
         }
       }
     } catch (err) {
       if (!this.closed) {
-        this.setNotice("error", err?.message ?? String(err));
+        this.setActionError(entry.kind, { error: err });
       }
     } finally {
       this.finalizingStops = this.finalizingStops.filter(
@@ -1918,6 +1848,7 @@ export default class Cockpit extends View {
   renderEmptyState(t) {
     const isMissing =
       this.parsed.kind === "missing" || this.parsed.kind === "loading";
+    const copy = formatEmptyState(this.parsed, this.locale, this.refreshing);
     return v_flex()
       .id("cockpit-empty")
       .p(12)
@@ -1936,31 +1867,16 @@ export default class Cockpit extends View {
               .font_semibold()
               .text_size(12)
               .text_color(isMissing ? t.foreground : t.blocked)
-              .child(
-                isMissing
-                  ? msg(this.locale, "empty.noStateTitle")
-                  : msg(this.locale, "empty.unreadableTitle"),
-              ),
+              .child(copy.title),
           ),
       )
-      .child(
-        div()
-          .text_size(11.5)
-          .text_color(t.muted)
-          .child(
-            isMissing
-              ? msg(this.locale, "empty.noStateBody")
-              : (this.parsed.error ?? msg(this.locale, "empty.jsonError")),
-          ),
-      )
+      .child(div().text_size(11.5).text_color(t.muted).child(copy.body))
       .child(
         h_flex().child(
           actionButton(
             t,
             "empty-refresh",
-            this.refreshing
-              ? msg(this.locale, "empty.refreshing")
-              : msg(this.locale, "empty.refreshReadOnly"),
+            copy.actionLabel,
             this.refreshing,
             (cx) => this.triggerReadOnlyRefresh(cx),
             true,
