@@ -6,6 +6,7 @@ import type {
   Timestamp,
 } from "../../src/contracts.ts";
 import type { Sources, State } from "../../src/tick/types.ts";
+import { captureIo, gitOnlyRunTool } from "../support.ts";
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -25,7 +26,6 @@ import {
 import { parseWatchFlags, runWatch } from "../../src/tick/watch.ts";
 import { Database } from "bun:sqlite";
 import type { RunTool } from "../../src/process.ts";
-import { captureIo } from "../support.ts";
 import { corePidAlive } from "../../src/tick/core-socket.ts";
 import { ensureWorktree } from "../../src/wt/ensure.ts";
 import { join } from "node:path";
@@ -102,7 +102,7 @@ async function seedRepoWithWorktree(branch: string): Promise<{
       repo: REPO,
       workKey: workId.githubIssue(REPO, 42),
     },
-    captureIo({ env, runTool: realRunTool }),
+    captureIo({ env, runTool: gitOnlyRunTool }),
     db,
   );
   if (!ensured.ok) {
@@ -134,10 +134,7 @@ function makeHcTool(
   }[],
 ): RunTool {
   return (argv, options) => {
-    if (argv[0] === "git") {
-      return realRunTool(argv, options);
-    }
-    if (argv[1] === "ls") {
+    if (argv[0] === "hc" && argv[1] === "ls") {
       return Promise.resolve({
         kind: "ok",
         stderr: "",
@@ -150,18 +147,21 @@ function makeHcTool(
         }),
       });
     }
-    const found = terminals.find((term) => term.address === argv[2]);
-    if (found?.getFails === true) {
-      return Promise.resolve({ kind: "timeout" });
+    if (argv[0] === "hc" && argv[1] === "get") {
+      const found = terminals.find((term) => term.address === argv[2]);
+      if (found?.getFails === true) {
+        return Promise.resolve({ kind: "timeout" });
+      }
+      return Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({
+          cwd: found?.cwd ?? "/tmp",
+          foreground: { cwd: found?.fgCwd ?? found?.cwd ?? "/tmp" },
+        }),
+      });
     }
-    return Promise.resolve({
-      kind: "ok",
-      stderr: "",
-      stdout: JSON.stringify({
-        cwd: found?.cwd ?? "/tmp",
-        foreground: { cwd: found?.fgCwd ?? found?.cwd ?? "/tmp" },
-      }),
-    });
+    return gitOnlyRunTool(argv, options);
   };
 }
 
@@ -241,7 +241,7 @@ async function seedProtectedWorktrees(
   const paths: Record<number, string> = {};
   const shas = new Map<number, string>();
   const db = openRegistry(dbPath);
-  const ioInit = captureIo({ env, runTool: realRunTool });
+  const ioInit = captureIo({ env, runTool: gitOnlyRunTool });
   try {
     for (const spec of specs) {
       const ensured = await ensureWorktree(
@@ -311,7 +311,7 @@ async function seedBrokenRepo(
         repo: BROKEN_REPO,
         workKey: workId.githubPullRequest(BROKEN_REPO, 99),
       },
-      captureIo({ env, runTool: realRunTool }),
+      captureIo({ env, runTool: gitOnlyRunTool }),
       db,
     );
     if (!brokenWt.ok) {
@@ -476,6 +476,13 @@ function makeGhPrTool(
         kind: "ok",
         stderr: "",
         stdout: JSON.stringify({ login: "fixture-me" }),
+      });
+    }
+    if (argv[0] === "gh" && argv[1] === "api" && argv[2] === "graphql") {
+      return Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({ data: {} }),
       });
     }
     if (argv[0] === "gh" && argv[1] === "pr" && argv[2] === "view") {
@@ -1069,7 +1076,7 @@ describe("wt prune --auto (real git)", () => {
           repo: REPO,
           workKey: workId.githubIssue(REPO, 42),
         },
-        captureIo({ env, runTool: realRunTool }),
+        captureIo({ env, runTool: gitOnlyRunTool }),
         db,
       );
       expect(reused.ok).toBe(true);
@@ -1446,17 +1453,14 @@ describe("cockpit-tick watch (no autostart + auto-dispatch)", () => {
     };
     let launches = 0;
     const runTool: RunTool = (argv, opts) => {
-      if (argv[0] === "git") {
-        return realRunTool(argv, opts);
-      }
-      if (argv[1] === "ls") {
+      if (argv[0] === "hc" && argv[1] === "ls") {
         return Promise.resolve({
           kind: "ok",
           stderr: "",
           stdout: JSON.stringify({ terminals: [] }),
         });
       }
-      if (argv[1] === "run") {
+      if (argv[0] === "hc" && argv[1] === "run") {
         launches += 1;
         return Promise.resolve({
           kind: "ok",
@@ -1467,11 +1471,23 @@ describe("cockpit-tick watch (no autostart + auto-dispatch)", () => {
           }),
         });
       }
-      return Promise.resolve({
-        kind: "ok",
-        stderr: "",
-        stdout: JSON.stringify({ state: "live", status: { state: "working" } }),
-      });
+      if (argv[0] === "hc" && argv[1] === "get") {
+        return Promise.resolve({
+          kind: "ok",
+          stderr: "",
+          stdout: JSON.stringify({
+            state: "live",
+            status: { state: "working" },
+          }),
+        });
+      }
+      if (argv[0] === "herdr-app") {
+        return Promise.resolve({
+          kind: "missing",
+          message: "herdr-app disabled in test",
+        });
+      }
+      return gitOnlyRunTool(argv, opts);
     };
     const sources: Sources = {
       getPullRequest: () =>

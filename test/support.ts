@@ -1,5 +1,6 @@
 import type { Io } from "../src/tool.ts";
 import type { RunTool } from "../src/process.ts";
+import { runTool as realRunTool } from "../src/process.ts";
 
 interface CapturedIo extends Io {
   readonly stdout: () => string;
@@ -8,6 +9,13 @@ interface CapturedIo extends Io {
 
 const unexpectedTool: RunTool = (argv) =>
   Promise.reject(new Error(`unexpected tool call: ${argv.join(" ")}`));
+
+const gitOnlyRunTool: RunTool = (argv, options) => {
+  if (argv[0] === "git") {
+    return realRunTool(argv, options);
+  }
+  return unexpectedTool(argv, options);
+};
 
 function captureIo(overrides: Partial<Io> = {}): CapturedIo {
   const out: string[] = [];
@@ -29,4 +37,4 @@ function captureIo(overrides: Partial<Io> = {}): CapturedIo {
 }
 
 export type { CapturedIo };
-export { captureIo };
+export { captureIo, gitOnlyRunTool, unexpectedTool };

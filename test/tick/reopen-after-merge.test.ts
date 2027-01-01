@@ -7,6 +7,7 @@ import type {
   Timestamp,
 } from "../../src/contracts.ts";
 import type { Sources, State } from "../../src/tick/types.ts";
+import { captureIo, gitOnlyRunTool } from "../support.ts";
 import { describe, expect, test } from "bun:test";
 import {
   mkdirSync,
@@ -24,7 +25,6 @@ import {
 import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
 import type { RunTool } from "../../src/process.ts";
 import { autoDispatch } from "../../src/tick/watch.ts";
-import { captureIo } from "../support.ts";
 import { ensureWorktree } from "../../src/wt/ensure.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
@@ -353,9 +353,6 @@ function makeLaunchTool(): {
 } {
   const launchedArgvs: (readonly string[])[] = [];
   const runTool: RunTool = (argv, options) => {
-    if (argv[0] === "git") {
-      return realRunTool(argv, options);
-    }
     if (argv[0] === "hc" && argv[1] === "ls") {
       return Promise.resolve({
         kind: "ok",
@@ -374,12 +371,13 @@ function makeLaunchTool(): {
         }),
       });
     }
-    return Promise.resolve({
-      code: 1,
-      kind: "failed",
-      stderr: `unexpected ${argv.join(" ")}`,
-      stdout: "",
-    });
+    if (argv[0] === "herdr-app") {
+      return Promise.resolve({
+        kind: "missing",
+        message: "herdr-app disabled in test",
+      });
+    }
+    return gitOnlyRunTool(argv, options);
   };
   return { launchedArgvs, runTool };
 }
@@ -778,7 +776,7 @@ describe("reopen ticket after merged PR (#29)", () => {
     });
     const db = openRegistry(fixture.dbPath);
     try {
-      const ioGit = captureIo({ env: fixture.env, runTool: realRunTool });
+      const ioGit = captureIo({ env: fixture.env, runTool: gitOnlyRunTool });
       const wt1 = await ensureWorktree(
         {
           branch: "issue-42",

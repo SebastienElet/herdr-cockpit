@@ -8,6 +8,7 @@ import type {
 import type { RunTool, ToolResult } from "../../src/process.ts";
 import type { Sources, State } from "../../src/tick/types.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { captureIo, gitOnlyRunTool } from "../support.ts";
 import { listTriage, normalizeGithubTriage } from "../../src/issues/triage.ts";
 import {
   mkdirSync,
@@ -19,7 +20,6 @@ import {
 } from "node:fs";
 import { parseRepo, parseTimestamp, workId } from "../../src/contracts.ts";
 import { autoDispatch } from "../../src/tick/watch.ts";
-import { captureIo } from "../support.ts";
 import { join } from "node:path";
 import { liveSources } from "../../src/sources.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
@@ -196,9 +196,6 @@ function createAssignLifecycleHarness(): {
       ),
   };
   const runTool: RunTool = (argv, options) => {
-    if (argv[0] === "git") {
-      return realRunTool(argv, options);
-    }
     if (argv[0] === "hc" && argv[1] === "ls") {
       return Promise.resolve({
         kind: "ok",
@@ -233,7 +230,13 @@ function createAssignLifecycleHarness(): {
       assigned = true;
       return Promise.resolve({ kind: "ok", stderr: "", stdout: "" });
     }
-    return Promise.resolve({ code: 1, kind: "failed", stderr: "", stdout: "" });
+    if (argv[0] === "herdr-app") {
+      return Promise.resolve({
+        kind: "missing",
+        message: "herdr-app disabled in test",
+      });
+    }
+    return gitOnlyRunTool(argv, options);
   };
   return { launchedArgvs, runTool, sources };
 }
@@ -328,9 +331,6 @@ describe("triage collection and projection in cockpit-tick", () => {
 
     const launchedArgvs: (readonly string[])[] = [];
     const hybridTool: RunTool = (argv, options) => {
-      if (argv[0] === "git") {
-        return realRunTool(argv, options);
-      }
       if (argv[0] === "hc" && argv[1] === "ls") {
         return Promise.resolve({
           kind: "ok",
@@ -349,12 +349,13 @@ describe("triage collection and projection in cockpit-tick", () => {
           }),
         });
       }
-      return Promise.resolve({
-        code: 1,
-        kind: "failed",
-        stderr: "",
-        stdout: "",
-      });
+      if (argv[0] === "herdr-app") {
+        return Promise.resolve({
+          kind: "missing",
+          message: "herdr-app disabled in test",
+        });
+      }
+      return gitOnlyRunTool(argv, options);
     };
 
     const tickIo = captureIo({ env: env(), runTool: hybridTool });
