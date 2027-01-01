@@ -271,6 +271,58 @@ declare module "*/mods/cockpit/model.js" {
     triageErrors: Readonly<Record<string, TriageErrorInfo>> | null | undefined,
   ): Record<string, TriageErrorInfo>;
 
+  interface DraftBaseline {
+    readonly fp: string;
+    readonly value: string;
+  }
+
+  function hasInterventionDraft(
+    drafts: Readonly<Record<string, string>> | null | undefined,
+    fp: string | null | undefined,
+  ): boolean;
+
+  function setInterventionDraft(
+    drafts: Readonly<Record<string, string>> | null | undefined,
+    fp: string | null | undefined,
+    value: string | null | undefined,
+  ): Record<string, string>;
+
+  function clearInterventionDraft(
+    drafts: Readonly<Record<string, string>> | null | undefined,
+    fp: string | null | undefined,
+  ): Record<string, string>;
+
+  function resolveInterventionDraft(
+    drafts: Readonly<Record<string, string>> | null | undefined,
+    fp: string | null | undefined,
+    fallback?: string | null,
+  ): {
+    readonly value: string;
+    readonly fromDraft: boolean;
+  };
+
+  function syncInterventionDraft(
+    input: Readonly<{
+      readonly drafts: Readonly<Record<string, string>> | null | undefined;
+      readonly fp: string | null | undefined;
+      readonly value: string | null | undefined;
+      readonly baseline?: DraftBaseline | null;
+    }>,
+  ): {
+    readonly drafts: Record<string, string>;
+    readonly baseline: DraftBaseline | null;
+  };
+
+  function isActiveInterventionFingerprint(
+    state: StateRecord | null,
+    fp: string | null | undefined,
+  ): boolean;
+
+  function pruneInterventionDrafts(
+    state: StateRecord | null,
+    drafts: Readonly<Record<string, string>> | null | undefined,
+  ): Record<string, string>;
+
   export {
     DEFAULT_FOLDED_SECTIONS,
     SOURCE_ICONS,
@@ -291,13 +343,16 @@ declare module "*/mods/cockpit/model.js" {
     buildPendingStopEntry,
     buildPromptPreview,
     buildViewModel,
+    clearInterventionDraft,
     createLaunchDrawer,
     defaultProductConfirmNote,
     formatAge,
     formatAgentInterventionTitle,
     formatTriageError,
     formatUndoBannerMessage,
+    hasInterventionDraft,
     interventionBadgeLabel,
+    isActiveInterventionFingerprint,
     launchConfirmLabel,
     mergeDeliveryState,
     parsePromptPreviewOutput,
@@ -307,10 +362,14 @@ declare module "*/mods/cockpit/model.js" {
     promptPreviewArgs,
     promptPreviewFallbackLabel,
     pruneFailureInfo,
+    pruneInterventionDrafts,
     pruneResolvedTriage,
     pruneTriageErrors,
+    resolveInterventionDraft,
     resolveQueueLaunch,
+    setInterventionDraft,
     shouldRestoreOnUndo,
+    syncInterventionDraft,
     templateDisplayName,
     triageActionArgs,
     triageActionBlockReason,

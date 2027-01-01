@@ -512,6 +512,95 @@ export function pruneTriageErrors(state, triageErrors) {
   return next;
 }
 
+export function hasInterventionDraft(drafts, fp) {
+  return Boolean(
+    typeof fp === "string" &&
+    fp.length > 0 &&
+    drafts &&
+    Object.prototype.hasOwnProperty.call(drafts, fp) &&
+    typeof drafts[fp] === "string" &&
+    drafts[fp].trim().length > 0,
+  );
+}
+
+export function setInterventionDraft(drafts, fp, value) {
+  const base = drafts ?? {};
+  if (typeof fp !== "string" || fp.length === 0) return base;
+  const text = typeof value === "string" ? value : "";
+  const exists = Object.prototype.hasOwnProperty.call(base, fp);
+  if (text.trim().length === 0) {
+    if (!exists) return base;
+    const next = { ...base };
+    delete next[fp];
+    return next;
+  }
+  if (exists && base[fp] === text) return base;
+  return { ...base, [fp]: text };
+}
+
+export function clearInterventionDraft(drafts, fp) {
+  const base = drafts ?? {};
+  if (
+    typeof fp !== "string" ||
+    fp.length === 0 ||
+    !Object.prototype.hasOwnProperty.call(base, fp)
+  ) {
+    return base;
+  }
+  const next = { ...base };
+  delete next[fp];
+  return next;
+}
+
+export function resolveInterventionDraft(drafts, fp, fallback = "") {
+  if (hasInterventionDraft(drafts, fp)) {
+    return { value: drafts[fp], fromDraft: true };
+  }
+  return {
+    value: typeof fallback === "string" ? fallback : "",
+    fromDraft: false,
+  };
+}
+
+export function syncInterventionDraft({ drafts, fp, value, baseline = null }) {
+  const base = drafts ?? {};
+  if (typeof fp !== "string" || fp.length === 0) {
+    return { drafts: base, baseline };
+  }
+  const text = typeof value === "string" ? value : "";
+  if (baseline && baseline.fp === fp && text === baseline.value) {
+    return { drafts: base, baseline };
+  }
+  return {
+    drafts: setInterventionDraft(base, fp, text),
+    baseline: null,
+  };
+}
+
+export function isActiveInterventionFingerprint(state, fp) {
+  if (typeof fp !== "string" || fp.length === 0) return false;
+  return (Array.isArray(state?.interventions) ? state.interventions : []).some(
+    (item) => item?.fingerprint === fp && item.delivery !== "applied",
+  );
+}
+
+export function pruneInterventionDrafts(state, drafts) {
+  if (!drafts) return {};
+  if (!state || typeof state !== "object") return { ...drafts };
+  const active = new Set(
+    (Array.isArray(state.interventions) ? state.interventions : [])
+      .filter((item) => item?.fingerprint && item.delivery !== "applied")
+      .map((item) => item.fingerprint),
+  );
+  const next = {};
+  for (const [fp, text] of Object.entries(drafts)) {
+    if (active.has(fp) && typeof text === "string" && text.trim().length > 0) {
+      next[fp] = text;
+    }
+  }
+  return next;
+}
+
 export function mergeDeliveryState(serverState, localRecord) {
   const server = serverState || "none";
   if (!localRecord) return server;

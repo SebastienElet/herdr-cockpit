@@ -56,6 +56,7 @@ import {
   arbitrateBlockReason,
   buildPendingStopEntry,
   buildViewModel,
+  clearInterventionDraft,
   createLaunchDrawer,
   defaultProductConfirmNote,
   drawerLaunchBlockDetail,
@@ -64,6 +65,7 @@ import {
   fixLaunchBlockReason,
   formatFixSummaryForPrompt,
   formatTriageError,
+  isActiveInterventionFingerprint,
   mergeDeliveryState,
   myPrFixLaunchBlockReason,
   oneLine,
@@ -72,11 +74,15 @@ import {
   pickNextFocusTarget,
   prWorkIdForTicket,
   promptPreviewArgs,
+  pruneInterventionDrafts,
   pruneResolvedTriage,
   pruneTriageErrors,
+  resolveInterventionDraft,
   resolveQueueLaunch,
   reviewLaunchBlockReason,
+  setInterventionDraft,
   shouldRestoreOnUndo,
+  syncInterventionDraft,
   ticketLaunchBlockReason,
   triageActionArgs,
 } from "./model.js";
@@ -180,6 +186,7 @@ export default class Cockpit extends View {
     this.arbitrateDrawerOpen = false;
     this.arbitrateRepo = null;
     this.lastDraftByFp = {};
+    this.draftBaseline = null;
     this.drawer = null;
     this.previewReqSeq = 0;
     this.hoveredRow = null;
@@ -222,7 +229,10 @@ export default class Cockpit extends View {
       rows: 3,
       value,
     });
-    input.on("change", (_event, nextCx) => nextCx.notify());
+    input.on("change", (_event, nextCx) => {
+      this.syncActiveDraft();
+      nextCx.notify();
+    });
     input.on("submit", (_event, nextCx) => this.submitActiveReply(nextCx));
     return input;
   }
@@ -245,6 +255,23 @@ export default class Cockpit extends View {
     });
     input.on("change", (_event, nextCx) => nextCx.notify());
     return input;
+  }
+
+  activeDraftFp() {
+    return this.replyingFp ?? this.productConfirm?.fp ?? null;
+  }
+
+  syncActiveDraft() {
+    const fp = this.activeDraftFp();
+    if (!fp || !this.replyInput) return;
+    const synced = syncInterventionDraft({
+      drafts: this.lastDraftByFp,
+      fp,
+      value: this.replyInput.value(),
+      baseline: this.draftBaseline,
+    });
+    this.lastDraftByFp = synced.drafts;
+    this.draftBaseline = synced.baseline;
   }
 
   detectLocale(cx) {
@@ -423,6 +450,34 @@ export default class Cockpit extends View {
                 this.parsed.state,
                 this.triageErrors,
               );
+              this.lastDraftByFp = pruneInterventionDrafts(
+                this.parsed.state,
+                this.lastDraftByFp,
+              );
+              if (
+                this.replyingFp &&
+                !isActiveInterventionFingerprint(
+                  this.parsed.state,
+                  this.replyingFp,
+                )
+              ) {
+                this.replyingFp = null;
+                this.draftBaseline = null;
+                this.replyInput.set_value("");
+                this.replyInput.blur();
+              }
+              if (
+                this.productConfirm &&
+                !isActiveInterventionFingerprint(
+                  this.parsed.state,
+                  this.productConfirm.fp,
+                )
+              ) {
+                this.productConfirm = null;
+                this.draftBaseline = null;
+                this.replyInput.set_value("");
+                this.replyInput.blur();
+              }
             }
             for (const item of this.parsed.state?.interventions ?? []) {
               const local = this.localDeliveries[item.fingerprint];
@@ -825,8 +880,10 @@ export default class Cockpit extends View {
 
   openFeedbackDraft(draft, cx) {
     if (!draft) return;
+    this.syncActiveDraft();
     this.replyingFp = null;
     this.productConfirm = null;
+    this.draftBaseline = null;
     this.feedbackDraft = draft;
     this.feedbackTitleInput.set_value(draft.initialTitle ?? "");
     this.feedbackNoteInput.set_value("");
@@ -940,10 +997,10 @@ export default class Cockpit extends View {
     });
   }
 
-  openReplyComposer(fp, cx, restoreDraft = false, prefill = "") {
+  openReplyComposer(fp, cx, prefill = "") {
     if (this.replyingFp === fp) return;
     const vm = buildViewModel(
-      this.parsed.state,
+      this.effectiveState(),
       terminals(),
       Date.now(),
       this.localDeliveries,
@@ -951,19 +1008,23 @@ export default class Cockpit extends View {
     );
     const item = vm?.interventions.find((entry) => entry.fingerprint === fp);
     if (!item || !item.canInlineReply || item.delivery === "sending") return;
+    this.syncActiveDraft();
     this.productConfirm = null;
     this.feedbackDraft = null;
     this.replyingFp = fp;
-    const initial = restoreDraft
-      ? (this.lastDraftByFp[fp] ?? prefill)
-      : prefill;
-    this.replyInput.set_value(initial);
+    const resolved = resolveInterventionDraft(this.lastDraftByFp, fp, prefill);
+    this.draftBaseline = resolved.fromDraft
+      ? null
+      : { fp, value: resolved.value };
+    this.replyInput.set_value(resolved.value);
     this.replyInput.focus();
     cx.notify();
   }
 
   closeReplyComposer(cx) {
+    this.syncActiveDraft();
     this.replyingFp = null;
+    this.draftBaseline = null;
     this.replyInput.blur();
     cx.notify();
   }
@@ -971,16 +1032,25 @@ export default class Cockpit extends View {
   openProductConfirm(item, action, optionKey, cx) {
     if (!item?.canDecideProduct) return;
     if (this.productConfirm?.fp === item.fingerprint) return;
+    this.syncActiveDraft();
     this.replyingFp = null;
     this.feedbackDraft = null;
-    const initial = defaultProductConfirmNote(
+    const fallback = defaultProductConfirmNote(
       item,
       action,
       optionKey,
       this.locale,
     );
+    const resolved = resolveInterventionDraft(
+      this.lastDraftByFp,
+      item.fingerprint,
+      fallback,
+    );
     this.productConfirm = { fp: item.fingerprint, action, optionKey };
-    this.replyInput.set_value(initial);
+    this.draftBaseline = resolved.fromDraft
+      ? null
+      : { fp: item.fingerprint, value: resolved.value };
+    this.replyInput.set_value(resolved.value);
     this.replyInput.focus();
     cx.notify();
   }
@@ -1002,16 +1072,29 @@ export default class Cockpit extends View {
     const currentNote = this.replyInput.value();
     this.productConfirm = { ...current, optionKey };
     if (currentNote.trim().length === 0 || currentNote === prevDefault) {
-      this.replyInput.set_value(
-        defaultProductConfirmNote(item, "decide", optionKey, this.locale),
+      const nextDefault = defaultProductConfirmNote(
+        item,
+        "decide",
+        optionKey,
+        this.locale,
       );
+      this.lastDraftByFp = clearInterventionDraft(
+        this.lastDraftByFp,
+        item.fingerprint,
+      );
+      this.draftBaseline = { fp: item.fingerprint, value: nextDefault };
+      this.replyInput.set_value(nextDefault);
+    } else {
+      this.syncActiveDraft();
     }
     this.replyInput.focus();
     cx.notify();
   }
 
   cancelProductConfirm(cx) {
+    this.syncActiveDraft();
     this.productConfirm = null;
+    this.draftBaseline = null;
     this.replyInput.blur();
     cx.notify();
   }
@@ -1027,6 +1110,7 @@ export default class Cockpit extends View {
       !item.product
     )
       return;
+    const fp = item.fingerprint;
     const args = [
       confirm.action,
       "--id",
@@ -1039,16 +1123,21 @@ export default class Cockpit extends View {
     if (confirm.action === "decide" && confirm.optionKey) {
       args.push("--option", confirm.optionKey);
     }
+    this.syncActiveDraft();
     this.runMutation(
-      `product:${item.fingerprint}`,
+      `product:${fp}`,
       "cockpit-tick",
       args,
       cx,
       ACTION_TIMEOUT_MS,
       () => {
-        this.productConfirm = null;
-        this.replyInput.set_value("");
-        this.replyInput.blur();
+        this.lastDraftByFp = clearInterventionDraft(this.lastDraftByFp, fp);
+        if (this.productConfirm?.fp === fp) {
+          this.productConfirm = null;
+          this.draftBaseline = null;
+          this.replyInput.set_value("");
+          this.replyInput.blur();
+        }
       },
     );
   }
@@ -1131,7 +1220,14 @@ export default class Cockpit extends View {
     )
       return;
     const fp = liveItem.fingerprint;
-    this.lastDraftByFp[fp] = answer;
+    const hasExplicitAnswer =
+      explicitAnswer !== null && explicitAnswer !== undefined;
+    this.draftBaseline = null;
+    this.lastDraftByFp = setInterventionDraft(
+      this.lastDraftByFp,
+      fp,
+      hasExplicitAnswer ? answer : this.replyInput.value(),
+    );
     this.busyAction = `reply:${fp}`;
     this.localDeliveries[fp] = { state: "sending", updatedAt: Date.now() };
     this.actionNotice = null;
@@ -1158,10 +1254,13 @@ export default class Cockpit extends View {
             state: "applied",
             updatedAt: Date.now(),
           };
-          delete this.lastDraftByFp[fp];
-          this.replyingFp = null;
-          this.replyInput.set_value("");
-          this.replyInput.blur();
+          this.lastDraftByFp = clearInterventionDraft(this.lastDraftByFp, fp);
+          if (this.replyingFp === fp) {
+            this.replyingFp = null;
+            this.draftBaseline = null;
+            this.replyInput.set_value("");
+            this.replyInput.blur();
+          }
           await exec("cockpit-tick", ["once", "--read-only", "--json"], {
             timeout: REFRESH_TIMEOUT_MS,
           }).catch(() => null);
@@ -1228,6 +1327,12 @@ export default class Cockpit extends View {
       finalizeImmediately: false,
       stagePromise: null,
     };
+    if (this.replyingFp === fingerprint) {
+      this.syncActiveDraft();
+      this.replyingFp = null;
+      this.draftBaseline = null;
+      this.replyInput.blur();
+    }
     this.pendingUndo = entry;
     this.actionNotice = null;
     cx.notify();
@@ -1901,8 +2006,8 @@ export default class Cockpit extends View {
       togglePin: (workId, pin, nextCx) => this.togglePin(workId, pin, nextCx),
       triageIssue: (action, item, nextCx) =>
         this.triageIssue(action, item, nextCx),
-      openReply: (fp, nextCx, restoreDraft = false, prefill = "") =>
-        this.openReplyComposer(fp, nextCx, restoreDraft, prefill),
+      openReply: (fp, nextCx, prefill = "") =>
+        this.openReplyComposer(fp, nextCx, prefill),
       cancelReply: (nextCx) => this.closeReplyComposer(nextCx),
       openProductConfirm: (item, action, optionKey, nextCx) =>
         this.openProductConfirm(item, action, optionKey, nextCx),
@@ -2116,6 +2221,7 @@ export default class Cockpit extends View {
       feedbackTitleInput: this.feedbackTitleInput,
       feedbackNoteInput: this.feedbackNoteInput,
       feedbackTitleDraft: this.feedbackTitleInput?.value?.() ?? "",
+      lastDraftByFp: this.lastDraftByFp,
       arbitrateDrawerOpen: this.arbitrateDrawerOpen,
       arbitrateRepo: selectedArbitrateRepo,
       replyInput: this.replyInput,
