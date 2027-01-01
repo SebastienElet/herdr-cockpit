@@ -58,6 +58,15 @@
       "url": "https://github.com/acme/webapp/issues/40"
     },
     "state": "OPEN",
+    "subIssues": {
+      "nodes": [],
+      "totalCount": 0
+    },
+    "subIssuesSummary": {
+      "completed": 0,
+      "percentCompleted": 0,
+      "total": 0
+    },
     "title": "Render the reporting dashboard",
     "updatedAt": "2026-12-31T19:39:10Z",
     "url": "https://github.com/acme/webapp/issues/42"
@@ -85,6 +94,15 @@
     "number": 18,
     "parent": null,
     "state": "OPEN",
+    "subIssues": {
+      "nodes": [],
+      "totalCount": 0
+    },
+    "subIssuesSummary": {
+      "completed": 0,
+      "percentCompleted": 0,
+      "total": 0
+    },
     "title": "Count background workers in the status panel",
     "updatedAt": "2026-12-31T18:54:09Z",
     "url": "https://github.com/acme/webapp/issues/18"
@@ -120,6 +138,15 @@
     "number": 17,
     "parent": null,
     "state": "OPEN",
+    "subIssues": {
+      "nodes": [],
+      "totalCount": 0
+    },
+    "subIssuesSummary": {
+      "completed": 0,
+      "percentCompleted": 0,
+      "total": 0
+    },
     "title": "Fix the notification retry delay",
     "updatedAt": "2026-12-31T18:21:06Z",
     "url": "https://github.com/acme/webapp/issues/17"

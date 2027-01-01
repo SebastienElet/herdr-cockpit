@@ -10,7 +10,7 @@
     "provenance": "composed-anonymized",
     "tool": "gh 2.108.0",
     "captured_at": "2026-12-31",
-    "command": "gh issue list -R <owner/name> --assignee @me --state open --json number,title,url,state,labels,assignees,blockedBy,blocking,parent,updatedAt,createdAt,milestone",
+    "command": "gh issue list -R <owner/name> --assignee @me --state open --json number,title,url,state,labels,assignees,blockedBy,blocking,parent,subIssues,subIssuesSummary,updatedAt,createdAt,milestone",
     "notes": "Issue 42 comes from the same query without --assignee, with assignees set to the fixture user, to cover a non-empty blockedBy."
   },
   "fixtures/linear/issue-mine.json": {

@@ -31,7 +31,8 @@ const MAX_MESSAGE = 500;
 const GH_AUTH_EXIT = 4;
 const LINEAR_USAGE_EXIT = 2;
 const AUTH_HINT = /auth|log ?in|credential|unauthori[sz]ed|\b401\b|token/iu;
-const GITHUB_FIELDS = "number,title,url,state,labels,blockedBy,updatedAt";
+const GITHUB_FIELDS =
+  "number,title,url,state,labels,blockedBy,subIssues,subIssuesSummary,updatedAt";
 const LINEAR_OPEN_STATES = ["triage", "backlog", "unstarted", "started"];
 
 function routeOf(repo: Repo, config: RepoConfig): Route | null {

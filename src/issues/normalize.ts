@@ -64,13 +64,22 @@ const linearIssue = z.object({
   url,
 });
 
+const githubRelation = z.object({ state: z.string(), url: z.string() });
+const githubConnection = z.object({
+  nodes: z.array(githubRelation.nullable()).nullable(),
+});
+const githubSubIssuesSummary = z.object({
+  completed: z.int().min(0),
+  total: z.int().min(0),
+});
+
 const githubIssue = z.object({
-  blockedBy: z.object({
-    nodes: z.array(z.object({ state: z.string(), url: z.string() })),
-  }),
+  blockedBy: githubConnection,
   labels: z.array(z.object({ name: z.string() })),
   number: z.int().min(1),
   state: z.string(),
+  subIssues: githubConnection,
+  subIssuesSummary: githubSubIssuesSummary,
   title,
   updatedAt: z.string(),
   url,
@@ -96,23 +105,34 @@ interface LinearIssue {
   readonly url: string;
 }
 
+interface GithubRelation {
+  readonly state: string;
+  readonly url: string;
+}
+
+interface GithubConnection {
+  readonly nodes: readonly (GithubRelation | null)[] | null;
+}
+
+interface GithubSubIssuesSummary {
+  readonly completed: number;
+  readonly total: number;
+}
+
 interface GithubIssue {
-  readonly blockedBy: {
-    readonly nodes: readonly { readonly state: string; readonly url: string }[];
-  };
+  readonly blockedBy: GithubConnection;
   readonly labels: readonly { readonly name: string }[];
   readonly number: number;
   readonly state: string;
+  readonly subIssues: GithubConnection;
+  readonly subIssuesSummary: GithubSubIssuesSummary;
   readonly title: string;
   readonly updatedAt: string;
   readonly url: string;
 }
 
-function withBlockers(
-  state: TicketState,
-  blockers: readonly WorkId[],
-): TicketState {
-  if (state === "closed" || state === "unknown" || blockers.length === 0) {
+function withBlockers(state: TicketState, blocked: boolean): TicketState {
+  if (state === "closed" || state === "unknown" || !blocked) {
     return state;
   }
   return "blocked";
@@ -142,7 +162,10 @@ function fromLinear(issue: LinearIssue, repo: Repo): TicketItem | null {
     key: issue.identifier,
     priority: LINEAR_PRIORITIES[issue.priority] ?? null,
     repo,
-    state: withBlockers(LINEAR_STATES[issue.state.type] ?? "unknown", blockers),
+    state: withBlockers(
+      LINEAR_STATES[issue.state.type] ?? "unknown",
+      blockers.length > 0,
+    ),
     title: issue.title,
     tracker: "linear",
     updated_at: updated,
@@ -159,12 +182,29 @@ function githubBlocker(href: string): WorkId | null {
     : workId.githubIssue(repo, Number(groups?.number));
 }
 
-function githubBlockers(issue: GithubIssue): readonly WorkId[] {
-  return issue.blockedBy.nodes
-    .filter((blocker) => blocker.state === "OPEN")
-    .map((blocker) => githubBlocker(blocker.url))
-    .filter((blocker) => blocker !== null)
-    .slice(0, MAX_BLOCKERS);
+function openGithubRelations(
+  connection: GithubConnection,
+): readonly GithubRelation[] {
+  return (connection.nodes ?? []).filter(
+    (node): node is GithubRelation => node !== null && node.state === "OPEN",
+  );
+}
+
+function githubBlockers(
+  openBlockedBy: readonly GithubRelation[],
+  openSubIssues: readonly GithubRelation[],
+): readonly WorkId[] {
+  const unique = new Set<WorkId>();
+  for (const relation of [...openBlockedBy, ...openSubIssues]) {
+    const id = githubBlocker(relation.url);
+    if (id !== null) {
+      unique.add(id);
+      if (unique.size >= MAX_BLOCKERS) {
+        break;
+      }
+    }
+  }
+  return [...unique];
 }
 
 function githubPriority(issue: GithubIssue): Priority {
@@ -182,13 +222,19 @@ function fromGithub(issue: GithubIssue, repo: Repo): TicketItem | null {
   if (updated === null) {
     return null;
   }
-  const blockers = githubBlockers(issue);
+  const openBlockedBy = openGithubRelations(issue.blockedBy);
+  const openSubIssues = openGithubRelations(issue.subIssues);
+  const blockers = githubBlockers(openBlockedBy, openSubIssues);
+  const blocked =
+    openBlockedBy.length > 0 ||
+    openSubIssues.length > 0 ||
+    issue.subIssuesSummary.completed < issue.subIssuesSummary.total;
   return {
     blocked_by: blockers,
     key: `#${String(issue.number)}`,
     priority: githubPriority(issue),
     repo,
-    state: withBlockers(GITHUB_STATES[issue.state] ?? "unknown", blockers),
+    state: withBlockers(GITHUB_STATES[issue.state] ?? "unknown", blocked),
     title: issue.title,
     tracker: "github",
     updated_at: updated,

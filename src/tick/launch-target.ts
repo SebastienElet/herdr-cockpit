@@ -67,13 +67,15 @@ function repoFromWorkId(
   return null;
 }
 
+interface TargetContext {
+  readonly repo: Repo;
+  readonly repoConfig: EffectiveRepo;
+  readonly sources: Sources;
+}
+
 async function resolveTicket(
   command: LaunchCommand,
-  context: Readonly<{
-    repo: Repo;
-    repoConfig: EffectiveRepo;
-    sources: Sources;
-  }>,
+  context: TargetContext,
   io: Io,
 ): Promise<ResolvedTarget> {
   const { repo, repoConfig, sources } = context;
@@ -85,9 +87,11 @@ async function resolveTicket(
     return failTarget(EXIT.conflict, `ticket ${command.workId} not found`);
   }
   if (item.blocked_by.length > 0 || item.state === "blocked") {
+    const detail =
+      item.blocked_by.length > 0 ? ` by ${item.blocked_by.join(", ")}` : "";
     return failTarget(
       EXIT.conflict,
-      `ticket ${command.workId} is blocked by ${item.blocked_by.join(", ")}`,
+      `ticket ${command.workId} is blocked${detail}`,
     );
   }
   if (
@@ -116,12 +120,6 @@ async function resolveTicket(
       "ticket.url": item.url,
     },
   };
-}
-
-interface TargetContext {
-  readonly repo: Repo;
-  readonly repoConfig: EffectiveRepo;
-  readonly sources: Sources;
 }
 
 async function resolvePullRequest(
