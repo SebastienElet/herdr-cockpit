@@ -181,4 +181,165 @@ describe("normalizeGithub", () => {
       null,
     ]);
   });
+
+  test("blocks an open parent issue with open sub-issues and deduplicates blockers", () => {
+    const parent = {
+      ...githubIssues[1],
+      blockedBy: {
+        nodes: [
+          { state: "OPEN", url: "https://github.com/acme/webapp/issues/1044" },
+          { state: "OPEN", url: "https://github.com/acme/api/issues/7" },
+        ],
+        totalCount: 2,
+      },
+      number: 1038,
+      subIssues: {
+        nodes: [
+          {
+            state: "CLOSED",
+            url: "https://github.com/acme/webapp/issues/1039",
+          },
+          { state: "OPEN", url: "https://github.com/acme/webapp/issues/1044" },
+          { state: "OPEN", url: "https://github.com/acme/webapp/issues/1045" },
+          null,
+          { state: "OPEN", url: "https://github.com/acme/api/issues/9" },
+        ],
+        totalCount: 5,
+      },
+      subIssuesSummary: { completed: 1, percentCompleted: 20, total: 5 },
+      url: "https://github.com/acme/webapp/issues/1038",
+    };
+    expect(summary([parent], normalizeGithub)).toEqual([
+      {
+        blocked_by: [
+          "github:acme/webapp/issues/1044",
+          "github:acme/api/issues/7",
+          "github:acme/webapp/issues/1045",
+          "github:acme/api/issues/9",
+        ],
+        key: "#1038",
+        priority: null,
+        state: "blocked",
+      },
+    ]);
+  });
+
+  test("marks a parent issue ready when all sub-issues are closed and no blockedBy is open", () => {
+    const parent = {
+      ...githubIssues[1],
+      number: 1038,
+      subIssues: {
+        nodes: [
+          {
+            state: "CLOSED",
+            url: "https://github.com/acme/webapp/issues/1044",
+          },
+          {
+            state: "CLOSED",
+            url: "https://github.com/acme/webapp/issues/1045",
+          },
+        ],
+        totalCount: 2,
+      },
+      subIssuesSummary: { completed: 2, percentCompleted: 100, total: 2 },
+      url: "https://github.com/acme/webapp/issues/1038",
+    };
+    expect(summary([parent], normalizeGithub)).toEqual([
+      { blocked_by: [], key: "#1038", priority: null, state: "ready" },
+    ]);
+  });
+
+  test("keeps a parent issue blocked when subIssues is truncated with remaining open children", () => {
+    const truncated = {
+      ...githubIssues[1],
+      number: 1038,
+      subIssues: {
+        nodes: [
+          {
+            state: "CLOSED",
+            url: "https://github.com/acme/webapp/issues/1039",
+          },
+          {
+            state: "CLOSED",
+            url: "https://github.com/acme/webapp/issues/1040",
+          },
+        ],
+        totalCount: 11,
+      },
+      subIssuesSummary: { completed: 8, percentCompleted: 72, total: 11 },
+      url: "https://github.com/acme/webapp/issues/1038",
+    };
+    expect(summary([truncated], normalizeGithub)).toEqual([
+      { blocked_by: [], key: "#1038", priority: null, state: "blocked" },
+    ]);
+  });
+
+  test("keeps a parent issue blocked if an open sub-issue node is present despite matching summary counts", () => {
+    const staleSummary = {
+      ...githubIssues[1],
+      number: 1038,
+      subIssues: {
+        nodes: [
+          { state: "OPEN", url: "https://github.com/acme/webapp/issues/1046" },
+        ],
+        totalCount: 1,
+      },
+      subIssuesSummary: { completed: 1, percentCompleted: 100, total: 1 },
+      url: "https://github.com/acme/webapp/issues/1038",
+    };
+    expect(summary([staleSummary], normalizeGithub)).toEqual([
+      {
+        blocked_by: ["github:acme/webapp/issues/1046"],
+        key: "#1038",
+        priority: null,
+        state: "blocked",
+      },
+    ]);
+  });
+
+  test("keeps closed parent issues closed and rejects issues missing sub-issue fields", () => {
+    const closedParent = {
+      ...githubIssues[1],
+      number: 1038,
+      state: "CLOSED",
+      subIssues: {
+        nodes: [
+          { state: "OPEN", url: "https://github.com/acme/webapp/issues/1046" },
+        ],
+        totalCount: 1,
+      },
+      subIssuesSummary: { completed: 0, percentCompleted: 0, total: 1 },
+      url: "https://github.com/acme/webapp/issues/1038",
+    };
+    const withoutSubIssues = {
+      blockedBy: { nodes: [] },
+      labels: [],
+      number: 99,
+      state: "OPEN",
+      title: "Missing sub-issue fields",
+      updatedAt: "2026-12-31T18:54:09Z",
+      url: "https://github.com/acme/webapp/issues/99",
+    };
+    const result = normalizeGithub([closedParent, withoutSubIssues], REPO);
+    expect(result?.rejected).toBe(1);
+    expect(result?.items).toHaveLength(1);
+    expect(result?.items[0]?.state).toBe("closed");
+  });
+
+  test("caps combined blockedBy and open sub-issues at 20 entries", () => {
+    const manySubIssues = Array.from({ length: 25 }, (_unused, index) => ({
+      state: "OPEN",
+      url: `https://github.com/acme/webapp/issues/${String(index + 100)}`,
+    }));
+    const parent = {
+      ...githubIssues[1],
+      number: 1038,
+      subIssues: { nodes: manySubIssues, totalCount: 25 },
+      subIssuesSummary: { completed: 0, percentCompleted: 0, total: 25 },
+      url: "https://github.com/acme/webapp/issues/1038",
+    };
+    const item = normalizeGithub([parent], REPO)?.items[0];
+    expect(item?.state).toBe("blocked");
+    expect(item?.blocked_by).toHaveLength(20);
+  });
 });

@@ -21,7 +21,9 @@ import {
   workId,
 } from "../src/contracts.ts";
 import { captureIo } from "./support.ts";
+import githubIssues from "../fixtures/gh/issue-list-assigned.json" with { type: "json" };
 import { join } from "node:path";
+import { listTickets } from "../src/issues/index.ts";
 import { openRegistry } from "../src/registry.ts";
 import { run } from "../src/cli.ts";
 import { tick } from "../src/tick/main.ts";
@@ -285,6 +287,141 @@ describe("cockpit-tick once --read-only", () => {
     const io = captureIo({ env: env(), runTool: hcListing });
     expect(await tick(healthySources())(["once", "--read-only"], io)).toBe(2);
     expect(() => readFileSync(join(stateDirectory(), "state.json"))).toThrow();
+  });
+
+  test("excludes GitHub parent issues with open sub-issues from queue and launch until all sub-issues are closed", async () => {
+    const parentOpen = {
+      ...githubIssues[1],
+      number: 1038,
+      subIssues: {
+        nodes: [
+          {
+            state: "CLOSED",
+            url: "https://github.com/acme/webapp/issues/1039",
+          },
+          { state: "OPEN", url: "https://github.com/acme/webapp/issues/1044" },
+        ],
+        totalCount: 2,
+      },
+      subIssuesSummary: { completed: 1, percentCompleted: 50, total: 2 },
+      title: "Parent with open sub-issues",
+      url: "https://github.com/acme/webapp/issues/1038",
+    };
+    const parentTruncated = {
+      ...githubIssues[1],
+      number: 1039,
+      subIssues: {
+        nodes: [
+          {
+            state: "CLOSED",
+            url: "https://github.com/acme/webapp/issues/1040",
+          },
+        ],
+        totalCount: 4,
+      },
+      subIssuesSummary: { completed: 2, percentCompleted: 50, total: 4 },
+      title: "Parent with truncated sub-issues",
+      url: "https://github.com/acme/webapp/issues/1039",
+    };
+    const parentClosed = {
+      ...githubIssues[1],
+      number: 1040,
+      subIssues: {
+        nodes: [
+          {
+            state: "CLOSED",
+            url: "https://github.com/acme/webapp/issues/1041",
+          },
+        ],
+        totalCount: 1,
+      },
+      subIssuesSummary: { completed: 1, percentCompleted: 100, total: 1 },
+      title: "Parent with all sub-issues closed",
+      url: "https://github.com/acme/webapp/issues/1040",
+    };
+    const payload = JSON.stringify([parentOpen, parentTruncated, parentClosed]);
+    const sources = healthySources({
+      listReviews: (repo) => Promise.resolve(envelope(`forge:${repo}`, [])),
+      listTickets: (repo, repoConfig) =>
+        repo === WEBAPP
+          ? listTickets(
+              repo,
+              repoConfig,
+              captureIo({
+                runTool: () =>
+                  Promise.resolve({ kind: "ok", stderr: "", stdout: payload }),
+              }),
+            )
+          : Promise.resolve(envelope(`tracker:${repo}`, [])),
+    });
+
+    const { code, state } = await runTick(sources);
+    expect(code).toBe(0);
+    expect(
+      state.tickets.map((item) => ({
+        blocked_by: item.blocked_by.map(String),
+        state: item.state,
+        work_id: String(item.work_id),
+      })),
+    ).toEqual([
+      {
+        blocked_by: ["github:acme/webapp/issues/1044"],
+        state: "blocked",
+        work_id: "github:acme/webapp/issues/1038",
+      },
+      {
+        blocked_by: [],
+        state: "blocked",
+        work_id: "github:acme/webapp/issues/1039",
+      },
+      {
+        blocked_by: [],
+        state: "ready",
+        work_id: "github:acme/webapp/issues/1040",
+      },
+    ]);
+    expect(
+      state.queue.map((entry) => ({
+        launchable: entry.launchable,
+        work_id: String(entry.work_id),
+      })),
+    ).toEqual([
+      { launchable: true, work_id: "github:acme/webapp/issues/1040" },
+    ]);
+
+    const launchOpenIo = captureIo({ env: env(), runTool: hcListing });
+    expect(
+      await tick(sources)(
+        [
+          "launch",
+          "--kind",
+          "ticket",
+          "--id",
+          "github:acme/webapp/issues/1038",
+        ],
+        launchOpenIo,
+      ),
+    ).toBe(5);
+    expect(launchOpenIo.stderr()).toContain(
+      "is blocked by github:acme/webapp/issues/1044",
+    );
+
+    const launchTruncatedIo = captureIo({ env: env(), runTool: hcListing });
+    expect(
+      await tick(sources)(
+        [
+          "launch",
+          "--kind",
+          "ticket",
+          "--id",
+          "github:acme/webapp/issues/1039",
+        ],
+        launchTruncatedIo,
+      ),
+    ).toBe(5);
+    expect(launchTruncatedIo.stderr().trim()).toBe(
+      "cockpit-tick: ticket github:acme/webapp/issues/1039 is blocked",
+    );
   });
 });
 

@@ -28,7 +28,7 @@ const tickets = (
   );
 
 describe("commandFor", () => {
-  test("asks gh for open assigned issues with blockers, one past the cap", () => {
+  test("asks gh for open assigned issues with blockers and sub-issues, one past the cap", () => {
     expect(commandFor({ repo: WEBAPP, tracker: "github" })).toEqual([
       "gh",
       "issue",
@@ -42,7 +42,7 @@ describe("commandFor", () => {
       "--limit",
       "501",
       "--json",
-      "number,title,url,state,labels,blockedBy,updatedAt",
+      "number,title,url,state,labels,blockedBy,subIssues,subIssuesSummary,updatedAt",
     ]);
   });
 
