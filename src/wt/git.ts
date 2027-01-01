@@ -94,6 +94,66 @@ async function defaultBranchName(
   return null;
 }
 
+async function revParse(
+  repo: RepoInfo,
+  ref: string,
+  io: Io,
+): Promise<string | null> {
+  const result = await git(
+    { args: ["rev-parse", "--verify", "--quiet", ref], cwd: repo.main },
+    io,
+  );
+  return result.ok && result.out !== "" ? result.out : null;
+}
+
+async function syncLocalBranchWithOrigin(
+  repo: RepoInfo,
+  branch: string,
+  io: Io,
+): Promise<void> {
+  const localRef = `refs/heads/${branch}`;
+  const remoteRef = `refs/remotes/origin/${branch}`;
+  const localSha = await revParse(repo, localRef, io);
+  if (localSha === null) {
+    return;
+  }
+  const oldRemoteSha = await revParse(repo, remoteRef, io);
+  const fetched = await git(
+    {
+      args: ["fetch", "--quiet", "origin"],
+      cwd: repo.main,
+      timeoutMs: GIT_TIMEOUT_MS,
+    },
+    io,
+  );
+  if (!fetched.ok) {
+    return;
+  }
+  const newRemoteSha = await revParse(repo, remoteRef, io);
+  if (newRemoteSha === null || newRemoteSha === localSha) {
+    return;
+  }
+  const ancestor =
+    localSha === oldRemoteSha
+      ? { ok: true }
+      : await git(
+          {
+            args: ["merge-base", "--is-ancestor", localSha, newRemoteSha],
+            cwd: repo.main,
+          },
+          io,
+        );
+  if (ancestor.ok) {
+    await git(
+      {
+        args: ["update-ref", localRef, newRemoteSha, localSha],
+        cwd: repo.main,
+      },
+      io,
+    );
+  }
+}
+
 export type { GitCall, GitResult };
 export {
   defaultBaseRef,
@@ -102,4 +162,5 @@ export {
   GIT_TIMEOUT_MS,
   listCheckouts,
   resolveRepo,
+  syncLocalBranchWithOrigin,
 };

@@ -5,6 +5,7 @@ import {
   git,
   listCheckouts,
   resolveRepo,
+  syncLocalBranchWithOrigin,
 } from "./git.ts";
 import type { Repo, Sha, WorkId } from "../contracts.ts";
 import { existsSync, realpathSync } from "node:fs";
@@ -141,6 +142,7 @@ async function addBranch(
     io,
   );
   if (hasBranch.ok) {
+    await syncLocalBranchWithOrigin(repo, branch, io);
     return git(
       {
         args: ["worktree", "add", targetPath, branch],

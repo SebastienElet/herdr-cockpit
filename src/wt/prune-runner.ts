@@ -1,6 +1,7 @@
 import type { ConfirmedPr, PruneEntry } from "./prune.ts";
 import type { Envelope, PullRequestItem, Repo } from "../contracts.ts";
 import { openRegistry, openRegistryReadOnly } from "../registry.ts";
+import { parseTimestamp, pullRequestFinishedAt } from "../contracts.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
 import type { PullRequestRef } from "../reviews/index.ts";
@@ -8,7 +9,6 @@ import type { RepoConfig } from "../config.ts";
 import type { WorktreeRow } from "./prune-checks.ts";
 import { getPullRequest } from "../reviews/index.ts";
 import { pruneRepoWorktrees } from "./prune.ts";
-import { pullRequestFinishedAt } from "../contracts.ts";
 import { readRunResult } from "../tick/runs.ts";
 
 const PR_NUM_RE = /\/(?:pull|pull-requests)\/(?<num>[1-9][0-9]*)$/u;
@@ -62,6 +62,36 @@ function prNumberFor(
   return options.singleWorktree ? latestPrNumber : null;
 }
 
+function confirmWorktreePr(
+  input: Readonly<{
+    database: Database;
+    dryRun: boolean;
+    now: Date;
+    pr: PullRequestItem;
+    row: WorktreeRow;
+  }>,
+): ConfirmedPr | null {
+  const { database, dryRun, now, pr, row } = input;
+  const finishedAt = pullRequestFinishedAt(pr, now);
+  if (finishedAt !== null) {
+    if (row.finished_at === null && !dryRun) {
+      database
+        .query(
+          "UPDATE worktrees SET finished_at = ? WHERE canonical_path = ? AND finished_at IS NULL",
+        )
+        .run(finishedAt, row.canonical_path);
+    }
+    return { finishedAt, headSha: pr.head_sha };
+  }
+  if (row.finished_at === null) {
+    return null;
+  }
+  const stamped = parseTimestamp(row.finished_at);
+  return stamped === null
+    ? null
+    : { finishedAt: stamped, headSha: pr.head_sha };
+}
+
 async function resolveConfirmedPrs(
   input: Readonly<{
     database: Database;
@@ -86,25 +116,19 @@ async function resolveConfirmedPrs(
   }
   const confirmed = new Map<string, ConfirmedPr>();
   for (const row of rows) {
-    const singleWorktree = (workKeyCounts.get(row.work_key) ?? 0) === 1;
     const number = prNumberFor(database, row, {
-      singleWorktree,
+      singleWorktree: (workKeyCounts.get(row.work_key) ?? 0) === 1,
       stateDirectory,
     });
     if (number !== null) {
       const env = await lookupPullRequest({ config, number, repo }, io);
       const [pr] = env.items;
-      const finishedAt =
-        pr === undefined ? null : pullRequestFinishedAt(pr, io.now());
-      if (pr !== undefined && finishedAt !== null) {
-        confirmed.set(row.canonical_path, { finishedAt, headSha: pr.head_sha });
-        if (row.finished_at === null && !dryRun) {
-          database
-            .query(
-              "UPDATE worktrees SET finished_at = ? WHERE canonical_path = ? AND finished_at IS NULL",
-            )
-            .run(finishedAt, row.canonical_path);
-        }
+      const entry =
+        pr === undefined
+          ? null
+          : confirmWorktreePr({ database, dryRun, now: io.now(), pr, row });
+      if (entry !== null) {
+        confirmed.set(row.canonical_path, entry);
       }
     }
   }
