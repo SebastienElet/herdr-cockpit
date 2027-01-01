@@ -16,6 +16,7 @@ import type { ArbitrationNote } from "./interventions.ts";
 import type { DeliveryRow } from "./run-store.ts";
 import type { InboxSnapshot } from "../arbitrate/inbox.ts";
 import type { Io } from "../tool.ts";
+import type { PruneFailureRow } from "../wt/prune-store.ts";
 import type { VerdictFile } from "./runs.ts";
 import { collectAgents } from "./hc.ts";
 import { collectInbox } from "../arbitrate/inbox.ts";
@@ -49,6 +50,7 @@ interface Snapshot {
   readonly errors: readonly SourceError[];
   readonly deliveries?: ReadonlyMap<string, DeliveryRow> | undefined;
   readonly arbitrations?: readonly ArbitrationNote[] | undefined;
+  readonly pruneFailures?: readonly PruneFailureRow[] | undefined;
   readonly stateDirectory?: string | undefined;
 }
 

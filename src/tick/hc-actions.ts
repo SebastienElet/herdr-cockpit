@@ -186,10 +186,17 @@ async function launchTerminal(
   };
 }
 
+function isNotFound(result: ToolResult): boolean {
+  return result.kind === "failed" && result.code === HC_EXIT_NOT_FOUND;
+}
+
 async function closeTerminal(terminal: string, io: Io): Promise<HcCloseResult> {
   const killed = await io.runTool(["hc", "kill", terminal, "--json"], {
     timeoutMs: HC_KILL_TIMEOUT_MS,
   });
+  if (isNotFound(killed)) {
+    return { ok: true, removed: terminal };
+  }
   if (killed.kind !== "ok") {
     return { error: failDetail("hc kill", killed), ok: false };
   }
@@ -200,6 +207,9 @@ async function closeTerminal(terminal: string, io: Io): Promise<HcCloseResult> {
   const removed = await io.runTool(["hc", "rm", terminal, "--json"], {
     timeoutMs: HC_TIMEOUT_MS,
   });
+  if (isNotFound(removed)) {
+    return { ok: true, removed: parsed.data.address };
+  }
   if (removed.kind !== "ok") {
     return { error: failDetail("hc rm", removed), ok: false };
   }
@@ -210,7 +220,7 @@ async function getTerminal(terminal: string, io: Io): Promise<TerminalLookup> {
   const result = await io.runTool(["hc", "get", terminal, "--json"], {
     timeoutMs: HC_TIMEOUT_MS,
   });
-  if (result.kind === "failed" && result.code === HC_EXIT_NOT_FOUND) {
+  if (isNotFound(result)) {
     return { kind: "not_found" };
   }
   if (result.kind !== "ok") {

@@ -1,15 +1,18 @@
 import type {
+  Envelope,
   PullRequestItem,
   Repo,
   Sha,
   Timestamp,
 } from "../../src/contracts.ts";
+import type { Sources, State } from "../../src/tick/types.ts";
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import {
@@ -19,18 +22,29 @@ import {
   workId,
 } from "../../src/contracts.ts";
 import { parseWatchFlags, runWatch } from "../../src/tick/watch.ts";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import { Database } from "bun:sqlite";
 import type { RunTool } from "../../src/process.ts";
-import type { Sources } from "../../src/tick/types.ts";
 import { captureIo } from "../support.ts";
 import { corePidAlive } from "../../src/tick/core-socket.ts";
 import { ensureWorktree } from "../../src/wt/ensure.ts";
 import { join } from "node:path";
+import { listPruneFailures } from "../../src/wt/prune-store.ts";
 import { openRegistry } from "../../src/registry.ts";
 import { pruneRepoWorktrees } from "../../src/wt/prune.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
+import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
+import { tick } from "../../src/tick/main.ts";
 import { tmpdir } from "node:os";
 import { withLock } from "../../src/lock.ts";
 import { main as wtMain } from "../../src/wt/main.ts";
+
+const ajv = new Ajv2020({
+  allErrors: false,
+  allowUnionTypes: true,
+  strict: true,
+});
+const validateState = ajv.compile(stateSchema);
 
 const fail = (message: string): never => {
   throw new Error(message);
@@ -281,6 +295,107 @@ function makeGhPrTool(
   };
 }
 
+function emptyEnvelope<Item>(source: string): Promise<Envelope<Item>> {
+  return Promise.resolve({
+    complete: true,
+    errors: [],
+    items: [],
+    observed_at: TS_1,
+    source,
+    v: 1,
+  });
+}
+
+function setupTickHarness(
+  base: string,
+  repoDir: string,
+): {
+  readonly statePath: string;
+  readonly tickTool: ReturnType<typeof tick>;
+} {
+  const cfgDir = join(base, "cfg", "herdr-cockpit");
+  mkdirSync(cfgDir, { recursive: true });
+  writeFileSync(
+    join(cfgDir, "config.toml"),
+    `[repos."acme/webapp"]\ncheckout = "${repoDir}"\nforge = "github"\ntracker = "github"\npublic = false\ntrusted = true\n`,
+  );
+  return {
+    statePath: join(base, "state", "herdr-cockpit", "state.json"),
+    tickTool: tick({
+      getPullRequest: () => emptyEnvelope(`forge:${REPO}`),
+      listReviews: () => emptyEnvelope(`forge:${REPO}`),
+      listTickets: () => emptyEnvelope(`tracker:${REPO}`),
+    }),
+  };
+}
+
+function makeFailingRemoveTool(stderr: string): RunTool {
+  return (argv, options) => {
+    if (argv[0] === "git" && argv[1] === "worktree" && argv[2] === "remove") {
+      return Promise.resolve({ code: 128, kind: "failed", stderr, stdout: "" });
+    }
+    return makeHcTool([])(argv, options);
+  };
+}
+
+async function runTickState(
+  input: Readonly<{
+    tickTool: ReturnType<typeof tick>;
+    statePath: string;
+    env: Readonly<Record<string, string>>;
+    readOnly?: boolean;
+  }>,
+): Promise<State> {
+  const args =
+    input.readOnly === true
+      ? ["once", "--read-only", "--json"]
+      : ["once", "--json"];
+  expect(
+    await input.tickTool(
+      args,
+      captureIo({ env: input.env, runTool: makeHcTool([]) }),
+    ),
+  ).toBe(0);
+  const state = JSON.parse(await Bun.file(input.statePath).text()) as State;
+  expect(validateState(state), JSON.stringify(validateState.errors)).toBe(true);
+  return state;
+}
+
+async function runPruneOnce(
+  input: Readonly<{
+    checkout: string;
+    coreLock: string;
+    dbPath: string;
+    dryRun?: boolean;
+    env: Readonly<Record<string, string>>;
+    runTool: RunTool;
+    wtSha: string;
+  }>,
+): Promise<Awaited<ReturnType<typeof pruneRepoWorktrees>>> {
+  const db = openRegistry(input.dbPath);
+  try {
+    return await withLock(input.coreLock, 1, () =>
+      pruneRepoWorktrees(
+        {
+          checkout: input.checkout,
+          database: db,
+          dryRun: input.dryRun ?? false,
+          io: captureIo({ env: input.env, runTool: input.runTool }),
+          preserveIgnored: [".env.local"],
+          repo: REPO,
+        },
+        new Map([
+          [
+            workId.githubIssue(REPO, 42),
+            { finishedAt: TS_1, headSha: input.wtSha },
+          ],
+        ]),
+      ),
+    );
+  } finally {
+    db.close();
+  }
+}
 describe("corePidAlive (core.lock flock)", () => {
   test("returns false on orphan socket without locked core.lock and true while core.lock is held", async () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), "core-lock-")));
@@ -606,6 +721,220 @@ describe("wt prune --auto (real git)", () => {
       ).toMatchObject([{ action: "removed", work_key: workKey }]);
       expect(existsSync(wtPath)).toBe(false);
     });
+  });
+
+  test("surfaces wt prune --auto failures in state.json:interventions with stable fingerprint and clears after removal", async () => {
+    const { base, coreLock, dbPath, env, repoDir, wtPath, wtSha } =
+      await seedRepoWithWorktree("feat/prune-fail");
+    const { statePath, tickTool } = setupTickHarness(base, repoDir);
+    const failed = await runPruneOnce({
+      checkout: repoDir,
+      coreLock,
+      dbPath,
+      env,
+      runTool: makeFailingRemoveTool(
+        "fatal: worktree remove failed: permission denied",
+      ),
+      wtSha,
+    });
+    expect(failed[0]).toMatchObject({
+      action: "failed",
+      reason: "fatal: worktree remove failed: permission denied",
+    });
+
+    const state1 = await runTickState({ env, statePath, tickTool });
+    expect(state1.interventions).toHaveLength(1);
+    const [first] = state1.interventions;
+    expect(first).toMatchObject({
+      category: "human_action",
+      origin: "agent",
+      repo: REPO,
+      terminal_id: null,
+    });
+    expect(first?.title).toContain("feat-prune-fail");
+    expect(first?.body).toContain(wtPath);
+    expect(first?.body).toContain("permission denied");
+
+    const state2 = await runTickState({ env, statePath, tickTool });
+    expect(state2.interventions).toHaveLength(1);
+    expect(state2.interventions[0]?.fingerprint).toBe(first?.fingerprint);
+
+    const removed = await runPruneOnce({
+      checkout: repoDir,
+      coreLock,
+      dbPath,
+      env,
+      runTool: makeHcTool([]),
+      wtSha,
+    });
+    expect(removed[0]).toMatchObject({ action: "removed" });
+
+    const state3 = await runTickState({ env, statePath, tickTool });
+    expect(state3.interventions).toHaveLength(0);
+  });
+
+  test("clears prune failure intervention automatically after manual worktree deletion (read-only and normal tick)", async () => {
+    const { base, coreLock, dbPath, env, repoDir, wtPath, wtSha } =
+      await seedRepoWithWorktree("feat/manual-del");
+    const { statePath, tickTool } = setupTickHarness(base, repoDir);
+    await runPruneOnce({
+      checkout: repoDir,
+      coreLock,
+      dbPath,
+      env,
+      runTool: makeFailingRemoveTool("fatal: Directory not empty"),
+      wtSha,
+    });
+
+    const before = await runTickState({ env, statePath, tickTool });
+    expect(before.interventions).toHaveLength(1);
+
+    rmSync(wtPath, { force: true, recursive: true });
+    const dryTick = await runTickState({
+      env,
+      readOnly: true,
+      statePath,
+      tickTool,
+    });
+    expect(dryTick.interventions).toHaveLength(0);
+    const dbStillHas = openRegistry(dbPath);
+    expect(listPruneFailures(dbStillHas)).toHaveLength(1);
+    dbStillHas.close();
+
+    const after = await runTickState({ env, statePath, tickTool });
+    expect(after.interventions).toHaveLength(0);
+    const dbCleaned = openRegistry(dbPath);
+    expect(listPruneFailures(dbCleaned)).toHaveLength(0);
+    dbCleaned.close();
+  });
+
+  test("does not create prune failure intervention when worktree is kept by safety guards or during --dry-run", async () => {
+    const { base, coreLock, dbPath, env, repoDir, wtPath, wtSha } =
+      await seedRepoWithWorktree("feat/kept-guard");
+    const { statePath, tickTool } = setupTickHarness(base, repoDir);
+
+    const dry = await runPruneOnce({
+      checkout: repoDir,
+      coreLock,
+      dbPath,
+      dryRun: true,
+      env,
+      runTool: makeFailingRemoveTool("should not run"),
+      wtSha,
+    });
+    expect(dry[0]).toMatchObject({ action: "would_remove" });
+
+    writeFileSync(join(wtPath, ".env.local"), "KEEP=1\n");
+    const kept = await runPruneOnce({
+      checkout: repoDir,
+      coreLock,
+      dbPath,
+      env,
+      runTool: makeHcTool([]),
+      wtSha,
+    });
+    expect(kept[0]).toMatchObject({ action: "kept" });
+
+    const state = await runTickState({ env, statePath, tickTool });
+    expect(state.interventions).toHaveLength(0);
+  });
+
+  test("clears persisted prune failure when worktree is reused via ensureWorktree", async () => {
+    const { base, coreLock, dbPath, env, repoDir, wtSha } =
+      await seedRepoWithWorktree("feat/reused-wt");
+    const { statePath, tickTool } = setupTickHarness(base, repoDir);
+    await runPruneOnce({
+      checkout: repoDir,
+      coreLock,
+      dbPath,
+      env,
+      runTool: makeFailingRemoveTool("fatal: busy"),
+      wtSha,
+    });
+    const beforeReuse = await runTickState({ env, statePath, tickTool });
+    expect(beforeReuse.interventions).toHaveLength(1);
+
+    const db = openRegistry(dbPath);
+    try {
+      const reused = await ensureWorktree(
+        {
+          branch: "feat/reused-wt",
+          checkout: repoDir,
+          kind: "branch",
+          repo: REPO,
+          workKey: workId.githubIssue(REPO, 42),
+        },
+        captureIo({ env, runTool: realRunTool }),
+        db,
+      );
+      expect(reused.ok).toBe(true);
+      expect(listPruneFailures(db)).toHaveLength(0);
+    } finally {
+      db.close();
+    }
+    const afterReuse = await runTickState({ env, statePath, tickTool });
+    expect(afterReuse.interventions).toHaveLength(0);
+  });
+
+  test("wt prune --auto --json exits 4 and persists failure on git worktree remove failure", async () => {
+    const { base, coreLock, dbPath, env, repoDir } =
+      await seedRepoWithWorktree("feat/cli-fail");
+    const origin = join(base, "origin.git");
+    mkdirSync(origin, { recursive: true });
+    await gitSync(origin, ["init", "--bare", "-b", "main"]);
+    await gitSync(repoDir, ["remote", "add", "origin", origin]);
+    await gitSync(repoDir, ["push", "-u", "origin", "feat/cli-fail"]);
+    const { statePath, tickTool } = setupTickHarness(base, repoDir);
+
+    await withLock(coreLock, 1, async () => {
+      const io = captureIo({
+        env,
+        runTool: makeFailingRemoveTool("fatal: cli remove failed"),
+      });
+      const code = await wtMain(["prune", "--auto", "--json"], io);
+      expect(code).toBe(4);
+    });
+    const db = openRegistry(dbPath);
+    expect(listPruneFailures(db)).toHaveLength(1);
+    db.close();
+
+    const state = await runTickState({ env, statePath, tickTool });
+    expect(state.interventions).toHaveLength(1);
+    expect(state.interventions[0]?.body).toContain("cli remove failed");
+  });
+
+  test("migrates an existing v1 registry.sqlite to v2 without losing existing rows", () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "reg-v1-")));
+    const dbPath = join(base, "registry.sqlite");
+    const legacy = new Database(dbPath, { create: true, strict: true });
+    legacy.run(`
+      CREATE TABLE worktrees (
+        canonical_path TEXT PRIMARY KEY,
+        repo TEXT NOT NULL,
+        work_key TEXT NOT NULL,
+        branch_or_sha TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        finished_at TEXT
+      ) STRICT;
+      INSERT INTO worktrees VALUES ('/tmp/wt-old', 'acme/webapp', 'github:acme/webapp/issues/1', 'feat/old', '2026-12-31T20:00:00.000Z', NULL);
+      PRAGMA user_version = 1;
+    `);
+    legacy.close();
+
+    const upgraded = openRegistry(dbPath);
+    try {
+      const version = upgraded
+        .query<{ user_version: number }, []>("PRAGMA user_version")
+        .get()?.user_version;
+      expect(version).toBe(2);
+      const count = upgraded
+        .query<{ count: number }, []>("SELECT count(*) AS count FROM worktrees")
+        .get()?.count;
+      expect(count).toBe(1);
+      expect(listPruneFailures(upgraded)).toEqual([]);
+    } finally {
+      upgraded.close();
+    }
   });
 });
 

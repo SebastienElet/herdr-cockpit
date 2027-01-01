@@ -2,7 +2,7 @@ import { Database, SQLiteError } from "bun:sqlite";
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const BUSY_TIMEOUT_MS = 5000;
 const PRIVATE_FILE = 0o600;
 const PRIVATE_DIRECTORY = 0o700;
@@ -42,6 +42,13 @@ CREATE TABLE IF NOT EXISTS overrides (
   key TEXT PRIMARY KEY,
   value_json TEXT NOT NULL,
   updated_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS prune_failures (
+  canonical_path TEXT PRIMARY KEY,
+  repo TEXT NOT NULL,
+  work_key TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  failed_at TEXT NOT NULL
 ) STRICT;
 `;
 
