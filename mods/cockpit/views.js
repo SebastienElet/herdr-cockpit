@@ -29,6 +29,7 @@ import {
   formatInterventionTitle,
   formatUndoBannerMessage,
   hasDatedSource,
+  hasInterventionDraft,
   isLostRun,
   isPrFixable,
   isReviewActionable,
@@ -1309,6 +1310,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
     item.terminal_id && !vm.hcDown && !item.terminalMissing,
   );
   const isReplying = ui.replyingFp === item.fingerprint;
+  const hasDraft = hasInterventionDraft(ui.lastDraftByFp, item.fingerprint);
   const isResuming = ui.busyAction === `resume:${item.fingerprint}`;
   const isClosing = ui.busyAction === `close:${item.fingerprint}`;
   const hovered = ui.hoveredRow === rowId;
@@ -1393,7 +1395,6 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
           handlers.openReply(
             item.fingerprint,
             cx,
-            item.delivery === "uncertain",
             item.proposal?.suggested_answer ?? "",
           );
         } else if (canFocus) {
@@ -1523,7 +1524,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
               actionButton(
                 t,
                 `reply-${item.fingerprint}`,
-                item.proposal
+                item.proposal && !hasDraft
                   ? msg(locale, "intervention.prefill")
                   : msg(locale, "intervention.reply"),
                 anyBusy,
@@ -1531,7 +1532,6 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
                   handlers.openReply(
                     item.fingerprint,
                     cx,
-                    false,
                     item.proposal?.suggested_answer ?? "",
                   ),
                 true,
@@ -1546,7 +1546,12 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
                 `retry-${item.fingerprint}`,
                 msg(locale, "intervention.retry"),
                 anyBusy,
-                (cx) => handlers.openReply(item.fingerprint, cx, true),
+                (cx) =>
+                  handlers.openReply(
+                    item.fingerprint,
+                    cx,
+                    item.proposal?.suggested_answer ?? "",
+                  ),
                 true,
                 actionBusyReason,
               ),
