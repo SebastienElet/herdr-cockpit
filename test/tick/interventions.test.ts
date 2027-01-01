@@ -17,6 +17,7 @@ import {
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { EffectiveConfig } from "../../src/overrides/store.ts";
 import type { LiveTerminal } from "../../src/tick/hc.ts";
+import type { PruneFailureRow } from "../../src/wt/prune-store.ts";
 import type { Snapshot } from "../../src/tick/collect.ts";
 import { buildInterventions } from "../../src/tick/interventions.ts";
 import { createHash } from "node:crypto";
@@ -142,6 +143,7 @@ function makeSnapshot(
     runs?: readonly RunRow[];
     terminals?: readonly LiveTerminal[];
     trackedPullRequestTitles?: ReadonlyMap<WorkId, string>;
+    pruneFailures?: readonly PruneFailureRow[];
   }> = {},
 ): Snapshot {
   const config = makeConfig();
@@ -155,6 +157,9 @@ function makeSnapshot(
     },
     config,
     errors: [],
+    ...(options.pruneFailures === undefined
+      ? {}
+      : { pruneFailures: options.pruneFailures }),
     repos: [
       {
         config: repoConfig,
@@ -571,5 +576,66 @@ describe("human_action intervention formatting", () => {
     );
     expect(termWithRun?.fingerprint).toBe(termWithoutRun?.fingerprint);
     expect(termWithRun?.title).not.toBe(termWithoutRun?.title);
+  });
+
+  test("projects prune failures with stable fingerprint, bounded lengths and MAX_INTERVENTIONS cap", () => {
+    const longPath = `/Users/tester/.herdr/worktrees/${"nested/".repeat(40)}issue-19`;
+    const longReason = `fatal: cannot remove worktree ${"detail ".repeat(120)}`;
+    const failures: PruneFailureRow[] = [
+      {
+        canonical_path: longPath,
+        failed_at: NOW,
+        reason: longReason,
+        repo: REPO,
+        work_key: workId.githubIssue(REPO, 19),
+      },
+      ...Array.from({ length: 60 }, (_unused, index) => ({
+        canonical_path: `/tmp/worktrees/webapp/branch-${index}`,
+        failed_at: NOW,
+        reason: `fatal: remove failed #${index}`,
+        repo: REPO,
+        work_key: workId.githubIssue(REPO, index + 100),
+      })),
+    ];
+
+    const state = project(
+      makeSnapshot({ pruneFailures: failures }),
+      null,
+      NOW_DATE,
+    );
+    expect(validateState(state), JSON.stringify(validateState.errors)).toBe(
+      true,
+    );
+    expect(state.interventions).toHaveLength(50);
+
+    const primary = failures[0] ?? fail("primary");
+    const [single] = buildInterventions({
+      arbitrations: [],
+      deliveries: new Map(),
+      now: NOW,
+      snapshot: makeSnapshot({ pruneFailures: [primary] }),
+      stateDirectory: "",
+    }).items;
+    const [sameWithSpaces] = buildInterventions({
+      arbitrations: [],
+      deliveries: new Map(),
+      now: NOW,
+      snapshot: makeSnapshot({
+        pruneFailures: [
+          {
+            ...primary,
+            reason: `  ${longReason.replaceAll(" ", "\n  ")}  `,
+          },
+        ],
+      }),
+      stateDirectory: "",
+    }).items;
+    expect(single?.category).toBe("human_action");
+    expect(single?.repo).toBe(REPO);
+    expect(single?.fingerprint).toBe(sameWithSpaces?.fingerprint);
+    expect(single?.title.length).toBeLessThanOrEqual(180);
+    expect(single?.body.length).toBeLessThanOrEqual(500);
+    expect(single?.body).toContain("issue-19");
+    expect(single?.body).toContain("fatal: cannot remove worktree");
   });
 });
