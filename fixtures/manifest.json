@@ -64,14 +64,14 @@
   },
   "fixtures/state/state.json": {
     "provenance": "synthetic",
-    "schema": "schemas/state.schema.json"
+    "schema": "src/tick/schemas.ts#stateSchema"
   },
   "fixtures/verdicts/20261231T221500Z-a1b2c3.json": {
     "provenance": "synthetic",
-    "schema": "schemas/verdict.schema.json"
+    "schema": "src/tick/schemas.ts#verdictFileSchema"
   },
   "fixtures/runs/20261231T220500Z-c3d4e5.json": {
     "provenance": "synthetic",
-    "schema": "schemas/run.schema.json"
+    "schema": "src/tick/schemas.ts#runResultSchema"
   }
 }

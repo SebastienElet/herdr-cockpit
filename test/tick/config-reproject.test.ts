@@ -24,14 +24,13 @@ import {
   parseTimestamp,
   workId,
 } from "../../src/contracts.ts";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import { autoDispatch } from "../../src/tick/watch.ts";
 import { captureIo } from "../support.ts";
 import { join } from "node:path";
 import { readOverridesFromRegistry } from "../../src/overrides/store.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
 import { run } from "../../src/cli.ts";
-import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
+import { stateSchema } from "../../src/tick/schemas.ts";
 import { tick } from "../../src/tick/main.ts";
 import { tmpdir } from "node:os";
 import { withLock } from "../../src/lock.ts";
@@ -50,13 +49,6 @@ const SHA: Sha = must(parseSha("66e61dccf9dde509ac81c7d2280b5a7f3d4d1ef3"));
 const AT: Timestamp = must(parseTimestamp("2026-12-31T22:00:00.000Z"));
 const TICK_NOW = new Date("2026-12-31T22:10:00.000Z");
 
-const ajv = new Ajv2020({
-  allErrors: false,
-  allowUnionTypes: true,
-  strict: true,
-});
-const validateState = ajv.compile(stateSchema);
-
 let home = "";
 
 const env = (): Record<string, string> => ({
@@ -70,9 +62,7 @@ const configPath = (): string =>
   join(home, "config", "herdr-cockpit", "config.toml");
 
 function readState(): State {
-  const parsed = JSON.parse(readFileSync(statePath(), "utf8")) as State;
-  expect(validateState(parsed)).toBe(true);
-  return parsed;
+  return stateSchema.parse(JSON.parse(readFileSync(statePath(), "utf8")));
 }
 
 function envelope<Item>(

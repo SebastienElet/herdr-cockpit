@@ -25,7 +25,6 @@ import {
   parseTimestamp,
   workId,
 } from "../../src/contracts.ts";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import type { RunTool } from "../../src/process.ts";
 import { autoMerge } from "../../src/tick/auto-merge.ts";
 import { captureIo } from "../support.ts";
@@ -35,7 +34,7 @@ import { runTool as realRunTool } from "../../src/process.ts";
 import { reserveRun } from "../../src/tick/run-store.ts";
 import { run } from "../../src/cli.ts";
 import { runWatch } from "../../src/tick/watch.ts";
-import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
+import { stateSchema } from "../../src/tick/schemas.ts";
 import { tick } from "../../src/tick/main.ts";
 import { tmpdir } from "node:os";
 
@@ -53,13 +52,6 @@ const TS_1: Timestamp =
 const NOW_1 = new Date("2027-01-01T10:05:00.000Z");
 const NOW_1_TS: Timestamp =
   parseTimestamp(NOW_1.toISOString()) ?? fail("now1ts");
-
-const ajv = new Ajv2020({
-  allErrors: false,
-  allowUnionTypes: true,
-  strict: true,
-});
-const validateState = ajv.compile(stateSchema);
 
 interface Fixture {
   readonly base: string;
@@ -419,10 +411,7 @@ describe("auto_merge config, Bitbucket lock, and per-repo isolation", () => {
       ],
     ]);
     const stateAfter = readState(fixture.statePath);
-    expect(
-      validateState(stateAfter),
-      JSON.stringify(validateState.errors),
-    ).toBe(true);
+    expect(stateSchema.safeParse(stateAfter)).toMatchObject({ success: true });
     expect(stateAfter.my_pull_requests?.map((pr) => pr.work_id)).toEqual([
       prB.work_id,
     ]);

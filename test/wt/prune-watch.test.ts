@@ -23,7 +23,6 @@ import {
   workId,
 } from "../../src/contracts.ts";
 import { parseWatchFlags, runWatch } from "../../src/tick/watch.ts";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import { Database } from "bun:sqlite";
 import type { RunTool } from "../../src/process.ts";
 import { captureIo } from "../support.ts";
@@ -34,18 +33,11 @@ import { listPruneFailures } from "../../src/wt/prune-store.ts";
 import { openRegistry } from "../../src/registry.ts";
 import { pruneRepoWorktrees } from "../../src/wt/prune.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
-import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
+import { stateSchema } from "../../src/tick/schemas.ts";
 import { tick } from "../../src/tick/main.ts";
 import { tmpdir } from "node:os";
 import { withLock } from "../../src/lock.ts";
 import { main as wtMain } from "../../src/wt/main.ts";
-
-const ajv = new Ajv2020({
-  allErrors: false,
-  allowUnionTypes: true,
-  strict: true,
-});
-const validateState = ajv.compile(stateSchema);
 
 const fail = (message: string): never => {
   throw new Error(message);
@@ -571,9 +563,7 @@ async function runTickState(
       captureIo({ env: input.env, runTool: makeHcTool([]) }),
     ),
   ).toBe(0);
-  const state = JSON.parse(await Bun.file(input.statePath).text()) as State;
-  expect(validateState(state), JSON.stringify(validateState.errors)).toBe(true);
-  return state;
+  return stateSchema.parse(JSON.parse(await Bun.file(input.statePath).text()));
 }
 
 async function runPruneOnce(

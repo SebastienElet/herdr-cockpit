@@ -1,46 +1,21 @@
 import type { AutoMergedPullRequestRow, DeliveryRow } from "./run-store.ts";
+import type { RunResult, VerdictFile } from "./schemas.ts";
 import { listAutoMerges, listDeliveries } from "./run-store.ts";
-import { Ajv2020 } from "ajv/dist/2020.js";
+import { runResultSchema, verdictFileSchema } from "./schemas.ts";
 import type { RunRow } from "./types.ts";
 import type { SourceError } from "../contracts.ts";
+import type { ZodType } from "zod";
 import { join } from "node:path";
 import { openRegistry } from "../registry.ts";
 import { readFileSync } from "node:fs";
 import { readOverrides } from "../overrides/store.ts";
-import runSchema from "../../schemas/run.schema.json" with { type: "json" };
-import verdictSchema from "../../schemas/verdict.schema.json" with { type: "json" };
 
 const MAX_RUNS = 100;
-
-interface RunResult {
-  readonly run_id: string;
-  readonly branch: string;
-  readonly finished_at: string;
-  readonly outcome: "pr_opened" | "pushed" | "no_change" | "blocked";
-  readonly head_sha: string | null;
-  readonly pr: { readonly number: number; readonly url: string } | null;
-  readonly summary: string;
-}
-
-interface VerdictFile {
-  readonly run_id: string;
-  readonly head_sha: string;
-  readonly verdict: "approved" | "changes-needed" | "commented";
-  readonly reviewed_at: string;
-}
 
 type FileRead<Value> =
   | { readonly kind: "absent" }
   | { readonly kind: "valid"; readonly value: Value }
   | { readonly kind: "invalid"; readonly error: SourceError };
-
-const ajv = new Ajv2020({
-  allErrors: false,
-  allowUnionTypes: true,
-  strict: true,
-});
-const isRunResult = ajv.compile<RunResult>(runSchema);
-const isVerdictFile = ajv.compile<VerdictFile>(verdictSchema);
 
 function readRegistry(
   path: string,
@@ -87,7 +62,7 @@ function parseJson(text: string): unknown {
 function readJsonFile<Value extends { readonly run_id: string }>(
   path: string,
   runId: string,
-  validate: (value: unknown) => value is Value,
+  schema: ZodType<Value>,
 ): FileRead<Value> {
   let text = "";
   try {
@@ -95,9 +70,9 @@ function readJsonFile<Value extends { readonly run_id: string }>(
   } catch {
     return { kind: "absent" };
   }
-  const value = parseJson(text);
-  if (validate(value) && value.run_id === runId) {
-    return { kind: "valid", value };
+  const parsed = schema.safeParse(parseJson(text));
+  if (parsed.success && parsed.data.run_id === runId) {
+    return { kind: "valid", value: parsed.data };
   }
   return {
     error: {
@@ -116,7 +91,7 @@ function readRunResult(
   return readJsonFile(
     join(stateDirectory, "runs", `${runId}.json`),
     runId,
-    isRunResult,
+    runResultSchema,
   );
 }
 
@@ -127,9 +102,10 @@ function readVerdict(
   return readJsonFile(
     join(stateDirectory, "verdicts", `${runId}.json`),
     runId,
-    isVerdictFile,
+    verdictFileSchema,
   );
 }
 
-export type { FileRead, RunResult, VerdictFile };
+export type { FileRead };
+export type { RunResult, VerdictFile } from "./schemas.ts";
 export { readRegistry, readRunResult, readVerdict };

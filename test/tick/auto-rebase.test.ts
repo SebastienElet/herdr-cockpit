@@ -23,7 +23,6 @@ import {
   workId,
 } from "../../src/contracts.ts";
 import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import type { RunTool } from "../../src/process.ts";
 import { captureIo } from "../support.ts";
 import { join } from "node:path";
@@ -31,7 +30,7 @@ import { openRegistry } from "../../src/registry.ts";
 import { plan } from "../../src/tick/plan.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
 import { run } from "../../src/cli.ts";
-import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
+import { stateSchema } from "../../src/tick/schemas.ts";
 import { tick } from "../../src/tick/main.ts";
 import { tmpdir } from "node:os";
 
@@ -51,13 +50,6 @@ const TS_3: Timestamp =
   parseTimestamp("2026-12-31T22:10:00.000Z") ?? fail("ts3");
 const SHA_1: Sha = parseSha("1".repeat(40)) ?? fail("sha1");
 const SHA_2: Sha = parseSha("2".repeat(40)) ?? fail("sha2");
-
-const ajv = new Ajv2020({
-  allErrors: false,
-  allowUnionTypes: true,
-  strict: true,
-});
-const validateState = ajv.compile(stateSchema);
 
 interface Fixture {
   readonly base: string;
@@ -628,9 +620,7 @@ describe("automatic queueing of conflicting PRs", () => {
     const io = captureIo({ env: fixture.env, runTool: hcIdle });
     expect(await tick(sources)(["once", "--read-only"], io)).toBe(0);
     const state = readState(fixture.statePath);
-    expect(validateState(state), JSON.stringify(validateState.errors)).toBe(
-      true,
-    );
+    expect(stateSchema.safeParse(state)).toMatchObject({ success: true });
     const fixEntries = state.queue.filter((entry) => entry.kind === "fix");
     expect(fixEntries.map((entry) => entry.work_id)).toEqual([
       dupPr.work_id,
@@ -823,9 +813,7 @@ describe("auto_rebase config, overrides, and watch dispatch", () => {
       ),
     ).toBe(0);
     const state = readState(fixture.statePath);
-    expect(validateState(state), JSON.stringify(validateState.errors)).toBe(
-      true,
-    );
+    expect(stateSchema.safeParse(state)).toMatchObject({ success: true });
     expect(state.capacity.repos[UNTRUSTED]).toMatchObject({
       auto_rebase: false,
       trusted: false,
@@ -843,10 +831,7 @@ describe("auto_rebase config, overrides, and watch dispatch", () => {
       await config("set", `repo.${PUBLIC_TRUSTED}.auto_rebase`, "false"),
     ).toBe(0);
     const reprojected = readState(fixture.statePath);
-    expect(
-      validateState(reprojected),
-      JSON.stringify(validateState.errors),
-    ).toBe(true);
+    expect(stateSchema.safeParse(reprojected)).toMatchObject({ success: true });
     expect(reprojected.capacity.repos[UNTRUSTED]?.trusted).toBe(false);
     expect(reprojected.capacity.repos[PUBLIC_TRUSTED]).toMatchObject({
       auto_rebase: false,
