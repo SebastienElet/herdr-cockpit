@@ -29,10 +29,12 @@ import {
   UNDO_WINDOW_MS,
   applyOptimisticConfig,
   applyPendingStops,
+  applyPromptPreviewFallback,
+  applyPromptPreviewResult,
   arbitrateBlockReason,
   buildPendingStopEntry,
-  buildPromptPreview,
   buildViewModel,
+  createLaunchDrawer,
   defaultProductConfirmNote,
   drawerLaunchBlockReason,
   effectiveTicketPr,
@@ -41,9 +43,11 @@ import {
   mergeDeliveryState,
   myPrFixLaunchBlockReason,
   oneLine,
+  parsePromptPreviewOutput,
   parseState,
   pickNextFocusTarget,
   prWorkIdForTicket,
+  promptPreviewArgs,
   resolveQueueLaunch,
   reviewLaunchBlockReason,
   shouldRestoreOnUndo,
@@ -104,6 +108,7 @@ export default class Cockpit extends View {
     this.arbitrateRepo = null;
     this.lastDraftByFp = {};
     this.drawer = null;
+    this.previewReqSeq = 0;
     this.hoveredRow = null;
     this.localDeliveries = {};
     this.parsed = { kind: "loading", state: null, error: null };
@@ -446,26 +451,63 @@ export default class Cockpit extends View {
     }
     if (spec.blockReason) return;
     const promptPath = `${home()}/.config/herdr-cockpit/prompts/default/${spec.kind}.md`;
+    const previewReqId = (this.previewReqSeq = (this.previewReqSeq ?? 0) + 1);
     this.drawer = {
-      ...spec,
-      template: "agy",
-      promptPath,
-      preview: buildPromptPreview(null, spec.kind, spec.target),
+      ...createLaunchDrawer(spec, promptPath),
+      previewReqId,
     };
     cx.notify();
+    const args = promptPreviewArgs(spec);
     cx.spawn(async (cx) => {
-      const text = await readTextFile(promptPath).catch(() => null);
-      if (
-        !this.closed &&
-        this.drawer &&
-        this.drawer.actionKey === spec.actionKey
-      ) {
-        this.drawer = {
-          ...this.drawer,
-          preview: buildPromptPreview(text, spec.kind, spec.target),
-        };
-        cx.notify();
+      let parsed = null;
+      let errMsg = null;
+      if (args) {
+        try {
+          const res = await exec("cockpit-tick", args, {
+            timeout: ACTION_TIMEOUT_MS,
+          });
+          if (res.code === 0) {
+            parsed = parsePromptPreviewOutput(res.stdout);
+            if (!parsed)
+              errMsg = msg(this.locale, "launch.promptInvalidResponse");
+          } else {
+            errMsg =
+              res.stderr ||
+              res.stdout ||
+              `cockpit-tick preview-prompt code ${res.code}`;
+          }
+        } catch (err) {
+          errMsg = err?.message ?? String(err);
+        }
       }
+      if (
+        this.closed ||
+        !this.drawer ||
+        this.drawer.actionKey !== spec.actionKey ||
+        this.drawer.previewReqId !== previewReqId
+      ) {
+        return;
+      }
+      if (parsed) {
+        this.drawer = applyPromptPreviewResult(this.drawer, parsed);
+        cx.notify();
+        return;
+      }
+      const fallbackText = await readTextFile(promptPath).catch(() => null);
+      if (
+        this.closed ||
+        !this.drawer ||
+        this.drawer.actionKey !== spec.actionKey ||
+        this.drawer.previewReqId !== previewReqId
+      ) {
+        return;
+      }
+      this.drawer = applyPromptPreviewFallback(
+        this.drawer,
+        fallbackText,
+        errMsg,
+      );
+      cx.notify();
     });
   }
 
@@ -1612,6 +1654,15 @@ export default class Cockpit extends View {
       },
       setDrawerTemplate: (tpl, nextCx) => {
         if (this.drawer) this.drawer = { ...this.drawer, template: tpl };
+        nextCx.notify();
+      },
+      toggleDrawerPrompt: (nextCx) => {
+        if (this.drawer) {
+          this.drawer = {
+            ...this.drawer,
+            promptExpanded: !this.drawer.promptExpanded,
+          };
+        }
         nextCx.notify();
       },
       editPrompt: (path) => this.editPrompt(path),

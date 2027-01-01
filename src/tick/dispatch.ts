@@ -8,16 +8,17 @@ import {
   runReply,
   runRestore,
 } from "./actions.ts";
+import { runLaunch, runLaunchPreview } from "./launch.ts";
 import type { Io } from "../tool.ts";
 import type { Sources } from "./types.ts";
 import { dispatchArbitrate } from "../arbitrate/dispatch.ts";
-import { runLaunch } from "./launch.ts";
 import { runTriage } from "./triage.ts";
 
 const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
        cockpit-tick watch [--interval-seconds <n>] [--prune-interval-seconds <n>]
        cockpit-tick launch --kind <ticket|review> --id <work_id> [--template <name>] [--if-updated-at <ts> | --if-sha <sha>] [--space <id>] [--tab <id>] [--branch <b>]
        cockpit-tick fix --id <pr_work_id> --if-sha <sha> [--template <name>] [--space <id>] [--tab <id>] [--branch <b>]
+       cockpit-tick preview-prompt --kind <ticket|review|fix> --id <work_id> [--if-updated-at <ts> | --if-sha <sha>] [--branch <b>]
        cockpit-tick close --terminal <t> --fingerprint <fp> [--state <abandoned|to_resume>] [--defer-terminal]
        cockpit-tick dismiss --fingerprint <fp>
        cockpit-tick reply --id <item_id> --terminal <t> --fingerprint <fp> --answer <text> [--confirm-retry]
@@ -43,11 +44,17 @@ const FIX_VALUE_FLAGS = new Set([
   "--tab",
   "--branch",
 ]);
-const LAUNCH_VALUE_FLAGS = new Set([
-  "--kind",
-  "--if-updated-at",
-  ...FIX_VALUE_FLAGS,
-]);
+const LAUNCH_FLAGS_BY_VERB = {
+  fix: FIX_VALUE_FLAGS,
+  launch: new Set(["--kind", "--if-updated-at", ...FIX_VALUE_FLAGS]),
+  "preview-prompt": new Set([
+    "--kind",
+    "--id",
+    "--if-updated-at",
+    "--if-sha",
+    "--branch",
+  ]),
+} as const;
 const CLOSE_VALUE_FLAGS = new Set(["--terminal", "--fingerprint", "--state"]);
 const DEFER_BOOL_FLAGS = new Set(["--defer-terminal"]);
 const DISMISS_VALUE_FLAGS = new Set(["--fingerprint"]);
@@ -135,17 +142,14 @@ function parseShaOption(
 
 function dispatchLaunch(
   input: Readonly<{
-    verb: "launch" | "fix";
+    verb: "launch" | "fix" | "preview-prompt";
     flags: readonly string[];
     sources: Sources;
   }>,
   io: Io,
 ): Promise<number> {
   const { flags, sources, verb } = input;
-  const parsed = parseFlags(
-    flags,
-    verb === "fix" ? FIX_VALUE_FLAGS : LAUNCH_VALUE_FLAGS,
-  );
+  const parsed = parseFlags(flags, LAUNCH_FLAGS_BY_VERB[verb]);
   if (parsed === null) {
     return usageError(io);
   }
@@ -159,7 +163,8 @@ function dispatchLaunch(
   ) {
     return usageError(io);
   }
-  return runLaunch(
+  const runner = verb === "preview-prompt" ? runLaunchPreview : runLaunch;
+  return runner(
     {
       branch: parsed.get("--branch"),
       ifSha: sha,
@@ -283,7 +288,7 @@ function dispatchTickAction(
   context: Readonly<{ sources: Sources; io: Io }>,
 ): Promise<number> {
   const { io, sources } = context;
-  if (verb === "launch" || verb === "fix") {
+  if (verb === "launch" || verb === "fix" || verb === "preview-prompt") {
     return dispatchLaunch({ flags, sources, verb }, io);
   }
   const handler = ACTION_HANDLERS[verb];

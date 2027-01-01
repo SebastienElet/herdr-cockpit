@@ -1,12 +1,12 @@
 import { EXIT, timestamp } from "../contracts.ts";
+import type { Environment, Paths } from "../paths.ts";
 import type { LaunchCommand, ResolvedTarget } from "./launch-target.ts";
 import { type LaunchSpec, launchTerminal } from "./hc-actions.ts";
+import { type PromptResolution, renderPrompt } from "../prompts/render.ts";
 import { reserveRun, updateRun } from "./run-store.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
-import type { Paths } from "../paths.ts";
 import { ensureWorktree } from "../wt/ensure.ts";
-import { renderPrompt } from "../prompts/render.ts";
 import { withLock } from "../lock.ts";
 
 const LOCK_TIMEOUT_SECONDS = 10;
@@ -147,19 +147,37 @@ async function spawnAndRecord(
   return launched.firstMessageSent ? EXIT.ok : EXIT.uncertain;
 }
 
+function renderLaunchPrompt(
+  options: Readonly<{
+    environment: Environment;
+    kind: LaunchCommand["kind"];
+    runId: string;
+    stateDirectory: string;
+    target: ReadyTarget;
+  }>,
+): PromptResolution {
+  return renderPrompt({
+    environment: options.environment,
+    kind: options.kind,
+    previousMergedPr: options.target.previousMergedPr,
+    prompts: options.target.repoConfig.prompts,
+    variables: {
+      ...options.target.variables,
+      result_path: `${options.stateDirectory}/runs/${options.runId}.json`,
+      verdict_path: `${options.stateDirectory}/verdicts/${options.runId}.json`,
+    },
+  });
+}
+
 async function executeLaunch(context: LaunchContext): Promise<number> {
   const { command, database, io, paths, target } = context;
   const runId = makeRunId(io.now());
-  const promptResult = renderPrompt({
+  const promptResult = renderLaunchPrompt({
     environment: io.env,
     kind: command.kind,
-    previousMergedPr: target.previousMergedPr,
-    prompts: target.repoConfig.prompts,
-    variables: {
-      ...target.variables,
-      result_path: `${paths.stateDirectory}/runs/${runId}.json`,
-      verdict_path: `${paths.stateDirectory}/verdicts/${runId}.json`,
-    },
+    runId,
+    stateDirectory: paths.stateDirectory,
+    target,
   });
   if (!promptResult.ok) {
     io.err(`cockpit-tick: ${promptResult.error}\n`);
@@ -197,5 +215,5 @@ function withLaunchLock<Result>(
   return withLock(lockPath, LOCK_TIMEOUT_SECONDS, critical);
 }
 
-export type { LaunchContext };
-export { executeLaunch, makeRunId, withLaunchLock };
+export type { LaunchContext, ReadyTarget };
+export { executeLaunch, makeRunId, renderLaunchPrompt, withLaunchLock };

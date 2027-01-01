@@ -77,6 +77,29 @@ declare module "*/mods/cockpit/model.js" {
     ]
   ): string;
 
+  interface LaunchDrawerState {
+    readonly actionKey: string;
+    readonly branch?: string | undefined;
+    readonly kind: "ticket" | "review" | "fix";
+    readonly preview: string | null;
+    readonly previewError: string | null;
+    readonly previewStatus: "loading" | "ready" | "fallback";
+    readonly promptExpanded: boolean;
+    readonly promptPath: string;
+    readonly repo: string;
+    readonly target: Readonly<Record<string, string | number | undefined>>;
+    readonly template: string;
+    readonly title: string;
+    readonly workId: string;
+  }
+
+  interface PromptPreviewPayload {
+    readonly branch: string | null;
+    readonly entrySkill: string | null;
+    readonly prompt: string;
+    readonly sourcePath: string | null;
+  }
+
   function parseState(
     text: string | null | undefined,
     locale?: string | null,
@@ -95,6 +118,44 @@ declare module "*/mods/cockpit/model.js" {
     serverState: string | null | undefined,
     localRecord: Readonly<{ state: string }> | null | undefined,
   ): string;
+
+  function templateDisplayName(template: string | null | undefined): string;
+
+  function launchConfirmLabel(
+    template: string | null | undefined,
+    busy?: boolean,
+    locale?: string | null,
+  ): string;
+
+  function promptPreviewFallbackLabel(locale?: string | null): string;
+
+  function createLaunchDrawer(
+    spec: Readonly<Record<string, unknown>>,
+    defaultPromptPath: string,
+  ): LaunchDrawerState;
+
+  function promptPreviewArgs(
+    spec: Readonly<{
+      kind?: string | undefined;
+      workId?: string | undefined;
+      branch?: string | undefined;
+    }>,
+  ): readonly string[] | null;
+
+  function parsePromptPreviewOutput(
+    stdout: string | null | undefined,
+  ): PromptPreviewPayload | null;
+
+  function applyPromptPreviewResult(
+    drawer: LaunchDrawerState,
+    result: PromptPreviewPayload,
+  ): LaunchDrawerState;
+
+  function applyPromptPreviewFallback(
+    drawer: LaunchDrawerState,
+    fallbackText: string | null,
+    errorMessage?: string | null,
+  ): LaunchDrawerState;
 
   function buildPromptPreview(
     templateText: string | null,
@@ -146,20 +207,28 @@ declare module "*/mods/cockpit/model.js" {
     UNDO_WINDOW_MS,
     applyOptimisticConfig,
     applyPendingStops,
+    applyPromptPreviewFallback,
+    applyPromptPreviewResult,
     arbitrateBlockReason,
     buildPendingStopEntry,
     buildPromptPreview,
     buildViewModel,
+    createLaunchDrawer,
     defaultProductConfirmNote,
     formatAge,
     formatUndoBannerMessage,
     interventionBadgeLabel,
+    launchConfirmLabel,
     mergeDeliveryState,
+    parsePromptPreviewOutput,
     parseState,
     pickNextFocusTarget,
     prFixReasons,
+    promptPreviewArgs,
+    promptPreviewFallbackLabel,
     pruneFailureInfo,
     resolveQueueLaunch,
     shouldRestoreOnUndo,
+    templateDisplayName,
   };
 }
