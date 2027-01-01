@@ -5,12 +5,12 @@ import {
   purgeStalePruneFailures,
 } from "../wt/prune-store.ts";
 import type { Timestamp, WorkId } from "../contracts.ts";
+import { buildCloseEvidence, reconcileRun } from "./lifecycle.ts";
 import type { ArbitrationNote } from "./interventions.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
 import type { Snapshot } from "./collect.ts";
 import { openRegistry } from "../registry.ts";
-import { reconcileRun } from "./lifecycle.ts";
 import { withLock } from "../lock.ts";
 
 const LOCK_TIMEOUT_SECONDS = 10;
@@ -30,30 +30,7 @@ function evidenceFor(
   snapshot: Snapshot,
   stateDirectory: string,
 ): Parameters<typeof reconcileRun>[0] | null {
-  if (run.kind === "arbitrate") {
-    return null;
-  }
-  if (run.kind === "review") {
-    const repoSnap = snapshot.repos.find((entry) => entry.repo === run.repo);
-    const pr = repoSnap?.reviews.items.find(
-      (item) => item.work_id === run.work_id,
-    );
-    return {
-      forgeReview: pr?.my_review ?? null,
-      kind: "review",
-      pr,
-      run,
-      stateDirectory,
-    };
-  }
-  return {
-    kind: run.kind,
-    pr:
-      snapshot.ticketPullRequests.get(run.work_id) ??
-      snapshot.closedTicketPullRequests?.get(run.work_id),
-    run,
-    stateDirectory,
-  };
+  return buildCloseEvidence(run, snapshot, stateDirectory);
 }
 
 interface ReconcileTarget {
@@ -94,6 +71,9 @@ async function reconcileActiveRuns(
         arbitrations.push({
           reason: decision.reason,
           run,
+          ...(decision.summary === undefined
+            ? {}
+            : { summary: decision.summary }),
           ...(decision.terminal === undefined
             ? {}
             : { terminal: decision.terminal }),
