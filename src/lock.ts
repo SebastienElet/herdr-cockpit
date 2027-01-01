@@ -21,23 +21,32 @@ class LockBusyError extends Error {
  * process after lockf exits and the kernel releases it if this process
  * dies, even on SIGKILL.
  */
-function acquire(path: string, timeoutSeconds: number): number {
+async function acquire(path: string, timeoutSeconds: number): Promise<number> {
   mkdirSync(dirname(path), { mode: PRIVATE_DIRECTORY, recursive: true });
   const fd = openSync(path, "a", PRIVATE_FILE);
-  const result = Bun.spawnSync(
-    [LOCKF, "-s", "-t", String(timeoutSeconds), String(LOCK_FD)],
-    { stdio: ["ignore", "ignore", "pipe", fd] },
-  );
-  if (result.exitCode === 0) {
-    return fd;
+  let locked = false;
+  try {
+    const child = Bun.spawn(
+      [LOCKF, "-s", "-t", String(timeoutSeconds), String(LOCK_FD)],
+      { stdio: ["ignore", "ignore", "pipe", fd] },
+    );
+    const [exitCode, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stderr).text(),
+    ]);
+    if (exitCode === 0) {
+      locked = true;
+      return fd;
+    }
+    if (exitCode === EX_TEMPFAIL) {
+      throw new LockBusyError(path);
+    }
+    throw new Error(`lockf failed (${exitCode}): ${stderr.trim()}`);
+  } finally {
+    if (!locked) {
+      closeSync(fd);
+    }
   }
-  closeSync(fd);
-  if (result.exitCode === EX_TEMPFAIL) {
-    throw new LockBusyError(path);
-  }
-  throw new Error(
-    `lockf failed (${result.exitCode}): ${result.stderr.toString().trim()}`,
-  );
 }
 
 async function withLock<Result>(
@@ -45,7 +54,7 @@ async function withLock<Result>(
   timeoutSeconds: number,
   critical: () => Promise<Result> | Result,
 ): Promise<Result> {
-  const fd = acquire(path, timeoutSeconds);
+  const fd = await acquire(path, timeoutSeconds);
   try {
     return await critical();
   } finally {

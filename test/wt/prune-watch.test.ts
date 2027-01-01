@@ -9,6 +9,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   writeFileSync,
 } from "node:fs";
@@ -37,6 +38,7 @@ const fail = (message: string): never => {
 };
 
 const REPO: Repo = parseRepo("acme/webapp") ?? fail("repo");
+const BROKEN_REPO: Repo = parseRepo("acme/broken") ?? fail("broken repo");
 const TS_1: Timestamp =
   parseTimestamp("2026-12-31T22:00:00.000Z") ?? fail("ts1");
 
@@ -155,6 +157,217 @@ function makeHcTool(
       }),
     });
   };
+}
+
+function makeMergedPr(repo: Repo, number: number, sha: Sha): PullRequestItem {
+  return {
+    author: "alice",
+    ci: "pass",
+    forge: "github",
+    head_sha: sha,
+    is_draft: false,
+    my_review: null,
+    number,
+    repo,
+    review_decision: "approved",
+    state: "merged",
+    title: `Merged PR #${number}`,
+    updated_at: TS_1,
+    url: `https://github.com/${repo}/pull/${number}`,
+    work_id: workId.githubPullRequest(repo, number),
+  };
+}
+
+function recordClosedTicketRun(
+  dbPath: string,
+  stateHome: string,
+  spec: Readonly<{ issue: number; prNumber: number; repo: Repo; sha: string }>,
+): void {
+  const runsDir = join(stateHome, "herdr-cockpit", "runs");
+  mkdirSync(runsDir, { recursive: true });
+  const runId = `run-issue-${spec.issue}`;
+  const key = workId.githubIssue(spec.repo, spec.issue);
+  const db = openRegistry(dbPath);
+  try {
+    db.query(
+      "INSERT INTO runs (work_key, attempt, kind, repo, sha, run_id, terminal_id, state, verdict, started_at, updated_at) VALUES (?, 1, 'ticket', ?, NULL, ?, NULL, 'closed', NULL, ?, ?)",
+    ).run(key, spec.repo, runId, TS_1, TS_1);
+  } finally {
+    db.close();
+  }
+  writeFileSync(
+    join(runsDir, `${runId}.json`),
+    JSON.stringify({
+      branch: `issue-${spec.issue}`,
+      finished_at: TS_1,
+      head_sha: spec.sha,
+      kind: "ticket",
+      outcome: "pr_opened",
+      pr: {
+        number: spec.prNumber,
+        url: `https://github.com/${spec.repo}/pull/${spec.prNumber}`,
+      },
+      repo: spec.repo,
+      run_id: runId,
+      summary: "done",
+      v: 1,
+      work_id: key,
+    }),
+  );
+}
+
+async function seedProtectedWorktrees(
+  dbPath: string,
+  repoDir: string,
+  env: Readonly<Record<string, string>>,
+): Promise<{
+  readonly paths: Readonly<Record<number, string>>;
+  readonly shas: ReadonlyMap<number, string>;
+}> {
+  const specs = [
+    { branch: "feat/keep-ignored", issue: 43 },
+    { branch: "feat/keep-dirty", issue: 44 },
+    { branch: "feat/keep-submod", issue: 45 },
+    { branch: "feat/keep-live-term", issue: 46 },
+  ] as const;
+  const paths: Record<number, string> = {};
+  const shas = new Map<number, string>();
+  const db = openRegistry(dbPath);
+  const ioInit = captureIo({ env, runTool: realRunTool });
+  try {
+    for (const spec of specs) {
+      const ensured = await ensureWorktree(
+        {
+          branch: spec.branch,
+          checkout: repoDir,
+          kind: "branch",
+          repo: REPO,
+          workKey: workId.githubIssue(REPO, spec.issue),
+        },
+        ioInit,
+        db,
+      );
+      if (!ensured.ok) {
+        throw new Error(ensured.message);
+      }
+      const sha = await commitFeature(ensured.path);
+      db.query(
+        "UPDATE worktrees SET created_at = ?, finished_at = ? WHERE canonical_path = ?",
+      ).run(
+        `2026-12-31T19:00:0${spec.issue - 40}.000Z`,
+        "2026-12-31T20:00:00.000Z",
+        ensured.path,
+      );
+      paths[spec.issue] = ensured.path;
+      shas.set(spec.issue, sha);
+    }
+  } finally {
+    db.close();
+  }
+  writeFileSync(join(paths[43] ?? "", ".env.local"), "SECRET=1\n");
+  writeFileSync(join(paths[44] ?? "", "untracked.txt"), "dirty\n");
+  writeFileSync(join(paths[45] ?? "", ".gitmodules"), "[submodule]\n");
+  return { paths, shas };
+}
+
+async function waitUntil(
+  predicate: () => boolean,
+  timeoutMs = 5000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate() && Date.now() < deadline) {
+    await Bun.sleep(10);
+  }
+}
+
+async function seedBrokenRepo(
+  home: string,
+  dbPath: string,
+  env: Readonly<Record<string, string>>,
+): Promise<string> {
+  const brokenRepoDir = join(home, "broken");
+  mkdirSync(brokenRepoDir, { recursive: true });
+  await gitSync(brokenRepoDir, ["init", "-b", "main"]);
+  await gitSync(brokenRepoDir, ["config", "user.email", "p@example.test"]);
+  await gitSync(brokenRepoDir, ["config", "user.name", "P"]);
+  writeFileSync(join(brokenRepoDir, "README.md"), "broken\n");
+  await gitSync(brokenRepoDir, ["add", "README.md"]);
+  await gitSync(brokenRepoDir, ["commit", "-m", "init"]);
+  const db = openRegistry(dbPath);
+  try {
+    const brokenWt = await ensureWorktree(
+      {
+        branch: "feat/boom",
+        checkout: brokenRepoDir,
+        kind: "branch",
+        repo: BROKEN_REPO,
+        workKey: workId.githubPullRequest(BROKEN_REPO, 99),
+      },
+      captureIo({ env, runTool: realRunTool }),
+      db,
+    );
+    if (!brokenWt.ok) {
+      throw new Error(brokenWt.message);
+    }
+    db.query(
+      "UPDATE worktrees SET finished_at = ? WHERE canonical_path = ?",
+    ).run("2026-12-31T20:00:00.000Z", brokenWt.path);
+  } finally {
+    db.close();
+  }
+  return brokenRepoDir;
+}
+
+function makeMergedPrSources(
+  prShas: ReadonlyMap<number, Sha>,
+  onPullRequest: (number: number) => void,
+): Sources {
+  const sources: Sources = {
+    getPullRequest: ({ number }) => {
+      onPullRequest(number);
+      const sha = prShas.get(number) ?? fail(`missing sha for pr ${number}`);
+      return Promise.resolve({
+        complete: true,
+        errors: [],
+        items: [makeMergedPr(REPO, number, sha)],
+        observed_at: TS_1,
+        source: `forge:${REPO}`,
+        v: 1,
+      });
+    },
+    listReviews: () =>
+      Promise.resolve({
+        complete: true,
+        errors: [],
+        items: [],
+        observed_at: TS_1,
+        source: `forge:${REPO}`,
+        v: 1,
+      }),
+    listTickets: () =>
+      Promise.resolve({
+        complete: true,
+        errors: [],
+        items: [],
+        observed_at: TS_1,
+        source: `tracker:${REPO}`,
+        v: 1,
+      }),
+  };
+  return sources;
+}
+
+function writeWatchConfig(
+  configHome: string,
+  repoDir: string,
+  extra = "",
+): void {
+  const cfgDir = join(configHome, "herdr-cockpit");
+  mkdirSync(cfgDir, { recursive: true });
+  writeFileSync(
+    join(cfgDir, "config.toml"),
+    `paused = true\n[repos."acme/webapp"]\ncheckout = "${repoDir}"\nforge = "github"\ntracker = "github"\npublic = false\ntrusted = true\n${extra}`,
+  );
 }
 
 describe("corePidAlive (core.lock flock)", () => {
@@ -457,5 +670,359 @@ describe("cockpit-tick watch (no autostart + auto-dispatch)", () => {
     );
     expect(code).toBe(0);
     expect(launches).toBe(1);
+  });
+
+  test("serialises concurrent in-process withLock calls without deadlocking the event loop", async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "lock-async-")));
+    const lockPath = join(base, "cockpit.lock");
+    const trace: string[] = [];
+    await Promise.all([
+      withLock(lockPath, 5, async () => {
+        trace.push("enter-1");
+        await Bun.sleep(40);
+        trace.push("exit-1");
+      }),
+      withLock(lockPath, 5, async () => {
+        trace.push("enter-2");
+        await Bun.sleep(10);
+        trace.push("exit-2");
+      }),
+    ]);
+    expect(trace).toEqual(["enter-1", "exit-1", "enter-2", "exit-2"]);
+  });
+
+  test("triggers automatic prune on bounded interval when Herdr Core is alive and keeps protected worktrees", async () => {
+    const { coreLock, dbPath, env, repoDir, wtPath, wtSha } =
+      await seedRepoWithWorktree("feat/watch-pruned");
+    mkdirSync(join(wtPath, "node_modules", "pkg"), { recursive: true });
+    writeFileSync(join(wtPath, "node_modules", "pkg", "index.js"), "1");
+    const { paths: protectedPaths, shas: protectedShas } =
+      await seedProtectedWorktrees(dbPath, repoDir, env);
+    const prShas = new Map<number, Sha>([
+      [100, parseSha(wtSha) ?? fail("wtSha")],
+      [101, parseSha(protectedShas.get(43) ?? "") ?? fail("sha43")],
+      [102, parseSha(protectedShas.get(44) ?? "") ?? fail("sha44")],
+      [103, parseSha(protectedShas.get(45) ?? "") ?? fail("sha45")],
+      [104, parseSha(protectedShas.get(46) ?? "") ?? fail("sha46")],
+    ]);
+    for (const [issue, prNumber] of [
+      [42, 100],
+      [43, 101],
+      [44, 102],
+      [45, 103],
+      [46, 104],
+    ] as const) {
+      recordClosedTicketRun(dbPath, env.XDG_STATE_HOME ?? "", {
+        issue,
+        prNumber,
+        repo: REPO,
+        sha: prShas.get(prNumber) ?? fail("sha"),
+      });
+    }
+    writeWatchConfig(
+      env.XDG_CONFIG_HOME ?? "",
+      repoDir,
+      'preserve_ignored = [".env.local"]\n',
+    );
+    let nowMs = Date.parse("2026-12-31T22:30:00.000Z");
+    const prCalls: number[] = [];
+    const callsAtSleep: number[] = [];
+    let sleepCount = 0;
+
+    expect(
+      parseWatchFlags([
+        "--interval-seconds",
+        "15",
+        "--prune-interval-seconds",
+        "300",
+      ]),
+    ).toEqual({ intervalMs: 15_000, pruneIntervalMs: 300_000 });
+    expect(parseWatchFlags(["--prune-interval-seconds", "0"])).toBeNull();
+
+    await withLock(coreLock, 1, async () => {
+      const code = await runWatch(
+        {
+          intervalMs: 60_000,
+          maxCycles: 3,
+          pruneIntervalMs: 600_000,
+          sleep: async () => {
+            sleepCount += 1;
+            if (sleepCount === 1) {
+              await waitUntil(() => !existsSync(wtPath));
+              await Bun.sleep(20);
+            }
+            callsAtSleep.push(prCalls.length);
+            nowMs += sleepCount === 1 ? 60_000 : 600_000;
+          },
+        },
+        makeMergedPrSources(prShas, (number) => {
+          prCalls.push(number);
+        }),
+        captureIo({
+          env,
+          now: () => new Date(nowMs),
+          runTool: makeHcTool([
+            { address: "t46", cwd: "/tmp", fgCwd: protectedPaths[46] ?? "" },
+          ]),
+        }),
+      );
+      expect(code).toBe(0);
+    });
+
+    expect(existsSync(wtPath)).toBe(false);
+    expect(existsSync(repoDir)).toBe(true);
+    expect(
+      [43, 44, 45, 46].every((issue) =>
+        existsSync(protectedPaths[issue] ?? ""),
+      ),
+    ).toBe(true);
+    expect(callsAtSleep).toEqual([10, 15]);
+    expect(prCalls).toHaveLength(24);
+  });
+
+  test("does not run automatic prune or invoke hc when Herdr Core is stopped", async () => {
+    const { env, repoDir, wtPath } = await seedRepoWithWorktree("feat/no-core");
+    const cfgDir = join(env.XDG_CONFIG_HOME ?? "", "herdr-cockpit");
+    mkdirSync(cfgDir, { recursive: true });
+    writeFileSync(
+      join(cfgDir, "config.toml"),
+      `paused = true\n[repos."acme/webapp"]\ncheckout = "${repoDir}"\nforge = "github"\ntracker = "github"\npublic = false\ntrusted = true\n`,
+    );
+    let toolCalls = 0;
+    let prCalls = 0;
+    const io = captureIo({
+      env,
+      runTool: () => {
+        toolCalls += 1;
+        return Promise.resolve({ kind: "ok", stderr: "", stdout: "{}" });
+      },
+    });
+    const code = await runWatch(
+      {
+        intervalMs: 1000,
+        maxCycles: 2,
+        pruneIntervalMs: 1000,
+        sleep: () => Promise.resolve(),
+      },
+      {
+        getPullRequest: () => {
+          prCalls += 1;
+          return Promise.reject(new Error("must not call getPullRequest"));
+        },
+        listReviews: () => Promise.reject(new Error("unused")),
+        listTickets: () => Promise.reject(new Error("unused")),
+      },
+      io,
+    );
+    expect(code).toBe(0);
+    expect(toolCalls).toBe(0);
+    expect(prCalls).toBe(0);
+    expect(existsSync(wtPath)).toBe(true);
+  });
+
+  test("does not block subsequent tick cycles or state.json publication while prune is in flight", async () => {
+    const { coreLock, dbPath, env, repoDir, wtPath, wtSha } =
+      await seedRepoWithWorktree("feat/non-blocking");
+    const db = openRegistry(dbPath);
+    try {
+      db.query(
+        "UPDATE worktrees SET work_key = ? WHERE canonical_path = ?",
+      ).run(workId.githubPullRequest(REPO, 200), wtPath);
+    } finally {
+      db.close();
+    }
+    const cfgDir = join(env.XDG_CONFIG_HOME ?? "", "herdr-cockpit");
+    mkdirSync(cfgDir, { recursive: true });
+    writeFileSync(
+      join(cfgDir, "config.toml"),
+      `paused = true\n[repos."acme/webapp"]\ncheckout = "${repoDir}"\nforge = "github"\ntracker = "github"\npublic = false\ntrusted = true\n`,
+    );
+
+    const statePath = join(
+      env.XDG_STATE_HOME ?? "",
+      "herdr-cockpit",
+      "state.json",
+    );
+    let releasePrune: (() => void) | null = null;
+    const pruneGate = new Promise<void>((resolve) => {
+      releasePrune = resolve;
+    });
+    let prCalls = 0;
+    let nowMs = Date.parse("2026-12-31T22:30:00.000Z");
+    const timestampsSeenInState: string[] = [];
+
+    const sources: Sources = {
+      getPullRequest: async ({ number }) => {
+        prCalls += 1;
+        await pruneGate;
+        return {
+          complete: true,
+          errors: [],
+          items: [
+            {
+              author: "alice",
+              ci: "pass",
+              forge: "github",
+              head_sha: parseSha(wtSha) ?? fail("sha"),
+              is_draft: false,
+              my_review: null,
+              number,
+              repo: REPO,
+              review_decision: "approved",
+              state: "merged",
+              title: "Slow PR",
+              updated_at: TS_1,
+              url: `https://github.com/acme/webapp/pull/${number}`,
+              work_id: workId.githubPullRequest(REPO, number),
+            },
+          ],
+          observed_at: TS_1,
+          source: `forge:${REPO}`,
+          v: 1,
+        };
+      },
+      listReviews: () =>
+        Promise.resolve({
+          complete: true,
+          errors: [],
+          items: [],
+          observed_at: TS_1,
+          source: `forge:${REPO}`,
+          v: 1,
+        }),
+      listTickets: () =>
+        Promise.resolve({
+          complete: true,
+          errors: [],
+          items: [],
+          observed_at: TS_1,
+          source: `tracker:${REPO}`,
+          v: 1,
+        }),
+    };
+
+    let sleepIndex = 0;
+    await withLock(coreLock, 1, async () => {
+      const code = await runWatch(
+        {
+          intervalMs: 1000,
+          maxCycles: 3,
+          pruneIntervalMs: 1000,
+          sleep: () => {
+            sleepIndex += 1;
+            const published = JSON.parse(readFileSync(statePath, "utf8")) as {
+              generated_at: string;
+            };
+            timestampsSeenInState.push(published.generated_at);
+            nowMs += 60_000;
+            if (sleepIndex === 2) {
+              expect(prCalls).toBe(1);
+              expect(existsSync(wtPath)).toBe(true);
+              releasePrune?.();
+            }
+            return Promise.resolve();
+          },
+        },
+        sources,
+        captureIo({
+          env,
+          now: () => new Date(nowMs),
+          runTool: makeHcTool([]),
+        }),
+      );
+      expect(code).toBe(0);
+    });
+
+    expect(timestampsSeenInState[0]).toBe("2026-12-31T22:30:00.000Z");
+    expect(timestampsSeenInState[1]).toBe("2026-12-31T22:31:00.000Z");
+    expect(existsSync(wtPath)).toBe(false);
+  });
+
+  test("isolates a failing repo during prune without stopping watch or state.json publication", async () => {
+    const { coreLock, dbPath, env, repoDir, wtPath, wtSha } =
+      await seedRepoWithWorktree("feat/survivor");
+    const brokenRepoDir = await seedBrokenRepo(env.HOME ?? "", dbPath, env);
+    recordClosedTicketRun(dbPath, env.XDG_STATE_HOME ?? "", {
+      issue: 42,
+      prNumber: 300,
+      repo: REPO,
+      sha: wtSha,
+    });
+    const cfgDir = join(env.XDG_CONFIG_HOME ?? "", "herdr-cockpit");
+    mkdirSync(cfgDir, { recursive: true });
+    writeFileSync(
+      join(cfgDir, "config.toml"),
+      `paused = true\n[repos."acme/broken"]\ncheckout = "${brokenRepoDir}"\nforge = "github"\ntracker = "github"\npublic = false\ntrusted = true\n[repos."acme/webapp"]\ncheckout = "${repoDir}"\nforge = "github"\ntracker = "github"\npublic = false\ntrusted = true\n`,
+    );
+
+    const statePath = join(
+      env.XDG_STATE_HOME ?? "",
+      "herdr-cockpit",
+      "state.json",
+    );
+    let nowMs = Date.parse("2026-12-31T22:30:00.000Z");
+    const io = captureIo({
+      env,
+      now: () => new Date(nowMs),
+      runTool: makeHcTool([]),
+    });
+    const sources: Sources = {
+      getPullRequest: ({ number, repo }) =>
+        repo === BROKEN_REPO
+          ? Promise.reject(new Error("boom on broken repo"))
+          : Promise.resolve({
+              complete: true,
+              errors: [],
+              items: [
+                makeMergedPr(repo, number, parseSha(wtSha) ?? fail("sha")),
+              ],
+              observed_at: TS_1,
+              source: `forge:${repo}`,
+              v: 1,
+            }),
+      listReviews: (repo) =>
+        Promise.resolve({
+          complete: true,
+          errors: [],
+          items: [],
+          observed_at: TS_1,
+          source: `forge:${repo}`,
+          v: 1,
+        }),
+      listTickets: (repo) =>
+        Promise.resolve({
+          complete: true,
+          errors: [],
+          items: [],
+          observed_at: TS_1,
+          source: `tracker:${repo}`,
+          v: 1,
+        }),
+    };
+
+    await withLock(coreLock, 1, async () => {
+      const code = await runWatch(
+        {
+          intervalMs: 1000,
+          maxCycles: 2,
+          pruneIntervalMs: 600_000,
+          sleep: () => {
+            nowMs += 60_000;
+            return Promise.resolve();
+          },
+        },
+        sources,
+        io,
+      );
+      expect(code).toBe(0);
+    });
+
+    expect(existsSync(wtPath)).toBe(false);
+    expect(io.stderr()).toContain("wt:acme/broken");
+    expect(io.stderr()).toContain("boom on broken repo");
+    const published = JSON.parse(readFileSync(statePath, "utf8")) as {
+      generated_at: string;
+    };
+    expect(published.generated_at).toBe("2026-12-31T22:31:00.000Z");
   });
 });
