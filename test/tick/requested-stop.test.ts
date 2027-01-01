@@ -7,6 +7,7 @@ import type {
 } from "../../src/contracts.ts";
 import type { RunRow, Sources, State } from "../../src/tick/types.ts";
 import { autoDispatch, runWatch } from "../../src/tick/watch.ts";
+import { captureIo, gitOnlyRunTool } from "../support.ts";
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -26,7 +27,6 @@ import {
 import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
 import { AUDIT_FILE } from "../../src/arbitrate/store.ts";
 import type { RunTool } from "../../src/process.ts";
-import { captureIo } from "../support.ts";
 import { evaluateClosure } from "../../src/tick/lifecycle.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
@@ -273,9 +273,6 @@ function makeCloseLaunchTool(): {
 } {
   const launchedWorkIds: string[] = [];
   const runTool: RunTool = (argv, options) => {
-    if (argv[0] === "git") {
-      return realRunTool(argv, options);
-    }
     if (argv[0] === "hc" && argv[1] === "kill") {
       return Promise.resolve({
         kind: "ok",
@@ -297,6 +294,13 @@ function makeCloseLaunchTool(): {
         stdout: JSON.stringify({ terminals: [] }),
       });
     }
+    if (argv[0] === "hc" && argv[1] === "get") {
+      return Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({ address: argv[2], state: "live" }),
+      });
+    }
     if (argv[0] === "hc" && argv[1] === "run") {
       const label = argv.find((arg) => arg.startsWith("work.id=")) ?? "";
       launchedWorkIds.push(label.slice("work.id=".length));
@@ -309,12 +313,13 @@ function makeCloseLaunchTool(): {
         }),
       });
     }
-    return Promise.resolve({
-      code: 1,
-      kind: "failed",
-      stderr: `unexpected ${argv.join(" ")}`,
-      stdout: "",
-    });
+    if (argv[0] === "herdr-app") {
+      return Promise.resolve({
+        kind: "missing",
+        message: "herdr-app disabled in test",
+      });
+    }
+    return gitOnlyRunTool(argv, options);
   };
   return { launchedWorkIds, runTool };
 }

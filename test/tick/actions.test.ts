@@ -7,6 +7,7 @@ import type {
 } from "../../src/contracts.ts";
 import type { RunRow, Sources } from "../../src/tick/types.ts";
 import type { RunTool, ToolResult } from "../../src/process.ts";
+import { captureIo, gitOnlyRunTool } from "../support.ts";
 import { describe, expect, test } from "bun:test";
 import { evaluateClosure, reconcileRun } from "../../src/tick/lifecycle.ts";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
@@ -22,7 +23,6 @@ import {
   reserveRun,
   writeDelivery,
 } from "../../src/tick/run-store.ts";
-import { captureIo } from "../support.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
@@ -392,9 +392,6 @@ ticket_template = "agy"
   };
   const launchedArgvs: (readonly string[])[] = [];
   const hybridTool: RunTool = (argv, options) => {
-    if (argv[0] === "git") {
-      return realRunTool(argv, options);
-    }
     if (argv[0] === "hc" && argv[1] === "ls") {
       return Promise.resolve({
         kind: "ok",
@@ -413,12 +410,13 @@ ticket_template = "agy"
         }),
       });
     }
-    return Promise.resolve({
-      code: 1,
-      kind: "failed",
-      stderr: "unexpected",
-      stdout: "",
-    });
+    if (argv[0] === "herdr-app") {
+      return Promise.resolve({
+        kind: "missing",
+        message: "herdr-app disabled in test",
+      });
+    }
+    return gitOnlyRunTool(argv, options);
   };
   return {
     env,
@@ -524,9 +522,6 @@ team = "PRJ"
     };
     const launchedArgvs: (readonly string[])[] = [];
     const hybridTool: RunTool = (argv, options) => {
-      if (argv[0] === "git") {
-        return realRunTool(argv, options);
-      }
       if (argv[0] === "hc" && argv[1] === "ls") {
         return Promise.resolve({
           kind: "ok",
@@ -545,12 +540,13 @@ team = "PRJ"
           }),
         });
       }
-      return Promise.resolve({
-        code: 1,
-        kind: "failed",
-        stderr: "unexpected",
-        stdout: "",
-      });
+      if (argv[0] === "herdr-app") {
+        return Promise.resolve({
+          kind: "missing",
+          message: "herdr-app disabled in test",
+        });
+      }
+      return gitOnlyRunTool(argv, options);
     };
     const tool = tick({
       getPullRequest: () => Promise.reject(new Error("unused")),
@@ -869,9 +865,6 @@ ticket_template = "agy"
   let currentPr = myPr;
   const launchedArgvs: (readonly string[])[] = [];
   const hybridTool: RunTool = (argv, options) => {
-    if (argv[0] === "git") {
-      return realRunTool(argv, options);
-    }
     if (argv[0] === "hc" && argv[1] === "ls") {
       return Promise.resolve({
         kind: "ok",
@@ -890,12 +883,13 @@ ticket_template = "agy"
         }),
       });
     }
-    return Promise.resolve({
-      code: 1,
-      kind: "failed",
-      stderr: "unexpected",
-      stdout: "",
-    });
+    if (argv[0] === "herdr-app") {
+      return Promise.resolve({
+        kind: "missing",
+        message: "herdr-app disabled in test",
+      });
+    }
+    return gitOnlyRunTool(argv, options);
   };
   const empty = (
     source: string,

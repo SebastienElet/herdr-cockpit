@@ -7,6 +7,7 @@ import type {
   Timestamp,
 } from "../../src/contracts.ts";
 import type { Sources, State } from "../../src/tick/types.ts";
+import { captureIo, unexpectedTool } from "../support.ts";
 import { describe, expect, test } from "bun:test";
 import {
   listAutoMerges,
@@ -27,7 +28,6 @@ import {
 } from "../../src/contracts.ts";
 import type { RunTool } from "../../src/process.ts";
 import { autoMerge } from "../../src/tick/auto-merge.ts";
-import { captureIo } from "../support.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
@@ -260,12 +260,19 @@ function createWatchTool(
 } {
   const merges: (readonly string[])[] = [];
   const launches: (readonly string[])[] = [];
-  const runTool: RunTool = (argv) => {
+  const runTool: RunTool = (argv, opts) => {
     if (argv[0] === "hc" && argv[1] === "ls") {
       return Promise.resolve({
         kind: "ok",
         stderr: "",
         stdout: JSON.stringify({ terminals: [] }),
+      });
+    }
+    if (argv[0] === "hc" && argv[1] === "get") {
+      return Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({ address: argv[2], state: "live" }),
       });
     }
     if (argv[0] === "hc" && argv[1] === "run") {
@@ -297,10 +304,16 @@ function createWatchTool(
             },
       );
     }
+    if (argv[0] === "herdr-app") {
+      return Promise.resolve({
+        kind: "missing",
+        message: "herdr-app disabled in test",
+      });
+    }
     if (argv[0] === "git") {
       return realRunTool(argv, { cwd: repoDir, timeoutMs: 10_000 });
     }
-    return Promise.resolve({ kind: "ok", stderr: "", stdout: "{}" });
+    return unexpectedTool(argv, opts);
   };
   return { launches, merges, runTool };
 }

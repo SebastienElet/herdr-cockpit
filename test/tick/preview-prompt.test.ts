@@ -13,6 +13,7 @@ import type {
   Timestamp,
 } from "../../src/contracts.ts";
 import type { RunTool, ToolResult } from "../../src/process.ts";
+import { captureIo, gitOnlyRunTool } from "../support.ts";
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -23,7 +24,6 @@ import {
 } from "node:fs";
 import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
 import type { Sources } from "../../src/tick/types.ts";
-import { captureIo } from "../support.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
@@ -218,9 +218,6 @@ function makeSources(ticket: TicketItem, pr: PullRequestItem): Sources {
 function makeLaunchToolSpy(onPrompt: (prompt: string) => void): RunTool {
   return (argv, options): Promise<ToolResult> => {
     const [bin, sub] = argv;
-    if (bin === "git") {
-      return realRunTool(argv, options);
-    }
     if (bin === "hc" && sub === "ls") {
       return Promise.resolve({
         kind: "ok",
@@ -239,7 +236,13 @@ function makeLaunchToolSpy(onPrompt: (prompt: string) => void): RunTool {
         }),
       });
     }
-    return Promise.resolve({ kind: "ok", stderr: "", stdout: "{}" });
+    if (bin === "herdr-app") {
+      return Promise.resolve({
+        kind: "missing",
+        message: "herdr-app disabled in test",
+      });
+    }
+    return gitOnlyRunTool(argv, options);
   };
 }
 

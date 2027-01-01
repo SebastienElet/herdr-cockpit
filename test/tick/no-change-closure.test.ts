@@ -7,6 +7,7 @@ import type {
 import type { RunTool, ToolResult } from "../../src/process.ts";
 import type { Sources, State } from "../../src/tick/types.ts";
 import { afterEach, describe, expect, test } from "bun:test";
+import { captureIo, gitOnlyRunTool } from "../support.ts";
 import {
   existsSync,
   mkdirSync,
@@ -20,7 +21,6 @@ import { parseRepo, parseTimestamp, workId } from "../../src/contracts.ts";
 import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
 import type { PruneEntry } from "../../src/wt/prune.ts";
 import { autoDispatch } from "../../src/tick/watch.ts";
-import { captureIo } from "../support.ts";
 import { ensureWorktree } from "../../src/wt/ensure.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
@@ -172,7 +172,7 @@ async function setupFixture(
         repo: REPO,
         workKey: issueWorkId,
       },
-      captureIo({ env, runTool: realRunTool }),
+      captureIo({ env, runTool: gitOnlyRunTool }),
       db,
     );
     if (!ensured.ok) {
@@ -336,25 +336,22 @@ function makeHcTool(spec: HcSpec): {
   const ok = (stdout: string): Promise<ToolResult> =>
     Promise.resolve({ kind: "ok", stderr: "", stdout });
   const runTool: RunTool = (argv, options) => {
-    if (argv[0] === "git") {
-      return realRunTool(argv, options);
-    }
-    const [, sub, target] = argv;
-    if (sub === "ls") {
+    const [bin, sub, target] = argv;
+    if (bin === "hc" && sub === "ls") {
       return ok(hcLsStdout(spec));
     }
-    if (sub === "get") {
+    if (bin === "hc" && sub === "get") {
       return ok(hcGetStdout(spec, target));
     }
-    if (sub === "kill") {
+    if (bin === "hc" && sub === "kill") {
       killed.push(target ?? "");
       return ok(JSON.stringify({ address: target, state: "finished" }));
     }
-    if (sub === "rm") {
+    if (bin === "hc" && sub === "rm") {
       removed.push(target ?? "");
       return ok(JSON.stringify({ removed: target }));
     }
-    if (sub === "run") {
+    if (bin === "hc" && sub === "run") {
       launched.push(argv);
       return ok(
         JSON.stringify({
@@ -363,12 +360,13 @@ function makeHcTool(spec: HcSpec): {
         }),
       );
     }
-    return Promise.resolve({
-      code: 1,
-      kind: "failed",
-      stderr: `unexpected ${argv.join(" ")}`,
-      stdout: "",
-    });
+    if (bin === "herdr-app") {
+      return Promise.resolve({
+        kind: "missing",
+        message: "herdr-app disabled in test",
+      });
+    }
+    return gitOnlyRunTool(argv, options);
   };
   return { killed, launched, removed, runTool };
 }

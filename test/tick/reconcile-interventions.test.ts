@@ -5,6 +5,7 @@ import type {
   TicketItem,
   Timestamp,
 } from "../../src/contracts.ts";
+import { captureIo, gitOnlyRunTool } from "../support.ts";
 import { describe, expect, test } from "bun:test";
 import {
   getTerminal,
@@ -20,7 +21,6 @@ import {
 } from "../../src/contracts.ts";
 import { reserveRun, writeDelivery } from "../../src/tick/run-store.ts";
 import type { RunTool } from "../../src/process.ts";
-import { captureIo } from "../support.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
@@ -597,24 +597,30 @@ describe("PR #12 review fixes", () => {
       work_id: prWork,
     };
     const hybrid: RunTool = (argv, opts) => {
-      if (argv[0] === "git") {
-        return realRunTool(argv, opts);
-      }
-      if (argv[1] === "ls") {
+      if (argv[0] === "hc" && argv[1] === "ls") {
         return Promise.resolve({
           kind: "ok",
           stderr: "",
           stdout: JSON.stringify({ terminals: [] }),
         });
       }
-      return Promise.resolve({
-        kind: "ok",
-        stderr: "",
-        stdout: JSON.stringify({
-          address: "t88",
-          first_message: { sent: true },
-        }),
-      });
+      if (argv[0] === "hc" && argv[1] === "run") {
+        return Promise.resolve({
+          kind: "ok",
+          stderr: "",
+          stdout: JSON.stringify({
+            address: "t88",
+            first_message: { sent: true },
+          }),
+        });
+      }
+      if (argv[0] === "herdr-app") {
+        return Promise.resolve({
+          kind: "missing",
+          message: "herdr-app disabled in test",
+        });
+      }
+      return gitOnlyRunTool(argv, opts);
     };
     const tool = tick({
       getPullRequest: () =>

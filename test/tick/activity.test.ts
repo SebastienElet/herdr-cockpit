@@ -14,6 +14,7 @@ import type {
 } from "../../src/contracts.ts";
 import type { Sources, State } from "../../src/tick/types.ts";
 import { activityEntrySchema, stateSchema } from "../../src/tick/schemas.ts";
+import { captureIo, gitOnlyRunTool, unexpectedTool } from "../support.ts";
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -34,7 +35,6 @@ import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
 import type { RunTool } from "../../src/process.ts";
 import { autoDispatch } from "../../src/tick/auto-dispatch.ts";
 import { autoMerge } from "../../src/tick/auto-merge.ts";
-import { captureIo } from "../support.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
 import { publish } from "../../src/tick/publish.ts";
@@ -402,7 +402,13 @@ const dispatchTool: RunTool = (argv, opts) => {
   if (argv[0] === "gh") {
     return Promise.resolve({ kind: "ok", stderr: "", stdout: "[]" });
   }
-  return realRunTool(argv, opts);
+  if (argv[0] === "herdr-app") {
+    return Promise.resolve({
+      kind: "missing",
+      message: "herdr-app disabled in test",
+    });
+  }
+  return gitOnlyRunTool(argv, opts);
 };
 
 function seedReconcileRuns(fixture: EnvFixture): void {
@@ -524,7 +530,7 @@ function seedReconcileRuns(fixture: EnvFixture): void {
   );
 }
 
-const reconcileTool: RunTool = (argv) => {
+const reconcileTool: RunTool = (argv, opts) => {
   if (argv[0] === "hc" && argv[1] === "ls") {
     return Promise.resolve({
       kind: "ok",
@@ -557,7 +563,14 @@ const reconcileTool: RunTool = (argv) => {
       stdout: JSON.stringify({ address: argv[2], state: "finished" }),
     });
   }
-  return Promise.resolve({ kind: "ok", stderr: "", stdout: "{}" });
+  if (argv[0] === "hc" && argv[1] === "rm") {
+    return Promise.resolve({
+      kind: "ok",
+      stderr: "",
+      stdout: JSON.stringify({ removed: argv[2] }),
+    });
+  }
+  return unexpectedTool(argv, opts);
 };
 
 async function seedPruneGitWorktrees(
@@ -948,7 +961,7 @@ describe("automatic decision activity logging across engine workflows", () => {
       if (argv[0] === "gh" && argv[1] === "pr" && argv[2] === "merge") {
         return Promise.resolve({ kind: "ok", stderr: "", stdout: "merged\n" });
       }
-      return realRunTool(argv, opts);
+      return gitOnlyRunTool(argv, opts);
     };
 
     expect(
@@ -1015,7 +1028,7 @@ describe("automatic decision activity logging across engine workflows", () => {
               stdout: "",
             });
           }
-          return realRunTool(argv, opts);
+          return gitOnlyRunTool(argv, opts);
         },
       });
       const repoConfig = {

@@ -1,5 +1,6 @@
 import type { Repo, Timestamp } from "../../src/contracts.ts";
 import type { Sources, State } from "../../src/tick/types.ts";
+import { captureIo, gitOnlyRunTool } from "../support.ts";
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -14,7 +15,6 @@ import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
 import { AUDIT_FILE } from "../../src/arbitrate/store.ts";
 import type { RunTool } from "../../src/process.ts";
 import { autoDispatch } from "../../src/tick/watch.ts";
-import { captureIo } from "../support.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
@@ -196,11 +196,14 @@ function makeRestoreTestTool(): {
   const hcCalls: string[] = [];
   const launchedWorkIds: string[] = [];
   const runTool: RunTool = (argv, options) => {
-    if (argv[0] === "git") {
-      return realRunTool(argv, options);
+    if (argv[0] === "herdr-app") {
+      return Promise.resolve({
+        kind: "missing",
+        message: "herdr-app disabled in test",
+      });
     }
-    hcCalls.push(argv.join(" "));
     if (argv[0] === "hc" && argv[1] === "ls") {
+      hcCalls.push(argv.join(" "));
       return Promise.resolve({
         kind: "ok",
         stderr: "",
@@ -208,6 +211,7 @@ function makeRestoreTestTool(): {
       });
     }
     if (argv[0] === "hc" && argv[1] === "run") {
+      hcCalls.push(argv.join(" "));
       const label = argv.find((arg) => arg.startsWith("work.id=")) ?? "";
       launchedWorkIds.push(label.slice("work.id=".length));
       return Promise.resolve({
@@ -219,12 +223,7 @@ function makeRestoreTestTool(): {
         }),
       });
     }
-    return Promise.resolve({
-      code: 1,
-      kind: "failed",
-      stderr: `unexpected ${argv.join(" ")}`,
-      stdout: "",
-    });
+    return gitOnlyRunTool(argv, options);
   };
   return { hcCalls, launchedWorkIds, runTool };
 }

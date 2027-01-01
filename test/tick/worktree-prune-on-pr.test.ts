@@ -10,6 +10,7 @@ import type {
 import type { RunRow, Sources } from "../../src/tick/types.ts";
 import type { RunTool, ToolResult } from "../../src/process.ts";
 import { afterEach, describe, expect, test } from "bun:test";
+import { captureIo, gitOnlyRunTool } from "../support.ts";
 import {
   existsSync,
   mkdirSync,
@@ -27,7 +28,6 @@ import {
 import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
 import type { Database } from "bun:sqlite";
 import type { PruneEntry } from "../../src/wt/prune.ts";
-import { captureIo } from "../support.ts";
 import { ensureWorktree } from "../../src/wt/ensure.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
@@ -192,7 +192,7 @@ async function seedActiveTicketWorktree(
         repo: REPO,
         workKey: issueWorkId,
       },
-      captureIo({ env: spec.env, runTool: realRunTool }),
+      captureIo({ env: spec.env, runTool: gitOnlyRunTool }),
       db,
     );
     if (!ensured.ok) {
@@ -481,10 +481,7 @@ function makeSources(pr: PullRequestItem | null): Sources {
 
 function makeCloseHcTool(finishedTerminalId?: string): RunTool {
   return (argv, options) => {
-    if (argv[0] === "git") {
-      return realRunTool(argv, options);
-    }
-    if (argv[1] === "ls") {
+    if (argv[0] === "hc" && argv[1] === "ls") {
       const terminals =
         finishedTerminalId === undefined
           ? []
@@ -495,25 +492,28 @@ function makeCloseHcTool(finishedTerminalId?: string): RunTool {
         stdout: JSON.stringify({ terminals }),
       });
     }
-    if (argv[1] === "get") {
+    if (argv[0] === "hc" && argv[1] === "get") {
       return Promise.resolve({
         kind: "ok",
         stderr: "",
         stdout: JSON.stringify({ state: "live", status: { state: "done" } }),
       });
     }
-    if (argv[1] === "kill") {
+    if (argv[0] === "hc" && argv[1] === "kill") {
       return Promise.resolve({
         kind: "ok",
         stderr: "",
         stdout: JSON.stringify({ address: argv[2], state: "finished" }),
       });
     }
-    return Promise.resolve({
-      kind: "ok",
-      stderr: "",
-      stdout: JSON.stringify({ removed: argv[2] }),
-    });
+    if (argv[0] === "hc" && argv[1] === "rm") {
+      return Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({ removed: argv[2] }),
+      });
+    }
+    return gitOnlyRunTool(argv, options);
   };
 }
 
@@ -531,8 +531,19 @@ function makePruneTool(
 ): RunTool {
   const terminals = spec.liveTerminals ?? [];
   return (argv, options) => {
-    if (argv[0] === "git") {
-      return realRunTool(argv, options);
+    if (argv[0] === "gh" && argv[1] === "api" && argv[2] === "user") {
+      return Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({ login: "author" }),
+      });
+    }
+    if (argv[0] === "gh" && argv[1] === "api" && argv[2] === "graphql") {
+      return Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({ data: {} }),
+      });
     }
     if (argv[0] === "gh" && argv[1] === "pr" && argv[2] === "view") {
       return Promise.resolve({
@@ -584,11 +595,7 @@ function makePruneTool(
         }),
       });
     }
-    return Promise.resolve({
-      kind: "ok",
-      stderr: "",
-      stdout: JSON.stringify({ ok: true }),
-    });
+    return gitOnlyRunTool(argv, options);
   };
 }
 
@@ -599,9 +606,6 @@ function makeLaunchAndCloseHcTool(
   }>,
 ): RunTool {
   return (argv, options): Promise<ToolResult> => {
-    if (argv[0] === "git") {
-      return realRunTool(argv, options);
-    }
     if (argv[0] === "herdr-app") {
       return Promise.resolve({
         kind: "ok",
@@ -654,11 +658,14 @@ function makeLaunchAndCloseHcTool(
         stdout: JSON.stringify({ removed: spec.launchedAddress }),
       });
     }
-    return Promise.resolve({
-      kind: "ok",
-      stderr: "",
-      stdout: JSON.stringify({ sent: true }),
-    });
+    if (argv[0] === "hc" && argv[1] === "send") {
+      return Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({ sent: true }),
+      });
+    }
+    return gitOnlyRunTool(argv, options);
   };
 }
 
@@ -1282,7 +1289,7 @@ describe("prune ticket and fix worktrees once a PR is opened or pushed (#61)", (
         kind: "branch",
         repo: REPO,
       },
-      captureIo({ env, runTool: realRunTool }),
+      captureIo({ env, runTool: gitOnlyRunTool }),
     );
     expect(ensured.ok).toBe(true);
     if (ensured.ok) {

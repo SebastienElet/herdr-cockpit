@@ -1,3 +1,4 @@
+import { captureIo, gitOnlyRunTool } from "../support.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { parseRepo, parseSha, workId } from "../../src/contracts.ts";
@@ -8,11 +9,9 @@ import {
   slug,
   worktreeRoot,
 } from "../../src/wt/convention.ts";
-import { captureIo } from "../support.ts";
 import { ensureWorktree } from "../../src/wt/ensure.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
-import { runTool } from "../../src/process.ts";
 import { tmpdir } from "node:os";
 import { main as wtMain } from "../../src/wt/main.ts";
 
@@ -23,7 +22,10 @@ const fail = (message: string): never => {
 const REPO = parseRepo("acme/webapp") ?? fail("repo");
 
 async function gitSync(cwd: string, args: readonly string[]): Promise<string> {
-  const result = await runTool(["git", ...args], { cwd, timeoutMs: 10_000 });
+  const result = await gitOnlyRunTool(["git", ...args], {
+    cwd,
+    timeoutMs: 10_000,
+  });
   if (result.kind !== "ok") {
     throw new Error(`git ${args.join(" ")} failed: ${JSON.stringify(result)}`);
   }
@@ -141,7 +143,7 @@ describe("ensureWorktree (real git)", () => {
       XDG_CONFIG_HOME: join(base, "cfg"),
       XDG_STATE_HOME: join(base, "state"),
     };
-    const io = captureIo({ env, runTool });
+    const io = captureIo({ env, runTool: gitOnlyRunTool });
     const db = openRegistry(
       join(base, "state", "herdr-cockpit", "registry.sqlite"),
     );
@@ -253,21 +255,21 @@ trusted = true
       XDG_STATE_HOME: join(base, "state"),
     };
 
-    const ioCreate = captureIo({ env, runTool });
+    const ioCreate = captureIo({ env, runTool: gitOnlyRunTool });
     const createCode = await wtMain(
       ["ensure", "--repo", "acme/webapp", "--branch", "fix/a", "--json"],
       ioCreate,
     );
     expect(createCode).toBe(0);
 
-    const ioConflict = captureIo({ env, runTool });
+    const ioConflict = captureIo({ env, runTool: gitOnlyRunTool });
     const conflictCode = await wtMain(
       ["ensure", "--repo", "acme/webapp", "--branch", "fix a", "--json"],
       ioConflict,
     );
     expect(conflictCode).toBe(5);
 
-    const ioList = captureIo({ env, runTool });
+    const ioList = captureIo({ env, runTool: gitOnlyRunTool });
     const listCode = await wtMain(
       ["list", "--repo", "acme/webapp", "--json"],
       ioList,
@@ -278,7 +280,7 @@ trusted = true
     };
     expect(listed.items).toHaveLength(2);
 
-    const badFlags = captureIo({ env, runTool });
+    const badFlags = captureIo({ env, runTool: gitOnlyRunTool });
     expect(
       await wtMain(
         ["ensure", "--repo", "acme/webapp", "--branch", "--json"],
@@ -300,7 +302,7 @@ trusted = true
     await gitSync(base, ["clone", origin, cloneDir]);
     const io = captureIo({
       env: { HOME: base, XDG_CONFIG_HOME: join(base, "cfg") },
-      runTool,
+      runTool: gitOnlyRunTool,
     });
     const ensured = await ensureWorktree(
       { branch: "fix/pr-9", checkout: cloneDir, kind: "branch", repo: REPO },

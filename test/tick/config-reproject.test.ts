@@ -9,6 +9,7 @@ import type {
 import type { RunTool, ToolResult } from "../../src/process.ts";
 import type { Sources, State } from "../../src/tick/types.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { captureIo, unexpectedTool } from "../support.ts";
 import {
   existsSync,
   mkdirSync,
@@ -25,7 +26,6 @@ import {
   workId,
 } from "../../src/contracts.ts";
 import { autoDispatch } from "../../src/tick/watch.ts";
-import { captureIo } from "../support.ts";
 import { join } from "node:path";
 import { readOverridesFromRegistry } from "../../src/overrides/store.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
@@ -263,12 +263,7 @@ function makeLaunchTool(
     if (head === "herdr-app") {
       return { kind: "ok", stderr: "", stdout: "" };
     }
-    return {
-      code: 1,
-      kind: "failed",
-      stderr: `unexpected ${argv.join(" ")}`,
-      stdout: "",
-    };
+    return unexpectedTool(argv, options);
   };
   return { launched, runTool };
 }

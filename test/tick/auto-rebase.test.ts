@@ -8,6 +8,7 @@ import type {
 } from "../../src/contracts.ts";
 import type { RunState, Sources, State } from "../../src/tick/types.ts";
 import { autoDispatch, runWatch } from "../../src/tick/watch.ts";
+import { captureIo, unexpectedTool } from "../support.ts";
 import { describe, expect, test } from "bun:test";
 import {
   mkdirSync,
@@ -24,7 +25,6 @@ import {
 } from "../../src/contracts.ts";
 import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
 import type { RunTool } from "../../src/process.ts";
-import { captureIo } from "../support.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
 import { plan } from "../../src/tick/plan.ts";
@@ -404,7 +404,7 @@ function createMockLaunchTool(repoDir: string): {
   readonly runTool: RunTool;
 } {
   const launched: (readonly string[])[] = [];
-  const runTool: RunTool = (argv) => {
+  const runTool: RunTool = (argv, options) => {
     if (argv[0] === "hc" && argv[1] === "ls") {
       return Promise.resolve({
         kind: "ok",
@@ -427,10 +427,16 @@ function createMockLaunchTool(repoDir: string): {
         stdout: JSON.stringify({ ok: true }),
       });
     }
+    if (argv[0] === "herdr-app") {
+      return Promise.resolve({
+        kind: "missing",
+        message: "herdr-app disabled in test",
+      });
+    }
     if (argv[0] === "git") {
       return realRunTool(argv, { cwd: repoDir, timeoutMs: 10_000 });
     }
-    return Promise.resolve({ kind: "ok", stderr: "", stdout: "{}" });
+    return unexpectedTool(argv, options);
   };
   return { launched, runTool };
 }
