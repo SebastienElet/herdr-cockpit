@@ -109,6 +109,7 @@ function toTicketPr(item: PullRequestItem): TicketPullRequest {
     mergeable: item.mergeable,
     number: item.number,
     review: item.review_decision,
+    state: item.state,
     unresolved_threads: item.unresolved_threads,
     url: item.url,
   };

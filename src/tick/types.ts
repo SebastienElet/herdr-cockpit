@@ -5,6 +5,7 @@ import type {
   Mergeable,
   ObservedReview,
   PullRequestItem,
+  PullRequestState,
   Repo,
   ReviewDecision,
   Sha,
@@ -58,6 +59,7 @@ interface TicketPullRequest {
   readonly head_sha: Sha;
   readonly ci: Ci;
   readonly review: ReviewDecision;
+  readonly state?: PullRequestState | undefined;
   readonly mergeable?: Mergeable | undefined;
   readonly unresolved_threads?: number | undefined;
 }

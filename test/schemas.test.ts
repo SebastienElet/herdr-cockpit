@@ -65,6 +65,7 @@ const loadTicket = (index: number): unknown => ({
     head_sha: sha(index),
     ci: "fail",
     review: "changes-needed",
+    state: "merged",
     mergeable: "conflicting",
     unresolved_threads: 2,
   },
@@ -210,6 +211,31 @@ describe("state.json schema", () => {
     expect(validateState(nextVersion)).toBe(false);
     expect(validateState({ ...stateFixture, extra: true })).toBe(false);
     expect(validateState({ ...stateFixture, reviews: shortSha })).toBe(false);
+  });
+
+  test("accepts tickets[].pr.state values open, merged, closed, remains backward-compatible without it, and rejects unknown values", () => {
+    const baseTicket = stateFixture.tickets.find(
+      (ticket) => ticket.pr !== null,
+    );
+    expect(baseTicket?.pr).not.toBeNull();
+    if (baseTicket === undefined || baseTicket.pr === null) {
+      throw new Error("expected ticket fixture with PR");
+    }
+    for (const prState of ["open", "merged", "closed"] as const) {
+      const candidate = {
+        ...stateFixture,
+        tickets: [{ ...baseTicket, pr: { ...baseTicket.pr, state: prState } }],
+      };
+      expect(
+        validateState(candidate),
+        JSON.stringify(validateState.errors),
+      ).toBe(true);
+    }
+    const invalidState = {
+      ...stateFixture,
+      tickets: [{ ...baseTicket, pr: { ...baseTicket.pr, state: "draft" } }],
+    };
+    expect(validateState(invalidState)).toBe(false);
   });
 });
 

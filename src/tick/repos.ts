@@ -200,11 +200,18 @@ function projectRepo(
         );
   const tickets = resolveMapped(
     entry.tickets,
-    (item): StateTicket => ({
-      ...item,
-      pr: context.snapshot.ticketPullRequests.get(item.work_id) ?? null,
-      run_id: context.runs.get(item.work_id)?.run_id ?? null,
-    }),
+    (item): StateTicket => {
+      const pr = context.snapshot.ticketPullRequests.get(item.work_id) ?? null;
+      return {
+        ...item,
+        pr,
+        run_id: context.runs.get(item.work_id)?.run_id ?? null,
+        state:
+          item.state === "ready" && pr?.state === "open"
+            ? "started"
+            : item.state,
+      };
+    },
     { items: byRepo(prev?.tickets), status: prevSources?.tracker },
   );
   return {
@@ -243,13 +250,7 @@ interface CandidateGates {
 }
 
 function isStrictlyAfter(candidateTs: Timestamp, cutoffTs: Timestamp): boolean {
-  const candidateMs = Date.parse(candidateTs);
-  const cutoffMs = Date.parse(cutoffTs);
-  return (
-    !Number.isNaN(candidateMs) &&
-    !Number.isNaN(cutoffMs) &&
-    candidateMs > cutoffMs
-  );
+  return Date.parse(candidateTs) > Date.parse(cutoffTs);
 }
 
 function ticketQueueable(
@@ -257,19 +258,19 @@ function ticketQueueable(
   runs: ReadonlyMap<string, RunRow>,
   gates: CandidateGates,
 ): boolean {
-  if (item.state !== "ready" || item.pr !== null) {
-    return false;
-  }
-  if (NON_QUEUEABLE_RUN_STATES.has(runs.get(item.work_id)?.state ?? "")) {
-    return false;
-  }
-  if (gates.unverifiedPullRequests?.has(item.work_id) === true) {
+  if (
+    item.state !== "ready" ||
+    item.pr !== null ||
+    NON_QUEUEABLE_RUN_STATES.has(runs.get(item.work_id)?.state ?? "") ||
+    gates.unverifiedPullRequests?.has(item.work_id) === true
+  ) {
     return false;
   }
   const closedPr = gates.closedPullRequests?.get(item.work_id);
-  return closedPr === undefined
-    ? true
-    : isStrictlyAfter(item.updated_at, closedPr.cutoff_at);
+  return (
+    closedPr === undefined ||
+    isStrictlyAfter(item.updated_at, closedPr.cutoff_at)
+  );
 }
 
 function candidates(

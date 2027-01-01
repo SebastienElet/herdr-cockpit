@@ -212,12 +212,14 @@ describe("cockpit-tick once --read-only", () => {
     const tracked = state.tickets.find(
       (item) => item.work_id === workId.githubIssue(WEBAPP, 17),
     );
+    expect(tracked?.state).toBe("started");
     expect(tracked?.pr).toEqual({
       ci: "fail",
       head_sha: PR_SHA,
       mergeable: "mergeable",
       number: 102,
       review: "pending",
+      state: "open",
       unresolved_threads: 0,
       url: `https://github.com/${WEBAPP}/pull/102`,
     });
