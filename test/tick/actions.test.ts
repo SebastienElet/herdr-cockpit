@@ -574,6 +574,81 @@ team = "PRJ"
     expect(argv[cwdIndex + 1]?.endsWith("/PRJ-123")).toBe(true);
   });
 
+  test("creates a dedicated worktree space via herdr-app when --space is omitted and closes the placeholder tab", async () => {
+    const { env, hybridTool, launchedArgvs, ticket, tool } =
+      await setupLaunchFixture();
+    const appCalls: (readonly string[])[] = [];
+    let adopted = false;
+    const withApp: RunTool = (argv, options) => {
+      if (argv[0] === "herdr-app") {
+        appCalls.push(argv);
+        if (argv[1] === "ls") {
+          const spaces = adopted
+            ? [
+                {
+                  folder: "/tmp/unused",
+                  id: "sp-wt",
+                  tabs: [
+                    { id: "tb-init", terminals: [{ terminal: "t0" }] },
+                    { id: "tb-agent", terminals: [{ terminal: "t77" }] },
+                  ],
+                },
+              ]
+            : [];
+          return Promise.resolve({
+            kind: "ok",
+            stderr: "",
+            stdout: JSON.stringify({ spaces }),
+          });
+        }
+        if (argv[1] === "do" && argv[2] === "space.new") {
+          return Promise.resolve({
+            kind: "ok",
+            stderr: "",
+            stdout: JSON.stringify({
+              space: "sp-wt",
+              tab: "tb-init",
+              terminal: "t0",
+            }),
+          });
+        }
+        if (argv[1] === "do" && argv[2] === "tab.close") {
+          return Promise.resolve({ kind: "ok", stderr: "", stdout: "{}" });
+        }
+      }
+      if (argv[0] === "hc" && argv[1] === "run") {
+        adopted = true;
+      }
+      return hybridTool(argv, options);
+    };
+    expect(
+      await tool(
+        ["launch", "--kind", "ticket", "--id", ticket.work_id],
+        captureIo({ env, runTool: withApp }),
+      ),
+    ).toBe(0);
+    const launchArgv = launchedArgvs[0] ?? [];
+    expect(launchArgv).toContain("herdr.space=sp-wt");
+    expect(launchArgv.some((arg) => arg.startsWith("herdr.tab="))).toBe(false);
+    expect(
+      appCalls.some(
+        (call) =>
+          call[1] === "do" &&
+          call[2] === "space.new" &&
+          (call[3] ?? "").includes('"#42"') &&
+          (call[3] ?? "").includes("/issue-42"),
+      ),
+    ).toBe(true);
+    expect(
+      appCalls.some(
+        (call) =>
+          call[1] === "do" &&
+          call[2] === "tab.close" &&
+          (call[3] ?? "").includes('"tb-init"'),
+      ),
+    ).toBe(true);
+  });
+
   test("reply enforces #1075 invariants: recovers interrupted sending and never overwrites applied", async () => {
     const base = mkdtempSync(join(tmpdir(), "tick-reply-"));
     const env = { HOME: base, XDG_CONFIG_HOME: base, XDG_STATE_HOME: base };

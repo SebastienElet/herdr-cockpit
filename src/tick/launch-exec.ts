@@ -1,11 +1,11 @@
 import { EXIT, timestamp } from "../contracts.ts";
 import type { LaunchCommand, ResolvedTarget } from "./launch-target.ts";
+import { type LaunchSpec, launchTerminal } from "./hc-actions.ts";
 import { reserveRun, updateRun } from "./run-store.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
 import type { Paths } from "../paths.ts";
 import { ensureWorktree } from "../wt/ensure.ts";
-import { launchTerminal } from "./hc-actions.ts";
 import { renderPrompt } from "../prompts/render.ts";
 import { withLock } from "../lock.ts";
 
@@ -88,12 +88,12 @@ function ensureForLaunch(
   return ensureWorktree(request, io, database);
 }
 
-async function spawnAndRecord(
+function buildLaunchSpec(
   context: LaunchContext,
   prepared: PreparedLaunch,
-): Promise<number> {
-  const { command, database, io, target } = context;
-  const spec = {
+): LaunchSpec {
+  const { command, target } = context;
+  return {
     cwd: prepared.worktree,
     labels: {
       kind: command.kind,
@@ -106,9 +106,17 @@ async function spawnAndRecord(
     },
     name: shortName(command.kind, target.nameKey),
     prompt: prepared.prompt,
+    spaceLabel: target.spaceLabel,
     template: templateFor(command, target),
   };
-  const launched = await launchTerminal(spec, io);
+}
+
+async function spawnAndRecord(
+  context: LaunchContext,
+  prepared: PreparedLaunch,
+): Promise<number> {
+  const { command, database, io } = context;
+  const launched = await launchTerminal(buildLaunchSpec(context, prepared), io);
   if (!launched.ok) {
     const state = launched.uncertain ? "uncertain" : "abandoned";
     updateRun(database, {

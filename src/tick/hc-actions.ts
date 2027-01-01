@@ -1,3 +1,4 @@
+import { cleanupInitialTab, resolveLaunchSpace } from "./herdr-app.ts";
 import type { Io } from "../tool.ts";
 import type { ToolResult } from "../process.ts";
 import { z } from "zod";
@@ -24,6 +25,7 @@ interface LaunchSpec {
   readonly template: string;
   readonly prompt: string;
   readonly labels: LaunchLabels;
+  readonly spaceLabel?: string | undefined;
 }
 
 type HcLaunchResult =
@@ -155,6 +157,7 @@ async function launchTerminal(
   spec: LaunchSpec,
   io: Io,
 ): Promise<HcLaunchResult> {
+  const targetSpace = await resolveLaunchSpace(spec, io);
   const argv = [
     "hc",
     "run",
@@ -165,7 +168,7 @@ async function launchTerminal(
     spec.cwd,
     "--name",
     spec.name,
-    ...buildLabelFlags(spec.labels),
+    ...buildLabelFlags(targetSpace.labels),
     "--",
     spec.template,
     spec.prompt,
@@ -181,6 +184,7 @@ async function launchTerminal(
   if (!parsed.success) {
     return { error: "hc run unexpected JSON", ok: false, uncertain: true };
   }
+  await cleanupInitialTab(targetSpace, parsed.data.address, io);
   const first = parsed.data.first_message;
   return {
     address: parsed.data.address,
