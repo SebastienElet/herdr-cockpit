@@ -39,6 +39,7 @@ interface RepoSnapshot {
   readonly repo: Repo;
   readonly config: EffectiveRepo;
   readonly reviews: Envelope<PullRequestItem>;
+  readonly myPullRequests?: Envelope<PullRequestItem> | undefined;
   readonly tickets: Envelope<TicketItem>;
 }
 
@@ -105,19 +106,29 @@ async function collectRepo(
   config: EffectiveRepo,
 ): Promise<RepoSnapshot> {
   const { io, sources } = context;
-  const [reviews, tickets] = await Promise.all([
+  const listMine = sources.listMyPullRequests;
+  const [reviews, myPullRequests, tickets] = await Promise.all([
     withBudget(
       `forge:${repo}`,
       () => sources.listReviews(repo, config, io),
       io,
     ),
+    listMine === undefined
+      ? Promise.resolve<Envelope<PullRequestItem> | null>(null)
+      : withBudget(`forge:${repo}`, () => listMine(repo, config, io), io),
     withBudget(
       `tracker:${repo}`,
       () => sources.listTickets(repo, config, io),
       io,
     ),
   ]);
-  return { config, repo, reviews, tickets };
+  return {
+    config,
+    ...(myPullRequests === null ? {} : { myPullRequests }),
+    repo,
+    reviews,
+    tickets,
+  };
 }
 
 function latestRuns(runs: readonly RunRow[]): RunRow[] {

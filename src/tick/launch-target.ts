@@ -3,7 +3,13 @@ import type {
   HistoryLookupContext,
   PreviousMergedPr,
 } from "./ticket-history.ts";
-import type { Repo, Sha, TicketItem, WorkId } from "../contracts.ts";
+import type {
+  PullRequestItem,
+  Repo,
+  Sha,
+  TicketItem,
+  WorkId,
+} from "../contracts.ts";
 import { defaultTicketBranch, inspectTicketHistory } from "./ticket-history.ts";
 import type { Database } from "bun:sqlite";
 import { EXIT } from "../contracts.ts";
@@ -142,6 +148,53 @@ async function resolveTicket(
   };
 }
 
+function formatFixReasons(item: PullRequestItem): string {
+  const reasons: string[] = [];
+  if (item.mergeable === "conflicting") {
+    reasons.push(
+      item.base_ref === undefined
+        ? "merge conflict"
+        : `merge conflict with ${item.base_ref}`,
+    );
+  }
+  if (item.unresolved_threads > 0) {
+    reasons.push(
+      item.unresolved_threads === 1
+        ? "1 unresolved review thread"
+        : `${item.unresolved_threads} unresolved review threads`,
+    );
+  }
+  if (item.ci === "fail") {
+    reasons.push("CI failing");
+  }
+  if (item.review_decision === "changes-needed") {
+    reasons.push("changes requested");
+  }
+  return reasons.length === 0 ? "none" : reasons.join(", ");
+}
+
+function pullRequestVariables(
+  branch: string,
+  item: PullRequestItem,
+  repo: Repo,
+): Readonly<Record<string, string>> {
+  return {
+    branch,
+    "ci.failing_checks": item.ci,
+    "fix.reasons": formatFixReasons(item),
+    "pr.base_ref": item.base_ref ?? "unknown",
+    "pr.ci": item.ci,
+    "pr.head_sha": item.head_sha,
+    "pr.mergeable": item.mergeable,
+    "pr.number": String(item.number),
+    "pr.review_decision": item.review_decision,
+    "pr.title": item.title,
+    "pr.unresolved_threads": String(item.unresolved_threads),
+    "pr.url": item.url,
+    repo,
+  };
+}
+
 async function resolvePullRequest(
   command: LaunchCommand,
   context: HistoryLookupContext,
@@ -165,19 +218,13 @@ async function resolvePullRequest(
       envelope.errors[0]?.message ?? `PR ${command.workId} unavailable`,
     );
   }
+  if (command.kind === "fix" && item.state !== "open") {
+    return failTarget(EXIT.conflict, `PR ${command.workId} is ${item.state}`);
+  }
   if (command.ifSha !== undefined && item.head_sha !== command.ifSha) {
     return failTarget(EXIT.conflict, `PR ${command.workId} head_sha mismatch`);
   }
   const branch = command.branch ?? item.head_ref ?? `pr-${item.number}`;
-  const variables = {
-    branch,
-    "ci.failing_checks": item.ci,
-    "pr.head_sha": item.head_sha,
-    "pr.number": String(item.number),
-    "pr.title": item.title,
-    "pr.url": item.url,
-    repo,
-  };
   return {
     branch,
     nameKey: `pr-${item.number}`,
@@ -187,7 +234,7 @@ async function resolvePullRequest(
     repoConfig,
     sha: item.head_sha,
     spaceLabel: `PR #${item.number}`,
-    variables,
+    variables: pullRequestVariables(branch, item, repo),
   };
 }
 

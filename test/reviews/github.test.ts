@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { failed, fakeTool, fixture, ok, repoOf, when } from "./support.ts";
-import { getGithub, listGithub, rollupCi } from "../../src/reviews/github.ts";
+import {
+  getGithub,
+  listGithub,
+  listMineGithub,
+  normalizeMergeable,
+  rollupCi,
+} from "../../src/reviews/github.ts";
+import type { ToolResult } from "../../src/process.ts";
 import { captureIo } from "../support.ts";
 import listedPullRequests from "../../fixtures/gh/pr-list-review-requested.json" with { type: "json" };
 
@@ -15,10 +22,53 @@ const viewer = (login: string): ReturnType<typeof when> =>
   when(["gh", "api", "user"], ok(JSON.stringify({ login })));
 const prList = (stdout: string): ReturnType<typeof when> =>
   when(["gh", "pr", "list"], ok(stdout));
+const threadsGraphql = (
+  byPr: Readonly<
+    Record<
+      number,
+      Readonly<{
+        nodes: readonly Readonly<{ isResolved: boolean }>[];
+        hasNextPage?: boolean;
+        endCursor?: string | null;
+      }>
+    >
+  >,
+): ReturnType<typeof when> =>
+  when(
+    ["gh", "api", "graphql"],
+    ok(
+      JSON.stringify({
+        data: {
+          repository: Object.fromEntries(
+            Object.entries(byPr).map(([num, data]) => [
+              `pr_${num}`,
+              {
+                reviewThreads: {
+                  nodes: data.nodes,
+                  pageInfo: {
+                    endCursor: data.endCursor ?? null,
+                    hasNextPage: data.hasNextPage ?? false,
+                  },
+                },
+              },
+            ]),
+          ),
+        },
+      }),
+    ),
+  );
+const noThreads = (numbers: readonly number[]): ReturnType<typeof when> =>
+  threadsGraphql(
+    Object.fromEntries(numbers.map((number) => [number, { nodes: [] }])),
+  );
 
 describe("GitHub review-requested pull requests", () => {
   test("normalise the captured gh pr list output", async () => {
-    const tool = fakeTool([viewer("fixture-me"), prList(listed)]);
+    const tool = fakeTool([
+      viewer("fixture-me"),
+      prList(listed),
+      noThreads([101]),
+    ]);
     const result = await listGithub(REPO, captureIo({ runTool: tool.runTool }));
     expect(result).toMatchObject({
       complete: true,
@@ -29,16 +79,19 @@ describe("GitHub review-requested pull requests", () => {
     expect(result.items).toMatchObject([
       {
         author: "fixture-alice",
+        base_ref: "main",
         ci: "pass",
         forge: "github",
         head_sha: HEAD,
         is_draft: false,
+        mergeable: "unknown",
         my_review: null,
         number: 101,
         repo: REPO,
         review_decision: "pending",
         state: "open",
         title: "Export the audit log as CSV",
+        unresolved_threads: 0,
         updated_at: "2026-12-31T11:11:12.000Z",
         url: "https://github.com/acme/webapp/pull/101",
         work_id: "github:acme/webapp/pull/101",
@@ -48,7 +101,11 @@ describe("GitHub review-requested pull requests", () => {
   });
 
   test("read the reviewed SHA from reviews, not latestReviews", async () => {
-    const tool = fakeTool([viewer("fixture-bob"), prList(listed)]);
+    const tool = fakeTool([
+      viewer("fixture-bob"),
+      prList(listed),
+      noThreads([101]),
+    ]);
     const result = await listGithub(REPO, captureIo({ runTool: tool.runTool }));
     expect(result.items[0]?.my_review).toMatchObject({
       observed_at: "2026-12-29T11:08:09.000Z",
@@ -116,7 +173,38 @@ describe("GitHub review-requested pull requests", () => {
       ...captured,
       number: index + 1,
     }));
-    const tool = fakeTool([viewer("fixture-me"), prList(JSON.stringify(many))]);
+    const tool = fakeTool([
+      viewer("fixture-me"),
+      prList(JSON.stringify(many)),
+      (argv): ToolResult | undefined => {
+        const isGraphql =
+          argv[0] === "gh" && argv[1] === "api" && argv[2] === "graphql";
+        if (!isGraphql) {
+          return undefined;
+        }
+        const query = argv.at(-1) ?? "";
+        const numbers = [...query.matchAll(/pr_(?<num>\d+):/gu)].map((match) =>
+          Number(match.groups?.num),
+        );
+        return ok(
+          JSON.stringify({
+            data: {
+              repository: Object.fromEntries(
+                numbers.map((number) => [
+                  `pr_${number}`,
+                  {
+                    reviewThreads: {
+                      nodes: [],
+                      pageInfo: { endCursor: null, hasNextPage: false },
+                    },
+                  },
+                ]),
+              ),
+            },
+          }),
+        );
+      },
+    ]);
     const result = await listGithub(REPO, captureIo({ runTool: tool.runTool }));
     expect(result.items).toHaveLength(LIST_CAP);
     expect(result).toMatchObject({
@@ -125,7 +213,7 @@ describe("GitHub review-requested pull requests", () => {
     });
   });
 
-  test("look up a tracked pull request with gh pr view", async () => {
+  test("look up a tracked pull request with gh pr view without GraphQL when merged", async () => {
     const merged = JSON.stringify({
       ...captured,
       closedAt: "2026-12-31T21:15:00Z",
@@ -144,10 +232,184 @@ describe("GitHub review-requested pull requests", () => {
     expect(result.items).toMatchObject([
       {
         closed_at: "2026-12-31T21:15:00.000Z",
+        mergeable: "unknown",
         merged_at: "2026-12-31T21:15:00.000Z",
         state: "merged",
+        unresolved_threads: 0,
       },
     ]);
+    expect(tool.calls.some((call) => call[2] === "graphql")).toBe(false);
+  });
+
+  test("lists author:@me open PRs with conflicting mergeable and unresolved Codex COMMENTED threads", async () => {
+    const conflictingWithCodex = JSON.stringify([
+      {
+        ...captured,
+        author: { login: "fixture-me" },
+        baseRefName: "main",
+        mergeStateStatus: "DIRTY",
+        mergeable: "CONFLICTING",
+        number: 205,
+        reviewDecision: "",
+        reviews: [
+          {
+            author: { login: "chatgpt-codex-connector" },
+            commit: { oid: HEAD },
+            state: "COMMENTED",
+            submittedAt: "2026-12-31T12:00:00Z",
+          },
+        ],
+      },
+    ]);
+    const tool = fakeTool([
+      viewer("fixture-me"),
+      prList(conflictingWithCodex),
+      threadsGraphql({
+        205: {
+          nodes: [
+            { isResolved: false },
+            { isResolved: true },
+            { isResolved: false },
+          ],
+        },
+      }),
+    ]);
+    const result = await listMineGithub(
+      REPO,
+      captureIo({ runTool: tool.runTool }),
+    );
+    expect(result.complete).toBe(true);
+    expect(tool.calls[1]).toContain("--author");
+    expect(tool.calls[1]).toContain("@me");
+    expect(result.items).toMatchObject([
+      {
+        base_ref: "main",
+        ci: "pass",
+        mergeable: "conflicting",
+        number: 205,
+        review_decision: "none",
+        unresolved_threads: 2,
+      },
+    ]);
+
+    const resolvedTool = fakeTool([
+      viewer("fixture-me"),
+      prList(conflictingWithCodex),
+      threadsGraphql({
+        205: {
+          nodes: [
+            { isResolved: true },
+            { isResolved: true },
+            { isResolved: true },
+          ],
+        },
+      }),
+    ]);
+    const afterResolve = await listMineGithub(
+      REPO,
+      captureIo({ runTool: resolvedTool.runTool }),
+    );
+    expect(afterResolve.complete).toBe(true);
+    expect(afterResolve.items[0]?.unresolved_threads).toBe(0);
+  });
+
+  test("keeps PR items and marks incomplete when GraphQL reviewThreads fails", async () => {
+    const tool = fakeTool([
+      viewer("fixture-me"),
+      prList(
+        JSON.stringify([
+          {
+            ...captured,
+            mergeStateStatus: "CLEAN",
+            mergeable: "MERGEABLE",
+          },
+        ]),
+      ),
+      when(["gh", "api", "graphql"], failed(1, "API rate limit exceeded")),
+    ]);
+    const result = await listMineGithub(
+      REPO,
+      captureIo({ runTool: tool.runTool }),
+    );
+    expect(result.complete).toBe(false);
+    expect(result.items).toMatchObject([
+      { mergeable: "mergeable", number: 101, unresolved_threads: 0 },
+    ]);
+    expect(result.errors).toMatchObject([
+      { code: "source", source: "forge:acme/webapp" },
+    ]);
+  });
+
+  test("paginates reviewThreads across pages when hasNextPage is true", async () => {
+    let pageCalls = 0;
+    const tool = fakeTool([
+      viewer("fixture-me"),
+      prList(listed),
+      (argv): ToolResult | undefined =>
+        argv[0] === "gh" && argv[1] === "api" && argv[2] === "graphql"
+          ? (
+              (pageCalls += 1),
+              pageCalls === 1
+                ? ok(
+                    JSON.stringify({
+                      data: {
+                        repository: {
+                          pr_101: {
+                            reviewThreads: {
+                              nodes: [
+                                { isResolved: false },
+                                { isResolved: true },
+                              ],
+                              pageInfo: {
+                                endCursor: "cursor-1",
+                                hasNextPage: true,
+                              },
+                            },
+                          },
+                        },
+                      },
+                    }),
+                  )
+                : ok(
+                    JSON.stringify({
+                      data: {
+                        repository: {
+                          pullRequest: {
+                            reviewThreads: {
+                              nodes: [
+                                { isResolved: false },
+                                { isResolved: false },
+                              ],
+                              pageInfo: { endCursor: null, hasNextPage: false },
+                            },
+                          },
+                        },
+                      },
+                    }),
+                  )
+            )
+          : undefined,
+    ]);
+    const result = await listGithub(REPO, captureIo({ runTool: tool.runTool }));
+    expect(result.complete).toBe(true);
+    expect(result.items[0]?.unresolved_threads).toBe(3);
+    expect(pageCalls).toBe(2);
+  });
+});
+
+describe("GitHub mergeable normalization", () => {
+  test("maps conflicting, dirty, mergeable, clean and unknown states", () => {
+    expect(normalizeMergeable("CONFLICTING", "DIRTY")).toBe("conflicting");
+    expect(normalizeMergeable("CONFLICTING", "BLOCKED")).toBe("conflicting");
+    expect(normalizeMergeable("UNKNOWN", "DIRTY")).toBe("conflicting");
+    expect(normalizeMergeable("MERGEABLE", "CLEAN")).toBe("mergeable");
+    expect(normalizeMergeable("MERGEABLE", "BLOCKED")).toBe("mergeable");
+    expect(normalizeMergeable("UNKNOWN", "CLEAN")).toBe("mergeable");
+    expect(normalizeMergeable("UNKNOWN", "HAS_HOOKS")).toBe("mergeable");
+    expect(normalizeMergeable("UNKNOWN", "UNSTABLE")).toBe("mergeable");
+    expect(normalizeMergeable("UNKNOWN", "UNKNOWN")).toBe("unknown");
+    expect(normalizeMergeable("UNKNOWN", "BEHIND")).toBe("unknown");
+    expect(normalizeMergeable(null, null)).toBe("unknown");
   });
 });
 
