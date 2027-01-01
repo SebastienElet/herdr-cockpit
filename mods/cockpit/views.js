@@ -30,13 +30,16 @@ import {
   isReviewActionable,
   isRunActive,
   isSourceDown,
+  launchConfirmLabel,
   myPrFixLaunchBlockReason,
   oneLine,
   prFixReasons,
+  promptPreviewFallbackLabel,
   resolveQueueLaunch,
   reviewLaunchBlockReason,
   shortRepo,
   shortSha,
+  templateDisplayName,
   ticketLaunchBlockReason,
 } from "./model.js";
 
@@ -487,6 +490,9 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
   const locale = ui?.locale ?? DEFAULT_LOCALE;
   const blocked = Boolean(drawer.blockReason);
   const busy = ui.busyAction === drawer.actionKey;
+  const promptExpanded = Boolean(drawer.promptExpanded);
+  const isFallback = drawer.previewStatus === "fallback";
+  const isLoadingPreview = drawer.previewStatus === "loading";
   return drawerBox(t, "launch-drawer", t.input)
     .child(
       h_flex()
@@ -527,8 +533,12 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
         )
         .children(
           TEMPLATES.map((tpl) =>
-            chipButton(t, `tpl-${tpl}`, tpl, drawer.template === tpl, (cx) =>
-              handlers.setDrawerTemplate(tpl, cx),
+            chipButton(
+              t,
+              `tpl-${tpl}`,
+              templateDisplayName(tpl),
+              drawer.template === tpl,
+              (cx) => handlers.setDrawerTemplate(tpl, cx),
             ),
           ),
         ),
@@ -536,22 +546,33 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
     .child(
       v_flex()
         .p(9)
-        .gap(5)
+        .gap(6)
         .rounded(6)
         .bg(t.background)
         .border_1()
         .border_color(t.border)
         .child(
           h_flex()
+            .id("drawer-prompt-toggle")
+            .gap(6)
             .items_center()
-            .justify_between()
+            .cursor_pointer()
+            .on_click((_e, cx) => handlers.toggleDrawerPrompt(cx))
             .child(
               div()
-                .text_size(10.5)
+                .text_size(11)
                 .text_color(t.dim)
-                .truncate()
-                .child(drawer.promptPath),
+                .flex_none()
+                .child(promptExpanded ? "▾" : "▸"),
             )
+            .child(
+              div()
+                .text_size(11)
+                .font_medium()
+                .text_color(t.muted)
+                .child(msg(locale, "launch.prompt")),
+            )
+            .child(div().flex_1())
             .child(
               actionButton(
                 t,
@@ -562,12 +583,34 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
               ),
             ),
         )
-        .child(
-          div()
-            .text_size(11.5)
-            .line_height(1.4)
-            .text_color(t.muted)
-            .child(drawer.preview),
+        .when(isFallback, (box) =>
+          box.child(
+            div()
+              .text_size(10.5)
+              .text_color(t.working)
+              .child(promptPreviewFallbackLabel(locale)),
+          ),
+        )
+        .when(promptExpanded, (box) =>
+          box
+            .child(
+              div()
+                .text_size(10.5)
+                .text_color(t.dim)
+                .truncate()
+                .child(drawer.promptPath),
+            )
+            .child(
+              div()
+                .text_size(11.5)
+                .line_height(1.4)
+                .text_color(isLoadingPreview ? t.dim : t.muted)
+                .child(
+                  isLoadingPreview
+                    ? msg(locale, "launch.promptLoading")
+                    : (drawer.preview ?? ""),
+                ),
+            ),
         ),
     )
     .when(blocked, (el) =>
@@ -587,9 +630,7 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
           actionButton(
             t,
             "drawer-confirm",
-            busy
-              ? msg(locale, "launch.launching")
-              : msg(locale, "common.confirm"),
+            launchConfirmLabel(drawer.template, busy, locale),
             blocked || busy,
             (cx) => handlers.confirmLaunch(cx),
             true,

@@ -15,6 +15,12 @@ export const TABS = getTabs(DEFAULT_LOCALE);
 
 export const TEMPLATES = ["agy", "codex", "claude"];
 
+export const TEMPLATE_LABELS = {
+  agy: "Agy",
+  codex: "Codex",
+  claude: "Claude",
+};
+
 export const CATEGORY_ORDER = [
   "decision",
   "human_action",
@@ -810,6 +816,109 @@ export function defaultProductConfirmNote(
   return optionKey
     ? msg(locale, "product.optionSelected", { key: optionKey })
     : "";
+}
+
+export function templateDisplayName(template) {
+  const raw = cleanText(template);
+  if (!raw) return "";
+  const known = TEMPLATE_LABELS[raw.toLowerCase()];
+  if (known) return known;
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+export function launchConfirmLabel(
+  template,
+  busy = false,
+  locale = DEFAULT_LOCALE,
+) {
+  if (busy) return msg(locale, "launch.launching");
+  const name = templateDisplayName(template);
+  return name
+    ? msg(locale, "launch.launchAgent", { agent: name })
+    : msg(locale, "launch.launch");
+}
+
+export function promptPreviewFallbackLabel(locale = DEFAULT_LOCALE) {
+  return msg(locale, "launch.promptFallback");
+}
+
+export function createLaunchDrawer(spec, defaultPromptPath) {
+  return {
+    ...spec,
+    template: spec.template || "agy",
+    promptPath: defaultPromptPath,
+    promptExpanded: false,
+    previewStatus: "loading",
+    preview: null,
+    previewError: null,
+  };
+}
+
+export function promptPreviewArgs(spec) {
+  if (!spec?.kind || !spec?.workId) return null;
+  const args = ["preview-prompt", "--kind", spec.kind, "--id", spec.workId];
+  if (typeof spec.branch === "string" && spec.branch.length > 0) {
+    args.push("--branch", spec.branch);
+  }
+  return args;
+}
+
+export function parsePromptPreviewOutput(stdout) {
+  if (typeof stdout !== "string" || stdout.trim().length === 0) return null;
+  try {
+    const data = JSON.parse(stdout);
+    if (
+      !data ||
+      typeof data !== "object" ||
+      data.v !== 1 ||
+      typeof data.prompt !== "string" ||
+      data.prompt.length === 0
+    ) {
+      return null;
+    }
+    return {
+      branch:
+        typeof data.branch === "string" && data.branch.length > 0
+          ? data.branch
+          : null,
+      entrySkill:
+        typeof data.entry_skill === "string" && data.entry_skill.length > 0
+          ? data.entry_skill
+          : null,
+      prompt: data.prompt,
+      sourcePath:
+        typeof data.source_path === "string" && data.source_path.length > 0
+          ? data.source_path
+          : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function applyPromptPreviewResult(drawer, result) {
+  if (!drawer || !result) return drawer;
+  return {
+    ...drawer,
+    promptPath: result.sourcePath ?? drawer.promptPath,
+    previewStatus: "ready",
+    preview: result.prompt,
+    previewError: null,
+  };
+}
+
+export function applyPromptPreviewFallback(
+  drawer,
+  fallbackText,
+  errorMessage = null,
+) {
+  if (!drawer) return drawer;
+  return {
+    ...drawer,
+    previewStatus: "fallback",
+    preview: buildPromptPreview(fallbackText, drawer.kind, drawer.target),
+    previewError: errorMessage ? oneLine(errorMessage, 140) : null,
+  };
 }
 
 export function buildPromptPreview(templateText, kind, target) {

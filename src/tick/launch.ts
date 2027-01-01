@@ -1,14 +1,21 @@
+import {
+  type ReadyTarget,
+  executeLaunch,
+  renderLaunchPrompt,
+  withLaunchLock,
+} from "./launch-exec.ts";
 import { checkCapacity, resolveLaunchTarget } from "./launch-target.ts";
 import { effectiveConfig, readOverrides } from "../overrides/store.ts";
-import { executeLaunch, withLaunchLock } from "./launch-exec.ts";
+import { openRegistry, openRegistryReadOnly } from "../registry.ts";
 import { EXIT } from "../contracts.ts";
 import type { Io } from "../tool.ts";
 import type { LaunchCommand } from "./launch-target.ts";
 import type { Sources } from "./types.ts";
 import { collectAgents } from "./hc.ts";
 import { loadConfig } from "../config.ts";
-import { openRegistry } from "../registry.ts";
 import { resolvePaths } from "../paths.ts";
+
+const PREVIEW_RUN_ID = "<run_id>";
 
 function runLaunch(
   command: LaunchCommand,
@@ -56,4 +63,78 @@ function runLaunch(
   });
 }
 
-export { runLaunch };
+function writePreviewPrompt(
+  input: Readonly<{
+    command: LaunchCommand;
+    stateDirectory: string;
+    target: ReadyTarget;
+  }>,
+  io: Io,
+): number {
+  const { command, stateDirectory, target } = input;
+  const promptResult = renderLaunchPrompt({
+    environment: io.env,
+    kind: command.kind,
+    runId: PREVIEW_RUN_ID,
+    stateDirectory,
+    target,
+  });
+  if (!promptResult.ok) {
+    io.err(`cockpit-tick: ${promptResult.error}\n`);
+    return EXIT.usage;
+  }
+  const payload = {
+    branch: target.branch,
+    entry_skill: promptResult.entrySkill,
+    kind: command.kind,
+    previous_merged_pr: target.previousMergedPr ?? null,
+    prompt: promptResult.prompt,
+    repo: target.repo,
+    source_path: promptResult.sourcePath,
+    v: 1,
+    work_id: command.workId,
+  };
+  io.out(`${JSON.stringify(payload)}\n`);
+  return EXIT.ok;
+}
+
+async function runLaunchPreview(
+  command: LaunchCommand,
+  sources: Sources,
+  io: Io,
+): Promise<number> {
+  const paths = resolvePaths(io.env);
+  const loaded = loadConfig(paths.config);
+  if (!loaded.ok) {
+    io.err(`cockpit-tick: ${loaded.error}\n`);
+    return EXIT.usage;
+  }
+  const database = openRegistryReadOnly(paths.registry);
+  try {
+    const overrides =
+      database === null ? new Map<string, unknown>() : readOverrides(database);
+    const effective = effectiveConfig(loaded.config, overrides);
+    const target = await resolveLaunchTarget(
+      command,
+      {
+        database: database ?? undefined,
+        effective,
+        sources,
+        stateDirectory: paths.stateDirectory,
+      },
+      io,
+    );
+    if (!target.ok) {
+      io.err(`cockpit-tick: ${target.error}\n`);
+      return target.code;
+    }
+    return writePreviewPrompt(
+      { command, stateDirectory: paths.stateDirectory, target },
+      io,
+    );
+  } finally {
+    database?.close();
+  }
+}
+
+export { runLaunch, runLaunchPreview };
