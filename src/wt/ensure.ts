@@ -12,6 +12,7 @@ import { reviewSlug, slug, worktreeRoot } from "./convention.ts";
 import type { Database } from "bun:sqlite";
 import type { GitResult } from "./git.ts";
 import type { Io } from "../tool.ts";
+import { deletePruneFailure } from "./prune-store.ts";
 import { join } from "node:path";
 import { timestamp } from "../contracts.ts";
 
@@ -66,17 +67,23 @@ function recordWorktree(
   }>,
   io: Io,
 ): void {
+  const resolved = canonical(entry.path);
   database
-    .query(
-      "INSERT INTO worktrees (canonical_path, repo, work_key, branch_or_sha, created_at, finished_at) VALUES (?, ?, ?, ?, ?, NULL) ON CONFLICT (canonical_path) DO UPDATE SET work_key = excluded.work_key, branch_or_sha = excluded.branch_or_sha, finished_at = NULL",
-    )
-    .run(
-      canonical(entry.path),
-      entry.repo,
-      entry.workKey,
-      entry.branchOrSha,
-      timestamp(io.now()),
-    );
+    .transaction(() => {
+      database
+        .query(
+          "INSERT INTO worktrees (canonical_path, repo, work_key, branch_or_sha, created_at, finished_at) VALUES (?, ?, ?, ?, ?, NULL) ON CONFLICT (canonical_path) DO UPDATE SET work_key = excluded.work_key, branch_or_sha = excluded.branch_or_sha, finished_at = NULL",
+        )
+        .run(
+          resolved,
+          entry.repo,
+          entry.workKey,
+          entry.branchOrSha,
+          timestamp(io.now()),
+        );
+      deletePruneFailure(database, resolved);
+    })
+    .immediate();
 }
 
 async function addReview(context: AddContext, sha: Sha): Promise<GitResult> {
