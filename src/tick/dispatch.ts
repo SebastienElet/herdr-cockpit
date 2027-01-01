@@ -1,6 +1,13 @@
 import { EXIT, parseRepo, parseSha, workId } from "../contracts.ts";
 import type { Sha, WorkId } from "../contracts.ts";
-import { runClose, runDismiss, runInterrupt, runReply } from "./actions.ts";
+import {
+  parseRestorableRunState,
+  runClose,
+  runDismiss,
+  runInterrupt,
+  runReply,
+  runRestore,
+} from "./actions.ts";
 import type { Io } from "../tool.ts";
 import type { Sources } from "./types.ts";
 import { dispatchArbitrate } from "../arbitrate/dispatch.ts";
@@ -11,10 +18,11 @@ const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
        cockpit-tick watch [--interval-seconds <n>] [--prune-interval-seconds <n>]
        cockpit-tick launch --kind <ticket|review> --id <work_id> [--template <name>] [--if-updated-at <ts> | --if-sha <sha>] [--space <id>] [--tab <id>] [--branch <b>]
        cockpit-tick fix --id <pr_work_id> --if-sha <sha> [--template <name>] [--space <id>] [--tab <id>] [--branch <b>]
-       cockpit-tick close --terminal <t> --fingerprint <fp> [--state <abandoned|to_resume>]
+       cockpit-tick close --terminal <t> --fingerprint <fp> [--state <abandoned|to_resume>] [--defer-terminal]
        cockpit-tick dismiss --fingerprint <fp>
        cockpit-tick reply --id <item_id> --terminal <t> --fingerprint <fp> --answer <text> [--confirm-retry]
-       cockpit-tick interrupt --terminal <t> --fingerprint <fp>
+       cockpit-tick interrupt --terminal <t> --fingerprint <fp> [--defer-terminal]
+       cockpit-tick restore --run <run_id> --state <state> [--fingerprint <fp>]
        cockpit-tick arbitrate --repo <owner/name> --mode <prepare|full_auto> [--template <name>] [--space <id>] [--tab <id>]
        cockpit-tick decide|defer --id <D001> --if-revision <rev> --note <text> [--option <key>]
        cockpit-tick triage --action <assign|close> --id <github_issue_work_id>
@@ -24,17 +32,9 @@ const GITHUB_WORK =
   /^github:(?<repo>[^/]+\/[^/]+)\/(?<kind>issues|pull)\/(?<num>[1-9][0-9]*)$/u;
 const BITBUCKET_WORK =
   /^bitbucket:(?<repo>[^/]+\/[^/]+)\/pull-requests\/(?<num>[1-9][0-9]*)$/u;
+const GITHUB_ISSUE_WORK =
+  /^github:(?<repo>[^/]+\/[^/]+)\/issues\/(?<num>[1-9][0-9]*)$/u;
 
-const LAUNCH_VALUE_FLAGS = new Set([
-  "--kind",
-  "--id",
-  "--template",
-  "--if-updated-at",
-  "--if-sha",
-  "--space",
-  "--tab",
-  "--branch",
-]);
 const FIX_VALUE_FLAGS = new Set([
   "--id",
   "--template",
@@ -43,7 +43,13 @@ const FIX_VALUE_FLAGS = new Set([
   "--tab",
   "--branch",
 ]);
+const LAUNCH_VALUE_FLAGS = new Set([
+  "--kind",
+  "--if-updated-at",
+  ...FIX_VALUE_FLAGS,
+]);
 const CLOSE_VALUE_FLAGS = new Set(["--terminal", "--fingerprint", "--state"]);
+const DEFER_BOOL_FLAGS = new Set(["--defer-terminal"]);
 const DISMISS_VALUE_FLAGS = new Set(["--fingerprint"]);
 const REPLY_VALUE_FLAGS = new Set([
   "--id",
@@ -53,9 +59,13 @@ const REPLY_VALUE_FLAGS = new Set([
 ]);
 const REPLY_BOOL_FLAGS = new Set(["--confirm-retry"]);
 const INTERRUPT_VALUE_FLAGS = new Set(["--terminal", "--fingerprint"]);
+const RESTORE_VALUE_FLAGS = new Set(["--run", "--state", "--fingerprint"]);
 const TRIAGE_VALUE_FLAGS = new Set(["--action", "--id"]);
-const GITHUB_ISSUE_WORK =
-  /^github:(?<repo>[^/]+\/[^/]+)\/issues\/(?<num>[1-9][0-9]*)$/u;
+
+function usageError(io: Io): Promise<number> {
+  io.err(ACTIONS_USAGE);
+  return Promise.resolve(EXIT.usage);
+}
 
 function parseFlags(
   argv: readonly string[],
@@ -120,10 +130,7 @@ function parseWorkId(raw: string | undefined): WorkId | null {
 function parseShaOption(
   value: string | undefined,
 ): Sha | undefined | "invalid" {
-  if (value === undefined) {
-    return undefined;
-  }
-  return parseSha(value) ?? "invalid";
+  return value === undefined ? undefined : (parseSha(value) ?? "invalid");
 }
 
 function dispatchLaunch(
@@ -140,8 +147,7 @@ function dispatchLaunch(
     verb === "fix" ? FIX_VALUE_FLAGS : LAUNCH_VALUE_FLAGS,
   );
   if (parsed === null) {
-    io.err(ACTIONS_USAGE);
-    return Promise.resolve(EXIT.usage);
+    return usageError(io);
   }
   const kind = verb === "fix" ? "fix" : parsed.get("--kind");
   const parsedId = parseWorkId(parsed.get("--id"));
@@ -151,8 +157,7 @@ function dispatchLaunch(
     parsedId === null ||
     sha === "invalid"
   ) {
-    io.err(ACTIONS_USAGE);
-    return Promise.resolve(EXIT.usage);
+    return usageError(io);
   }
   return runLaunch(
     {
@@ -171,30 +176,26 @@ function dispatchLaunch(
 }
 
 function dispatchClose(flags: readonly string[], io: Io): Promise<number> {
-  const parsed = parseFlags(flags, CLOSE_VALUE_FLAGS);
+  const parsed = parseFlags(flags, CLOSE_VALUE_FLAGS, DEFER_BOOL_FLAGS);
   const terminal = parsed?.get("--terminal") ?? "";
   const fingerprint = parsed?.get("--fingerprint") ?? "";
   const rawState = parsed?.get("--state") ?? "abandoned";
-  if (
-    parsed === null ||
+  const deferTerminal = parsed?.has("--defer-terminal") ?? false;
+  return parsed === null ||
     terminal === "" ||
     fingerprint === "" ||
-    (rawState !== "abandoned" && rawState !== "to_resume")
-  ) {
-    io.err(ACTIONS_USAGE);
-    return Promise.resolve(EXIT.usage);
-  }
-  return runClose({ fingerprint, state: rawState, terminal }, io);
+    (rawState !== "abandoned" && rawState !== "to_resume") ||
+    (deferTerminal && rawState !== "abandoned")
+    ? usageError(io)
+    : runClose({ deferTerminal, fingerprint, state: rawState, terminal }, io);
 }
 
 function dispatchDismiss(flags: readonly string[], io: Io): Promise<number> {
   const parsed = parseFlags(flags, DISMISS_VALUE_FLAGS);
   const fingerprint = parsed?.get("--fingerprint") ?? "";
-  if (parsed === null || fingerprint === "") {
-    io.err(ACTIONS_USAGE);
-    return Promise.resolve(EXIT.usage);
-  }
-  return runDismiss({ fingerprint }, io);
+  return parsed === null || fingerprint === ""
+    ? usageError(io)
+    : runDismiss({ fingerprint }, io);
 }
 
 function dispatchReply(flags: readonly string[], io: Io): Promise<number> {
@@ -202,37 +203,49 @@ function dispatchReply(flags: readonly string[], io: Io): Promise<number> {
   const itemId = parsed?.get("--id") ?? "";
   const terminal = parsed?.get("--terminal") ?? "";
   const fingerprint = parsed?.get("--fingerprint") ?? "";
-  const answer = parsed?.get("--answer") ?? "";
-  if (
-    parsed === null ||
+  return parsed === null ||
     itemId === "" ||
     terminal === "" ||
     fingerprint === ""
-  ) {
-    io.err(ACTIONS_USAGE);
-    return Promise.resolve(EXIT.usage);
-  }
-  return runReply(
-    {
-      answer,
-      confirmRetry: parsed.has("--confirm-retry"),
-      fingerprint,
-      itemId,
-      terminal,
-    },
-    io,
-  );
+    ? usageError(io)
+    : runReply(
+        {
+          answer: parsed.get("--answer") ?? "",
+          confirmRetry: parsed.has("--confirm-retry"),
+          fingerprint,
+          itemId,
+          terminal,
+        },
+        io,
+      );
 }
 
 function dispatchInterrupt(flags: readonly string[], io: Io): Promise<number> {
-  const parsed = parseFlags(flags, INTERRUPT_VALUE_FLAGS);
+  const parsed = parseFlags(flags, INTERRUPT_VALUE_FLAGS, DEFER_BOOL_FLAGS);
   const terminal = parsed?.get("--terminal") ?? "";
   const fingerprint = parsed?.get("--fingerprint") ?? "";
-  if (parsed === null || terminal === "" || fingerprint === "") {
-    io.err(ACTIONS_USAGE);
-    return Promise.resolve(EXIT.usage);
-  }
-  return runInterrupt({ fingerprint, terminal }, io);
+  return parsed === null || terminal === "" || fingerprint === ""
+    ? usageError(io)
+    : runInterrupt(
+        {
+          deferTerminal: parsed.has("--defer-terminal"),
+          fingerprint,
+          terminal,
+        },
+        io,
+      );
+}
+
+function dispatchRestore(flags: readonly string[], io: Io): Promise<number> {
+  const parsed = parseFlags(flags, RESTORE_VALUE_FLAGS);
+  const runId = parsed?.get("--run") ?? "";
+  const state = parseRestorableRunState(parsed?.get("--state") ?? "");
+  return parsed === null || runId === "" || state === null
+    ? usageError(io)
+    : runRestore(
+        { fingerprint: parsed.get("--fingerprint"), runId, state },
+        io,
+      );
 }
 
 function dispatchTriage(flags: readonly string[], io: Io): Promise<number> {
@@ -241,21 +254,28 @@ function dispatchTriage(flags: readonly string[], io: Io): Promise<number> {
   const groups = GITHUB_ISSUE_WORK.exec(parsed?.get("--id") ?? "")?.groups;
   const repo = parseRepo(groups?.repo ?? "");
   const number = Number(groups?.num ?? "0");
-  if (
-    parsed === null ||
+  return parsed === null ||
     (action !== "assign" && action !== "close") ||
     repo === null ||
     !Number.isInteger(number) ||
     number < 1
-  ) {
-    io.err(ACTIONS_USAGE);
-    return Promise.resolve(EXIT.usage);
-  }
-  return runTriage(
-    { action, number, repo, workId: workId.githubIssue(repo, number) },
-    io,
-  );
+    ? usageError(io)
+    : runTriage(
+        { action, number, repo, workId: workId.githubIssue(repo, number) },
+        io,
+      );
 }
+
+const ACTION_HANDLERS: Readonly<
+  Record<string, (flags: readonly string[], io: Io) => Promise<number>>
+> = {
+  close: dispatchClose,
+  dismiss: dispatchDismiss,
+  interrupt: dispatchInterrupt,
+  reply: dispatchReply,
+  restore: dispatchRestore,
+  triage: dispatchTriage,
+};
 
 function dispatchTickAction(
   verb: string,
@@ -266,27 +286,10 @@ function dispatchTickAction(
   if (verb === "launch" || verb === "fix") {
     return dispatchLaunch({ flags, sources, verb }, io);
   }
-  if (verb === "close") {
-    return dispatchClose(flags, io);
-  }
-  if (verb === "dismiss") {
-    return dispatchDismiss(flags, io);
-  }
-  if (verb === "reply") {
-    return dispatchReply(flags, io);
-  }
-  if (verb === "interrupt") {
-    return dispatchInterrupt(flags, io);
-  }
-  if (verb === "triage") {
-    return dispatchTriage(flags, io);
-  }
-  const arbitrate = dispatchArbitrate(verb, flags, io);
-  if (arbitrate !== null) {
-    return arbitrate;
-  }
-  io.err(ACTIONS_USAGE);
-  return Promise.resolve(EXIT.usage);
+  const handler = ACTION_HANDLERS[verb];
+  return handler === undefined
+    ? (dispatchArbitrate(verb, flags, io) ?? usageError(io))
+    : handler(flags, io);
 }
 
 export { ACTIONS_USAGE, dispatchTickAction };

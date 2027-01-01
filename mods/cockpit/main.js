@@ -19,8 +19,11 @@ import {
 } from "herdr";
 import {
   TABS,
+  UNDO_WINDOW_MS,
   applyOptimisticConfig,
+  applyPendingStops,
   arbitrateBlockReason,
+  buildPendingStopEntry,
   buildPromptPreview,
   buildViewModel,
   defaultProductConfirmNote,
@@ -36,6 +39,7 @@ import {
   prWorkIdForTicket,
   resolveQueueLaunch,
   reviewLaunchBlockReason,
+  shouldRestoreOnUndo,
   ticketLaunchBlockReason,
 } from "./model.js";
 import {
@@ -85,6 +89,9 @@ export default class Cockpit extends View {
     this.busyAction = null;
     this.busyConfig = null;
     this.pendingConfig = null;
+    this.pendingUndo = null;
+    this.pendingUndoSeq = 0;
+    this.finalizingStops = [];
     this.actionNotice = null;
     this.replyingFp = null;
     this.productConfirm = null;
@@ -123,6 +130,19 @@ export default class Cockpit extends View {
     this.closed = true;
     this.stopWatcher();
     this.replyInput?.release?.();
+    const pending = this.pendingUndo;
+    this.pendingUndo = null;
+    if (pending) {
+      pending.timer?.cancel?.();
+      pending.timer = null;
+      if (pending.status === "staging") {
+        pending.finalizeImmediately = true;
+        await pending.stagePromise?.catch(() => null);
+      } else if (pending.status === "pending") {
+        pending.status = "finalizing";
+        await this.execFinalize(pending, null);
+      }
+    }
   }
 
   stopWatcher() {
@@ -194,7 +214,14 @@ export default class Cockpit extends View {
   }
 
   effectiveState() {
-    return applyOptimisticConfig(this.parsed.state, this.pendingConfig);
+    const withConfig = applyOptimisticConfig(
+      this.parsed.state,
+      this.pendingConfig,
+    );
+    return applyPendingStops(withConfig, [
+      this.pendingUndo,
+      ...this.finalizingStops,
+    ]);
   }
 
   async readStateOnce() {
@@ -772,30 +799,307 @@ export default class Cockpit extends View {
     return (this.parsed.state?.sources?.hc?.ok ?? false) === false;
   }
 
+  beginUndoableStop(kind, terminalId, fingerprint, cx) {
+    if (
+      this.closed ||
+      checking() ||
+      this.busyAction ||
+      !terminalId ||
+      !fingerprint ||
+      this.isHcDown()
+    ) {
+      return;
+    }
+    if (this.pendingUndo) {
+      const sameTarget =
+        this.pendingUndo.terminalId === terminalId &&
+        this.pendingUndo.fingerprint === fingerprint &&
+        this.pendingUndo.status !== "undoing";
+      if (sameTarget) return;
+      this.flushPendingUndo(this.pendingUndo, cx);
+    }
+    const entry = {
+      ...buildPendingStopEntry({
+        id: ++this.pendingUndoSeq,
+        kind,
+        terminalId,
+        fingerprint,
+        state: this.parsed.state,
+        nowMs: Date.now(),
+      }),
+      timer: null,
+      finalizeImmediately: false,
+      stagePromise: null,
+    };
+    this.pendingUndo = entry;
+    this.actionNotice = null;
+    cx.notify();
+
+    const stageArgs =
+      kind === "interrupt"
+        ? [
+            "interrupt",
+            "--terminal",
+            terminalId,
+            "--fingerprint",
+            fingerprint,
+            "--defer-terminal",
+          ]
+        : [
+            "close",
+            "--terminal",
+            terminalId,
+            "--fingerprint",
+            fingerprint,
+            "--state",
+            "abandoned",
+            "--defer-terminal",
+          ];
+
+    let resolveStage = null;
+    entry.stagePromise = new Promise((resolve) => {
+      resolveStage = () => resolve(undefined);
+    });
+    cx.spawn(async (asyncCx) => {
+      try {
+        const res = await exec("cockpit-tick", stageArgs, {
+          timeout: ACTION_TIMEOUT_MS,
+        });
+        if (res.code !== 0) {
+          if (this.pendingUndo === entry) this.pendingUndo = null;
+          this.finalizingStops = this.finalizingStops.filter(
+            (item) => item !== entry,
+          );
+          if (!this.closed) {
+            this.setNotice(
+              res.code === 6 ? "warn" : "error",
+              res.stderr ||
+                res.stdout ||
+                `cockpit-tick ${kind} code ${res.code}`,
+            );
+            asyncCx.notify();
+          }
+          return;
+        }
+        try {
+          entry.staged = JSON.parse(res.stdout);
+        } catch {
+          entry.staged = null;
+        }
+        if (entry.status === "undoing") {
+          await this.execRestore(entry, asyncCx);
+          return;
+        }
+        if (this.closed || entry.finalizeImmediately) {
+          entry.status = "finalizing";
+          if (this.pendingUndo === entry) this.pendingUndo = null;
+          await this.execFinalize(entry, this.closed ? null : asyncCx);
+          return;
+        }
+        entry.status = "pending";
+        entry.expiresAt = Date.now() + UNDO_WINDOW_MS;
+        entry.timer = asyncCx.timer.after(UNDO_WINDOW_MS, (timerCx) => {
+          this.finalizePendingUndo(entry, timerCx);
+        });
+        asyncCx.notify();
+      } catch (err) {
+        if (this.pendingUndo === entry) this.pendingUndo = null;
+        this.finalizingStops = this.finalizingStops.filter(
+          (item) => item !== entry,
+        );
+        if (!this.closed) {
+          this.setNotice("error", err?.message ?? String(err));
+          asyncCx.notify();
+        }
+      } finally {
+        resolveStage?.();
+      }
+    });
+  }
+
+  undoPendingStop(cx) {
+    const entry = this.pendingUndo;
+    if (!entry || entry.status === "undoing" || entry.status === "finalizing") {
+      return;
+    }
+    entry.timer?.cancel?.();
+    entry.timer = null;
+    if (entry.status === "staging") {
+      entry.status = "undoing";
+      cx.notify();
+      return;
+    }
+    entry.status = "undoing";
+    cx.notify();
+    cx.spawn(async (asyncCx) => {
+      await this.execRestore(entry, asyncCx);
+    });
+  }
+
+  async execRestore(entry, cx) {
+    try {
+      if (shouldRestoreOnUndo(entry.staged)) {
+        const res = await exec(
+          "cockpit-tick",
+          [
+            "restore",
+            "--run",
+            entry.staged.run_id,
+            "--state",
+            entry.staged.previous_state,
+            "--fingerprint",
+            entry.fingerprint,
+          ],
+          { timeout: ACTION_TIMEOUT_MS },
+        );
+        if (res.code !== 0) {
+          if (this.pendingUndo === entry) this.pendingUndo = null;
+          if (!this.closed) {
+            this.setNotice(
+              res.code === 5 ? "warn" : "error",
+              res.stderr ||
+                res.stdout ||
+                `cockpit-tick restore code ${res.code}`,
+            );
+            cx?.notify();
+          }
+          return;
+        }
+        if (this.pendingUndo === entry) this.pendingUndo = null;
+        if (!this.closed) cx?.notify();
+        await exec("cockpit-tick", ["once", "--read-only", "--json"], {
+          timeout: REFRESH_TIMEOUT_MS,
+        }).catch(() => null);
+        await this.readStateOnce();
+        if (!this.closed) cx?.notify();
+        return;
+      }
+      if (this.pendingUndo === entry) this.pendingUndo = null;
+      if (!this.closed) cx?.notify();
+    } catch (err) {
+      if (this.pendingUndo === entry) this.pendingUndo = null;
+      if (!this.closed) {
+        this.setNotice("error", err?.message ?? String(err));
+        cx?.notify();
+      }
+    }
+  }
+
+  flushPendingUndo(entry, cx) {
+    if (!entry) return;
+    if (entry.status === "pending") {
+      this.finalizePendingUndo(entry, cx);
+    } else if (entry.status === "staging") {
+      entry.finalizeImmediately = true;
+      if (this.pendingUndo === entry) this.pendingUndo = null;
+      this.finalizingStops.push(entry);
+    }
+  }
+
+  finalizePendingUndo(entry, cx) {
+    if (!entry || entry.status !== "pending") return;
+    entry.timer?.cancel?.();
+    entry.timer = null;
+    entry.status = "finalizing";
+    if (this.pendingUndo === entry) this.pendingUndo = null;
+    this.finalizingStops.push(entry);
+    if (!this.closed) cx?.notify();
+    cx.spawn(async (asyncCx) => {
+      await this.execFinalize(entry, asyncCx);
+    });
+  }
+
+  async execFinalize(entry, cx) {
+    if (!this.finalizingStops.includes(entry)) {
+      this.finalizingStops.push(entry);
+    }
+    const args =
+      entry.kind === "interrupt"
+        ? [
+            "interrupt",
+            "--terminal",
+            entry.terminalId,
+            "--fingerprint",
+            entry.fingerprint,
+          ]
+        : [
+            "close",
+            "--terminal",
+            entry.terminalId,
+            "--fingerprint",
+            entry.fingerprint,
+            "--state",
+            "abandoned",
+          ];
+    try {
+      const res = await exec("cockpit-tick", args, {
+        timeout: ACTION_TIMEOUT_MS,
+      });
+      if (res.code === 0) {
+        if (!this.closed) {
+          await exec("cockpit-tick", ["once", "--read-only", "--json"], {
+            timeout: REFRESH_TIMEOUT_MS,
+          }).catch(() => null);
+        }
+      } else {
+        if (res.code === 3 && shouldRestoreOnUndo(entry.staged)) {
+          await exec(
+            "cockpit-tick",
+            [
+              "restore",
+              "--run",
+              entry.staged.run_id,
+              "--state",
+              entry.staged.previous_state,
+              "--fingerprint",
+              entry.fingerprint,
+            ],
+            { timeout: ACTION_TIMEOUT_MS },
+          ).catch(() => null);
+          if (!this.closed) {
+            await exec("cockpit-tick", ["once", "--read-only", "--json"], {
+              timeout: REFRESH_TIMEOUT_MS,
+            }).catch(() => null);
+          }
+        }
+        if (!this.closed) {
+          this.setNotice(
+            res.code === 6 ? "warn" : "error",
+            res.stderr ||
+              res.stdout ||
+              `cockpit-tick ${entry.kind} code ${res.code}`,
+          );
+        }
+      }
+    } catch (err) {
+      if (!this.closed) {
+        this.setNotice("error", err?.message ?? String(err));
+      }
+    } finally {
+      this.finalizingStops = this.finalizingStops.filter(
+        (item) => item !== entry,
+      );
+      if (!this.closed) {
+        await this.readStateOnce();
+        cx?.notify();
+      }
+    }
+  }
+
   interruptTerminal(item, cx) {
-    if (!item.terminal_id || this.isHcDown()) return;
-    this.runMutation(
-      `interrupt:${item.fingerprint}`,
-      "cockpit-tick",
-      [
-        "interrupt",
-        "--terminal",
-        item.terminal_id,
-        "--fingerprint",
-        item.fingerprint,
-      ],
-      cx,
-      ACTION_TIMEOUT_MS,
-      () => {},
-    );
+    if (!item?.terminal_id || !item?.fingerprint) return;
+    this.beginUndoableStop("interrupt", item.terminal_id, item.fingerprint, cx);
   }
 
   closeRun(terminalId, fingerprint, cx, state = "abandoned") {
     if (!terminalId || !fingerprint || this.isHcDown()) return;
     const targetState = state === "to_resume" ? "to_resume" : "abandoned";
-    const actionPrefix = targetState === "to_resume" ? "resume" : "close";
+    if (targetState === "abandoned") {
+      this.beginUndoableStop("close", terminalId, fingerprint, cx);
+      return;
+    }
     this.runMutation(
-      `${actionPrefix}:${fingerprint}`,
+      `resume:${fingerprint}`,
       "cockpit-tick",
       [
         "close",
@@ -804,7 +1108,7 @@ export default class Cockpit extends View {
         "--fingerprint",
         fingerprint,
         "--state",
-        targetState,
+        "to_resume",
       ],
       cx,
       ACTION_TIMEOUT_MS,
@@ -1423,6 +1727,8 @@ export default class Cockpit extends View {
                         this.actionNotice = null;
                         nextCx.notify();
                       },
+                      this.pendingUndo,
+                      (nextCx) => this.undoPendingStop(nextCx),
                     ),
                   )
                   .when(Boolean(activeDrawer), (panel) =>

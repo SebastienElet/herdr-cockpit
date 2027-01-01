@@ -16,6 +16,7 @@ import {
   formatAge,
   formatBodyText,
   formatInterventionTitle,
+  formatUndoBannerMessage,
   hasDatedSource,
   interventionBadgeLabel,
   isLostRun,
@@ -345,8 +346,46 @@ export function renderBanners(
   compact,
   actionNotice,
   onDismissNotice = null,
+  pendingUndo = null,
+  onUndoStop = null,
 ) {
   const banners = [];
+  if (pendingUndo && pendingUndo.status !== "finalizing") {
+    const undoing = pendingUndo.status === "undoing";
+    banners.push(
+      h_flex()
+        .id("banner-undo")
+        .px(10)
+        .py(7)
+        .gap(8)
+        .rounded(8)
+        .items_center()
+        .bg(t.surface)
+        .border_1()
+        .border_color(hexColor(`${t.working}66`))
+        .child(badge(t, "ARRÊTÉ", t.working))
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .text_size(11.5)
+            .text_color(t.foreground)
+            .child(formatUndoBannerMessage(pendingUndo)),
+        )
+        .when(Boolean(onUndoStop), (row) =>
+          row.child(
+            actionButton(
+              t,
+              "banner-undo-cancel",
+              undoing ? "Annulation…" : "Annuler",
+              undoing,
+              (cx) => onUndoStop(cx),
+              true,
+            ),
+          ),
+        ),
+    );
+  }
   if (actionNotice) {
     const tone =
       actionNotice.level === "error"
@@ -1341,6 +1380,10 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
                       (cx) => handlers.interruptTerminal(item, cx),
                       false,
                       actionBusyReason,
+                    ).when(!anyBusy, (btn) =>
+                      btn.tooltip(
+                        "Interrompre l'agent et marquer le travail comme abandonné (annulable 5 s)",
+                      ),
                     ),
                   ),
               )

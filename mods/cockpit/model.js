@@ -1,4 +1,5 @@
 export const STALE_MS = 15 * 60 * 1000;
+export const UNDO_WINDOW_MS = 5000;
 
 export const TABS = [
   { id: "arbitrer", label: "Arbitrer" },
@@ -286,6 +287,123 @@ export function applyOptimisticConfig(state, pendingConfig) {
     }
   }
   return state;
+}
+
+function findRunForPendingStop(state, terminalId, runId = null) {
+  const runs = state?.runs ?? [];
+  if (runId) {
+    const byId = runs.find((run) => run && run.run_id === runId);
+    if (byId) return byId;
+  }
+  if (!terminalId) return null;
+  return runs.find((run) => run && run.terminal_id === terminalId) ?? null;
+}
+
+export function buildPendingStopEntry({
+  id,
+  kind,
+  terminalId,
+  fingerprint,
+  state,
+  nowMs,
+}) {
+  const run = findRunForPendingStop(state, terminalId);
+  const workIndex = buildWorkIndex(state);
+  const work = run?.work_id ? workIndex.get(run.work_id) : null;
+  const targetLabel = run?.work_id
+    ? (work?.key ?? shortKeyFromWorkId(run.work_id))
+    : null;
+  return {
+    id,
+    kind,
+    terminalId,
+    fingerprint,
+    runId: run?.run_id ?? null,
+    workId: run?.work_id ?? null,
+    targetLabel,
+    status: "staging",
+    staged: null,
+    startedAt: nowMs,
+    expiresAt: nowMs + UNDO_WINDOW_MS,
+  };
+}
+
+export function formatUndoBannerMessage(pendingUndo) {
+  const subject = pendingUndo?.targetLabel || "Travail";
+  return `${subject} marqué comme abandonné (non remis dans la file).`;
+}
+
+export function shouldRestoreOnUndo(staged) {
+  return Boolean(
+    staged &&
+    typeof staged.run_id === "string" &&
+    staged.run_id.length > 0 &&
+    typeof staged.previous_state === "string" &&
+    staged.previous_state.length > 0 &&
+    staged.previous_state !== "abandoned" &&
+    staged.previous_state !== staged.state,
+  );
+}
+
+export function applyPendingStops(state, entries) {
+  if (!state || !Array.isArray(entries) || entries.length === 0) return state;
+  const activeEntries = entries.filter(
+    (entry) => entry && entry.status !== "undoing",
+  );
+  if (activeEntries.length === 0) return state;
+
+  const hiddenFingerprints = new Set();
+  const hiddenTerminals = new Set();
+  const abandonedRunIds = new Set();
+  const hiddenWorkIds = new Set();
+
+  for (const entry of activeEntries) {
+    if (entry.fingerprint) hiddenFingerprints.add(entry.fingerprint);
+    if (entry.terminalId) hiddenTerminals.add(entry.terminalId);
+    const run = findRunForPendingStop(
+      state,
+      entry.terminalId,
+      entry.staged?.run_id ?? entry.runId,
+    );
+    if (run) {
+      if (!(entry.kind === "interrupt" && run.state === "closed")) {
+        abandonedRunIds.add(run.run_id);
+      }
+      if (run.work_id) hiddenWorkIds.add(run.work_id);
+    } else if (entry.workId) {
+      hiddenWorkIds.add(entry.workId);
+    }
+  }
+
+  const interventions = (state.interventions ?? []).filter((item) => {
+    if (!item) return false;
+    if (hiddenFingerprints.has(item.fingerprint)) return false;
+    if (
+      item.origin === "agent" &&
+      item.terminal_id &&
+      hiddenTerminals.has(item.terminal_id)
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const runs = (state.runs ?? []).map((run) =>
+    run && abandonedRunIds.has(run.run_id)
+      ? { ...run, state: "abandoned" }
+      : run,
+  );
+
+  const queue = (state.queue ?? []).filter(
+    (entry) => !entry || !hiddenWorkIds.has(entry.work_id),
+  );
+
+  return {
+    ...state,
+    interventions,
+    runs,
+    queue,
+  };
 }
 
 export function mergeDeliveryState(serverState, localRecord) {

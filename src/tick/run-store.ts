@@ -8,6 +8,8 @@ const ACTIVE_STATES = new Set<RunState>([
   "active",
   "uncertain",
 ]);
+const RUN_COLUMNS =
+  "run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at";
 
 interface ReserveInput {
   readonly workId: WorkId;
@@ -17,6 +19,18 @@ interface ReserveInput {
   readonly runId: string;
   readonly now: Timestamp;
 }
+
+type RestorableRunState = Exclude<RunState, "abandoned">;
+
+interface RestoreRunInput {
+  readonly runId: string;
+  readonly state: RestorableRunState;
+  readonly now: Timestamp;
+}
+
+type RestoreRunResult =
+  | { readonly ok: true; readonly run: RunRow }
+  | { readonly ok: false; readonly reason: string };
 
 interface UpdateRunInput {
   readonly runId: string;
@@ -45,38 +59,50 @@ const DELIVERY_RANK: Readonly<Record<DeliveryState, number>> = {
 };
 
 function latestRunForWork(database: Database, workId: WorkId): RunRow | null {
-  const row = database
-    .query<RunRow, [string]>(
-      "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE work_key = ? ORDER BY attempt DESC LIMIT 1",
-    )
-    .get(workId);
-  return row ?? null;
+  return (
+    database
+      .query<RunRow, [string]>(
+        `SELECT ${RUN_COLUMNS} FROM runs WHERE work_key = ? ORDER BY attempt DESC LIMIT 1`,
+      )
+      .get(workId) ?? null
+  );
 }
 
 function listRunsForWork(database: Database, workId: WorkId): RunRow[] {
   return database
     .query<RunRow, [string]>(
-      "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE work_key = ? ORDER BY attempt DESC",
+      `SELECT ${RUN_COLUMNS} FROM runs WHERE work_key = ? ORDER BY attempt DESC`,
     )
     .all(workId);
+}
+
+function findRunById(database: Database, runId: string): RunRow | null {
+  return (
+    database
+      .query<RunRow, [string]>(
+        `SELECT ${RUN_COLUMNS} FROM runs WHERE run_id = ? LIMIT 1`,
+      )
+      .get(runId) ?? null
+  );
 }
 
 function findRunByTerminal(
   database: Database,
   terminalId: string,
 ): RunRow | null {
-  const row = database
-    .query<RunRow, [string]>(
-      "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE terminal_id = ? ORDER BY updated_at DESC, attempt DESC LIMIT 1",
-    )
-    .get(terminalId);
-  return row ?? null;
+  return (
+    database
+      .query<RunRow, [string]>(
+        `SELECT ${RUN_COLUMNS} FROM runs WHERE terminal_id = ? ORDER BY updated_at DESC, attempt DESC LIMIT 1`,
+      )
+      .get(terminalId) ?? null
+  );
 }
 
 function listOpenRuns(database: Database): RunRow[] {
   return database
     .query<RunRow, []>(
-      "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE state IN ('reserved','launching','active','uncertain') ORDER BY updated_at DESC, attempt DESC",
+      `SELECT ${RUN_COLUMNS} FROM runs WHERE state IN ('reserved','launching','active','uncertain') ORDER BY updated_at DESC, attempt DESC`,
     )
     .all();
 }
@@ -110,6 +136,37 @@ function reserveRun(
       input.now,
     );
   return { attempt, ok: true };
+}
+
+function restoreAbandonedRun(
+  database: Database,
+  input: RestoreRunInput,
+): RestoreRunResult {
+  const run = findRunById(database, input.runId);
+  if (run === null) {
+    return { ok: false, reason: `run ${input.runId} not found` };
+  }
+  if (run.state !== "abandoned") {
+    return {
+      ok: false,
+      reason: `run ${input.runId} is ${run.state}, not abandoned`,
+    };
+  }
+  const latest = latestRunForWork(database, run.work_id);
+  if (latest !== null && latest.run_id !== run.run_id) {
+    return {
+      ok: false,
+      reason: `newer run ${latest.run_id} (${latest.state}) already exists for ${run.work_id}`,
+    };
+  }
+  const updated = database
+    .query(
+      "UPDATE runs SET state = ?, updated_at = ? WHERE run_id = ? AND state = 'abandoned'",
+    )
+    .run(input.state, input.now, input.runId);
+  return updated.changes === 1
+    ? { ok: true, run: { ...run, state: input.state, updated_at: input.now } }
+    : { ok: false, reason: `run ${input.runId} is no longer abandoned` };
 }
 
 function updateRun(database: Database, input: UpdateRunInput): void {
@@ -147,12 +204,13 @@ function readDelivery(
   database: Database,
   fingerprint: string,
 ): DeliveryRow | null {
-  const row = database
-    .query<DeliveryRow, [string]>(
-      "SELECT fingerprint, item_id, state, sent_at, updated_at FROM deliveries WHERE fingerprint = ?",
-    )
-    .get(fingerprint);
-  return row ?? null;
+  return (
+    database
+      .query<DeliveryRow, [string]>(
+        "SELECT fingerprint, item_id, state, sent_at, updated_at FROM deliveries WHERE fingerprint = ?",
+      )
+      .get(fingerprint) ?? null
+  );
 }
 
 function canTransitionDelivery(
@@ -163,16 +221,13 @@ function canTransitionDelivery(
   if (existing === null) {
     return true;
   }
-  if (existing.state === "applied") {
+  if (existing.state === "applied" || now < existing.updated_at) {
     return false;
   }
-  if (now < existing.updated_at) {
-    return false;
-  }
-  if (now === existing.updated_at) {
-    return DELIVERY_RANK[nextState] >= DELIVERY_RANK[existing.state];
-  }
-  return true;
+  return (
+    now > existing.updated_at ||
+    DELIVERY_RANK[nextState] >= DELIVERY_RANK[existing.state]
+  );
 }
 
 function writeDelivery(
@@ -201,18 +256,26 @@ function recoverInterruptedDeliveries(
   database: Database,
   now: Timestamp,
 ): number {
-  const result = database
+  return database
     .query(
       "UPDATE deliveries SET state = 'uncertain', updated_at = ? WHERE state IN ('sending', 'sent')",
     )
-    .run(now);
-  return result.changes;
+    .run(now).changes;
 }
 
 export type { AutoMergedPullRequestRow } from "./auto-merge-store.ts";
-export type { DeliveryRow, DeliveryState, ReserveInput, UpdateRunInput };
+export type {
+  DeliveryRow,
+  DeliveryState,
+  ReserveInput,
+  RestorableRunState,
+  RestoreRunInput,
+  RestoreRunResult,
+  UpdateRunInput,
+};
 export { listAutoMerges } from "./auto-merge-store.ts";
 export {
+  findRunById,
   findRunByTerminal,
   latestRunForWork,
   listDeliveries,
@@ -221,6 +284,7 @@ export {
   readDelivery,
   recoverInterruptedDeliveries,
   reserveRun,
+  restoreAbandonedRun,
   updateRun,
   writeDelivery,
 };
