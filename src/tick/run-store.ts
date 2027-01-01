@@ -53,6 +53,14 @@ function latestRunForWork(database: Database, workId: WorkId): RunRow | null {
   return row ?? null;
 }
 
+function listRunsForWork(database: Database, workId: WorkId): RunRow[] {
+  return database
+    .query<RunRow, [string]>(
+      "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE work_key = ? ORDER BY attempt DESC",
+    )
+    .all(workId);
+}
+
 function findRunByTerminal(
   database: Database,
   terminalId: string,
@@ -207,6 +215,7 @@ export {
   latestRunForWork,
   listDeliveries,
   listOpenRuns,
+  listRunsForWork,
   readDelivery,
   recoverInterruptedDeliveries,
   reserveRun,

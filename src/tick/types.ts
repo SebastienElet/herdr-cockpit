@@ -59,6 +59,11 @@ interface TicketPullRequest {
   readonly review: ReviewDecision;
 }
 
+interface ClosedTicketPullRequest extends TicketPullRequest {
+  readonly state: "merged" | "closed";
+  readonly cutoff_at: Timestamp;
+}
+
 interface StateTicket extends TicketItem {
   readonly run_id: string | null;
   readonly pr: TicketPullRequest | null;
@@ -192,8 +197,9 @@ interface Sources {
 }
 
 export type {
-  InterventionCategory,
   ArbitratorStatus,
+  ClosedTicketPullRequest,
+  InterventionCategory,
   InterventionDelivery,
   StateProductInfo,
   QueueEntry,

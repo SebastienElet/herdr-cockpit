@@ -1,3 +1,9 @@
+import type {
+  ClosedTicketPullRequest,
+  RunRow,
+  Sources,
+  TicketPullRequest,
+} from "./types.ts";
 import type { EffectiveConfig, EffectiveRepo } from "../overrides/store.ts";
 import type {
   Envelope,
@@ -8,18 +14,17 @@ import type {
   Timestamp,
   WorkId,
 } from "../contracts.ts";
-import type { RunRow, Sources, TicketPullRequest } from "./types.ts";
-import { pullRequestFinishedAt, timestamp } from "../contracts.ts";
-import { readRunResult, readVerdict } from "./runs.ts";
+import { collectTicketPullRequests, collectVerdicts } from "./collect-runs.ts";
 import type { AgentCounts } from "./hc.ts";
 import type { ArbitrationNote } from "./interventions.ts";
 import type { DeliveryRow } from "./run-store.ts";
 import type { InboxSnapshot } from "../arbitrate/inbox.ts";
 import type { Io } from "../tool.ts";
 import type { PruneFailureRow } from "../wt/prune-store.ts";
-import type { VerdictFile } from "./runs.ts";
+import type { VerdictFile } from "./collect-runs.ts";
 import { collectAgents } from "./hc.ts";
 import { collectInbox } from "../arbitrate/inbox.ts";
+import { timestamp } from "../contracts.ts";
 
 const COLLECTION_BUDGET_MS = 30_000;
 
@@ -44,6 +49,10 @@ interface Snapshot {
   readonly repos: readonly RepoSnapshot[];
   readonly runs: readonly RunRow[];
   readonly ticketPullRequests: ReadonlyMap<WorkId, TicketPullRequest>;
+  readonly closedTicketPullRequests?:
+    | ReadonlyMap<WorkId, ClosedTicketPullRequest>
+    | undefined;
+  readonly unverifiedTicketPullRequests?: ReadonlySet<WorkId> | undefined;
   readonly finishedWorktrees?: ReadonlyMap<WorkId, Timestamp> | undefined;
   readonly trackedPullRequestTitles?: ReadonlyMap<WorkId, string> | undefined;
   readonly verdicts: ReadonlyMap<string, VerdictFile>;
@@ -122,133 +131,15 @@ function latestRuns(runs: readonly RunRow[]): RunRow[] {
   });
 }
 
-interface Tracked {
-  readonly pr: TicketPullRequest | null;
-  readonly finishedAt: Timestamp | null;
-  readonly title: string | null;
-  readonly errors: readonly SourceError[];
-}
-
-const PR_NUMBER_RE = /\/(?:pull|pull-requests)\/(?<num>[1-9][0-9]*)$/u;
-
-function pullRequestNumber(workId: WorkId): number | null {
-  const num = Number(PR_NUMBER_RE.exec(workId)?.groups?.num ?? "0");
-  return Number.isInteger(num) && num >= 1 ? num : null;
-}
-
-function trackedPrNumber(
-  result: ReturnType<typeof readRunResult>,
-  run: RunRow,
-): number | null {
-  if (result.kind === "valid" && result.value.pr !== null) {
-    return result.value.pr.number;
-  }
-  return run.kind === "fix" ? pullRequestNumber(run.work_id) : null;
-}
-
-async function trackPullRequest(
-  context: CollectContext,
-  run: RunRow,
-): Promise<Tracked> {
-  const config = context.config.repos.get(run.repo);
-  if (config === undefined) {
-    return { errors: [], finishedAt: null, pr: null, title: null };
-  }
-  const result = readRunResult(context.stateDirectory, run.run_id);
-  if (result.kind === "invalid") {
-    return { errors: [result.error], finishedAt: null, pr: null, title: null };
-  }
-  const number = trackedPrNumber(result, run);
-  if (number === null) {
-    return { errors: [], finishedAt: null, pr: null, title: null };
-  }
-  const target = { config, number, repo: run.repo };
-  const envelope = await withBudget(
-    `forge:${run.repo}`,
-    () => context.sources.getPullRequest(target, context.io),
-    context.io,
-  );
-  const [item] = envelope.items;
-  return {
-    errors: envelope.errors,
-    finishedAt:
-      item === undefined ? null : pullRequestFinishedAt(item, context.io.now()),
-    pr:
-      item === undefined
-        ? null
-        : {
-            ci: item.ci,
-            head_sha: item.head_sha,
-            number: item.number,
-            review: item.review_decision,
-            url: item.url,
-          },
-    title: item?.title ?? null,
-  };
-}
-
-async function collectTicketPullRequests(
-  context: CollectContext,
-  runs: readonly RunRow[],
-): Promise<{
-  map: Map<WorkId, TicketPullRequest>;
-  finished: Map<WorkId, Timestamp>;
-  titles: Map<WorkId, string>;
-  errors: SourceError[];
-}> {
-  const tracked = latestRuns(runs).filter(
-    (run) => run.kind === "ticket" || run.kind === "fix",
-  );
-  const results = await Promise.all(
-    tracked.map((run) => trackPullRequest(context, run)),
-  );
-  const map = new Map<WorkId, TicketPullRequest>();
-  const finished = new Map<WorkId, Timestamp>();
-  const titles = new Map<WorkId, string>();
-  for (const [index, result] of results.entries()) {
-    const run = tracked[index];
-    if (run !== undefined && result.pr !== null) {
-      map.set(run.work_id, result.pr);
-      if (result.finishedAt !== null) {
-        finished.set(run.work_id, result.finishedAt);
-      }
-      if (run.kind === "fix" && result.title !== null) {
-        titles.set(run.work_id, result.title);
-      }
-    }
-  }
-  return {
-    errors: results.flatMap((result) => result.errors),
-    finished,
-    map,
-    titles,
-  };
-}
-
-function collectVerdicts(
-  runs: readonly RunRow[],
-  stateDirectory: string,
-): { map: Map<string, VerdictFile>; errors: SourceError[] } {
-  const map = new Map<string, VerdictFile>();
-  const errors: SourceError[] = [];
-  for (const run of latestRuns(runs).filter(
-    (candidate) => candidate.kind === "review",
-  )) {
-    const verdict = readVerdict(stateDirectory, run.run_id);
-    if (verdict.kind === "valid") {
-      map.set(run.run_id, verdict.value);
-    } else if (verdict.kind === "invalid") {
-      errors.push(verdict.error);
-    }
-  }
-  return { errors, map };
-}
-
 async function collect(
   context: CollectContext,
   runs: readonly RunRow[],
 ): Promise<Snapshot> {
   const repos = [...context.config.repos];
+  const latest = latestRuns(runs);
+  const trackedRuns = latest.filter(
+    (run) => run.kind === "ticket" || run.kind === "fix",
+  );
   const [agents, snapshots, pullRequests, inbox] = await Promise.all([
     collectAgents(
       repos.map(([repo]) => repo),
@@ -257,24 +148,29 @@ async function collect(
     Promise.all(
       repos.map(([repo, config]) => collectRepo(context, repo, config)),
     ),
-    collectTicketPullRequests(context, runs),
+    collectTicketPullRequests({ ...context, withBudget }, trackedRuns),
     collectInbox(context.config, context.io),
   ]);
-  const verdicts = collectVerdicts(runs, context.stateDirectory);
+  const verdicts = collectVerdicts(
+    latest.filter((candidate) => candidate.kind === "review"),
+    context.stateDirectory,
+  );
   return {
     agents,
+    closedTicketPullRequests: pullRequests.closed,
     config: context.config,
     errors: [
       ...pullRequests.errors,
       ...verdicts.errors,
       ...(inbox.error === null ? [] : [inbox.error]),
     ],
+    finishedWorktrees: pullRequests.finished,
     inbox,
     repos: snapshots,
     runs,
-    finishedWorktrees: pullRequests.finished,
     ticketPullRequests: pullRequests.map,
     trackedPullRequestTitles: pullRequests.titles,
+    unverifiedTicketPullRequests: pullRequests.unverified,
     verdicts: verdicts.map,
   };
 }

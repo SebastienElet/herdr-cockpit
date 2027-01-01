@@ -48,7 +48,9 @@ function evidenceFor(
   }
   return {
     kind: run.kind,
-    pr: snapshot.ticketPullRequests.get(run.work_id),
+    pr:
+      snapshot.ticketPullRequests.get(run.work_id) ??
+      snapshot.closedTicketPullRequests?.get(run.work_id),
     run,
     stateDirectory,
   };

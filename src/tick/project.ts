@@ -115,13 +115,19 @@ function buildQueue(
   }>,
 ): State["queue"] {
   const { projections, repoCapacities, runs, snapshot } = input;
-  return plan(candidates(projections, runs), {
-    active: snapshot.agents.active,
-    max_active: snapshot.config.max_active,
-    paused: snapshot.config.paused,
-    pinned_ids: snapshot.config.pinned_ids,
-    repos: repoCapacities,
-  });
+  return plan(
+    candidates(projections, runs, {
+      closedPullRequests: snapshot.closedTicketPullRequests,
+      unverifiedPullRequests: snapshot.unverifiedTicketPullRequests,
+    }),
+    {
+      active: snapshot.agents.active,
+      max_active: snapshot.config.max_active,
+      paused: snapshot.config.paused,
+      pinned_ids: snapshot.config.pinned_ids,
+      repos: repoCapacities,
+    },
+  );
 }
 
 function projectedLists(projections: readonly RepoProjection[]): Readonly<{

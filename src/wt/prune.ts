@@ -283,7 +283,8 @@ async function pruneRepoWorktrees(
   for (const row of listRepoWorktrees(context.database, context.repo)) {
     const entry = await evaluateRow({
       checkouts,
-      confirmed: confirmedPrs.get(row.work_key),
+      confirmed:
+        confirmedPrs.get(row.canonical_path) ?? confirmedPrs.get(row.work_key),
       env,
       row,
     });

@@ -14,6 +14,8 @@ const MAX_RUNS = 100;
 
 interface RunResult {
   readonly run_id: string;
+  readonly branch: string;
+  readonly finished_at: string;
   readonly outcome: "pr_opened" | "pushed" | "no_change" | "blocked";
   readonly head_sha: string | null;
   readonly pr: { readonly number: number; readonly url: string } | null;

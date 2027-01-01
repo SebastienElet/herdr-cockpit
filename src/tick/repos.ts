@@ -1,17 +1,20 @@
 import type {
-  Envelope,
-  ObservedReview,
-  PullRequestItem,
-  Repo,
-} from "../contracts.ts";
-import type { RepoSnapshot, Snapshot } from "./collect.ts";
-import type {
+  ClosedTicketPullRequest,
   RunRow,
   SourceStatus,
   State,
   StateReview,
   StateTicket,
 } from "./types.ts";
+import type {
+  Envelope,
+  ObservedReview,
+  PullRequestItem,
+  Repo,
+  Timestamp,
+  WorkId,
+} from "../contracts.ts";
+import type { RepoSnapshot, Snapshot } from "./collect.ts";
 import { parseSha, parseTimestamp } from "../contracts.ts";
 import type { Candidate } from "./plan.ts";
 
@@ -170,18 +173,53 @@ function candidate(
   };
 }
 
+interface CandidateGates {
+  readonly closedPullRequests?:
+    | ReadonlyMap<WorkId, ClosedTicketPullRequest>
+    | undefined;
+  readonly unverifiedPullRequests?: ReadonlySet<WorkId> | undefined;
+}
+
+function isStrictlyAfter(candidateTs: Timestamp, cutoffTs: Timestamp): boolean {
+  const candidateMs = Date.parse(candidateTs);
+  const cutoffMs = Date.parse(cutoffTs);
+  return (
+    !Number.isNaN(candidateMs) &&
+    !Number.isNaN(cutoffMs) &&
+    candidateMs > cutoffMs
+  );
+}
+
+function ticketQueueable(
+  item: StateTicket,
+  runs: ReadonlyMap<string, RunRow>,
+  gates: CandidateGates,
+): boolean {
+  if (item.state !== "ready" || item.pr !== null) {
+    return false;
+  }
+  if (NON_QUEUEABLE_RUN_STATES.has(runs.get(item.work_id)?.state ?? "")) {
+    return false;
+  }
+  if (gates.unverifiedPullRequests?.has(item.work_id) === true) {
+    return false;
+  }
+  const closedPr = gates.closedPullRequests?.get(item.work_id);
+  return closedPr === undefined
+    ? true
+    : isStrictlyAfter(item.updated_at, closedPr.cutoff_at);
+}
+
 function candidates(
   projections: readonly RepoProjection[],
   runs: ReadonlyMap<string, RunRow>,
+  gates: CandidateGates = {},
 ): Candidate[] {
   const queueable = (workId: string): boolean =>
     !NON_QUEUEABLE_RUN_STATES.has(runs.get(workId)?.state ?? "");
   return projections.flatMap(({ reviews, tickets }) => [
     ...tickets.items
-      .filter(
-        (item) =>
-          item.state === "ready" && item.pr === null && queueable(item.work_id),
-      )
+      .filter((item) => ticketQueueable(item, runs, gates))
       .map((item) => candidate(item, "ticket", tickets.status.ok)),
     ...reviews.items
       .filter(
@@ -194,5 +232,5 @@ function candidates(
   ]);
 }
 
-export type { ProjectionContext, RepoProjection };
+export type { CandidateGates, ProjectionContext, RepoProjection };
 export { candidates, projectRepo };

@@ -1,5 +1,11 @@
 import type { EffectiveConfig, EffectiveRepo } from "../overrides/store.ts";
-import type { Repo, Sha, WorkId } from "../contracts.ts";
+import type {
+  HistoryLookupContext,
+  PreviousMergedPr,
+} from "./ticket-history.ts";
+import type { Repo, Sha, TicketItem, WorkId } from "../contracts.ts";
+import { defaultTicketBranch, inspectTicketHistory } from "./ticket-history.ts";
+import type { Database } from "bun:sqlite";
 import { EXIT } from "../contracts.ts";
 import type { Io } from "../tool.ts";
 import type { Sources } from "./types.ts";
@@ -23,20 +29,13 @@ type ResolvedTarget =
       readonly repoConfig: EffectiveRepo;
       readonly sha: Sha | null;
       readonly prNumber?: number | undefined;
+      readonly previousMergedPr?: PreviousMergedPr | null | undefined;
       readonly branch: string;
       readonly nameKey: string;
       readonly spaceLabel: string;
       readonly variables: Readonly<Record<string, string>>;
     }
   | { readonly ok: false; readonly code: number; readonly error: string };
-
-function defaultTicketBranch(
-  tracker: "github" | "linear",
-  key: string,
-): string {
-  const keySlug = slug(key);
-  return tracker === "github" ? `issue-${keySlug}` : keySlug;
-}
 
 const PR_NUMBER_RE = /\/(?:pull|pull-requests)\/(?<num>[1-9][0-9]*)$/u;
 
@@ -67,22 +66,10 @@ function repoFromWorkId(
   return null;
 }
 
-interface TargetContext {
-  readonly repo: Repo;
-  readonly repoConfig: EffectiveRepo;
-  readonly sources: Sources;
-}
-
-async function resolveTicket(
+function validateTicketItem(
   command: LaunchCommand,
-  context: TargetContext,
-  io: Io,
-): Promise<ResolvedTarget> {
-  const { repo, repoConfig, sources } = context;
-  const tickets = await sources.listTickets(repo, repoConfig, io);
-  const item = tickets.items.find(
-    (ticket) => ticket.work_id === command.workId,
-  );
+  item: TicketItem | undefined,
+): ResolvedTarget | null {
   if (item === undefined) {
     return failTarget(EXIT.conflict, `ticket ${command.workId} not found`);
   }
@@ -103,17 +90,50 @@ async function resolveTicket(
       `ticket ${command.workId} updated_at mismatch`,
     );
   }
-  const branch = command.branch ?? defaultTicketBranch(item.tracker, item.key);
+  return null;
+}
+
+async function resolveTicket(
+  command: LaunchCommand,
+  context: HistoryLookupContext,
+  io: Io,
+): Promise<ResolvedTarget> {
+  const { repo, repoConfig, sources } = context;
+  const tickets = await sources.listTickets(repo, repoConfig, io);
+  const item = tickets.items.find(
+    (ticket) => ticket.work_id === command.workId,
+  );
+  const invalid = validateTicketItem(command, item);
+  if (invalid !== null || item === undefined) {
+    return (
+      invalid ?? failTarget(EXIT.conflict, `ticket ${command.workId} not found`)
+    );
+  }
+  const history = await inspectTicketHistory(command.workId, context, io);
+  if (!history.ok) {
+    return failTarget(history.code, history.error);
+  }
+  const branch =
+    command.branch ??
+    defaultTicketBranch(
+      item.tracker,
+      item.key,
+      history.useAttemptBranch ? history.nextAttempt : undefined,
+    );
+  const prev = history.previousMergedPr;
   return {
     branch,
     nameKey: slug(item.key),
     ok: true,
+    previousMergedPr: prev,
     repo,
     repoConfig,
     sha: null,
     spaceLabel: item.key,
     variables: {
       branch,
+      "previous_pr.number": prev === null ? "" : String(prev.number),
+      "previous_pr.url": prev?.url ?? "",
       repo,
       "ticket.key": item.key,
       "ticket.title": item.title,
@@ -124,7 +144,7 @@ async function resolveTicket(
 
 async function resolvePullRequest(
   command: LaunchCommand,
-  context: TargetContext,
+  context: HistoryLookupContext,
   io: Io,
 ): Promise<ResolvedTarget> {
   const { repo, repoConfig, sources } = context;
@@ -173,7 +193,12 @@ async function resolvePullRequest(
 
 function resolveLaunchTarget(
   command: LaunchCommand,
-  context: Readonly<{ effective: EffectiveConfig; sources: Sources }>,
+  context: Readonly<{
+    effective: EffectiveConfig;
+    sources: Sources;
+    database?: Database | undefined;
+    stateDirectory?: string | undefined;
+  }>,
   io: Io,
 ): Promise<ResolvedTarget> {
   const repo = repoFromWorkId(command.workId, context.effective.repos);
@@ -187,7 +212,13 @@ function resolveLaunchTarget(
       ),
     );
   }
-  const targetContext = { repo, repoConfig, sources: context.sources };
+  const targetContext: HistoryLookupContext = {
+    database: context.database,
+    repo,
+    repoConfig,
+    sources: context.sources,
+    stateDirectory: context.stateDirectory,
+  };
   return command.kind === "ticket"
     ? resolveTicket(command, targetContext, io)
     : resolvePullRequest(command, targetContext, io);
@@ -210,4 +241,6 @@ function checkCapacity(
 }
 
 export type { LaunchCommand, ResolvedTarget };
+export type { PreviousMergedPr } from "./ticket-history.ts";
 export { checkCapacity, resolveLaunchTarget };
+export { defaultTicketBranch } from "./ticket-history.ts";
