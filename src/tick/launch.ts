@@ -27,7 +27,12 @@ function runLaunch(
       const effective = effectiveConfig(loaded.config, readOverrides(database));
       const target = await resolveLaunchTarget(
         command,
-        { effective, sources },
+        {
+          database,
+          effective,
+          sources,
+          stateDirectory: paths.stateDirectory,
+        },
         io,
       );
       if (!target.ok) {

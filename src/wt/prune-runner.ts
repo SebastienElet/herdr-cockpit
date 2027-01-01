@@ -35,10 +35,10 @@ interface PruneRunOptions {
 
 function prNumberFor(
   database: Database,
-  workKey: string,
-  stateDirectory: string,
+  row: WorktreeRow,
+  options: Readonly<{ stateDirectory: string; singleWorktree: boolean }>,
 ): number | null {
-  const direct = Number(PR_NUM_RE.exec(workKey)?.groups?.num ?? "0");
+  const direct = Number(PR_NUM_RE.exec(row.work_key)?.groups?.num ?? "0");
   if (Number.isInteger(direct) && direct >= 1) {
     return direct;
   }
@@ -46,14 +46,20 @@ function prNumberFor(
     .query<{ run_id: string }, [string]>(
       "SELECT run_id FROM runs WHERE work_key = ? ORDER BY attempt DESC LIMIT 5",
     )
-    .all(workKey);
-  for (const run of runs) {
-    const res = readRunResult(stateDirectory, run.run_id);
+    .all(row.work_key);
+  let latestPrNumber: number | null = null;
+  for (const [index, run] of runs.entries()) {
+    const res = readRunResult(options.stateDirectory, run.run_id);
     if (res.kind === "valid" && res.value.pr !== null) {
-      return res.value.pr.number;
+      if (res.value.branch === row.branch_or_sha) {
+        return res.value.pr.number;
+      }
+      if (index === 0) {
+        latestPrNumber = res.value.pr.number;
+      }
     }
   }
-  return null;
+  return options.singleWorktree ? latestPrNumber : null;
 }
 
 async function resolveConfirmedPrs(
@@ -74,16 +80,24 @@ async function resolveConfirmedPrs(
       "SELECT canonical_path, repo, work_key, branch_or_sha, created_at, finished_at FROM worktrees WHERE repo = ?",
     )
     .all(repo);
+  const workKeyCounts = new Map<string, number>();
+  for (const row of rows) {
+    workKeyCounts.set(row.work_key, (workKeyCounts.get(row.work_key) ?? 0) + 1);
+  }
   const confirmed = new Map<string, ConfirmedPr>();
   for (const row of rows) {
-    const number = prNumberFor(database, row.work_key, stateDirectory);
+    const singleWorktree = (workKeyCounts.get(row.work_key) ?? 0) === 1;
+    const number = prNumberFor(database, row, {
+      singleWorktree,
+      stateDirectory,
+    });
     if (number !== null) {
       const env = await lookupPullRequest({ config, number, repo }, io);
       const [pr] = env.items;
       const finishedAt =
         pr === undefined ? null : pullRequestFinishedAt(pr, io.now());
       if (pr !== undefined && finishedAt !== null) {
-        confirmed.set(row.work_key, { finishedAt, headSha: pr.head_sha });
+        confirmed.set(row.canonical_path, { finishedAt, headSha: pr.head_sha });
         if (row.finished_at === null && !dryRun) {
           database
             .query(

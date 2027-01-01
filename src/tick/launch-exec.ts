@@ -153,6 +153,7 @@ async function executeLaunch(context: LaunchContext): Promise<number> {
   const promptResult = renderPrompt({
     environment: io.env,
     kind: command.kind,
+    previousMergedPr: target.previousMergedPr,
     prompts: target.repoConfig.prompts,
     variables: {
       ...target.variables,

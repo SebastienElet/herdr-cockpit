@@ -25,6 +25,7 @@ type PromptResolution =
   | { readonly ok: false; readonly error: string };
 
 const PLACEHOLDER = /\{\{\s*(?<name>[a-zA-Z0-9_.-]+)\s*\}\}/gu;
+const PREVIOUS_PR_PLACEHOLDER = /\{\{\s*previous_pr\.(?:number|url)\s*\}\}/u;
 const UNRESOLVED_BRACES = /\{\{|\}\}/u;
 
 const BUILTIN_DEFAULTS: Readonly<Record<PromptKind, string>> = {
@@ -144,11 +145,37 @@ function substitute(
   return { ok: true, text: rendered };
 }
 
+function withPreviousPrContext(
+  text: string,
+  template: string,
+  previousMergedPr:
+    | Readonly<{ number: number; url: string }>
+    | null
+    | undefined,
+): string {
+  if (
+    previousMergedPr === undefined ||
+    previousMergedPr === null ||
+    PREVIOUS_PR_PLACEHOLDER.test(template)
+  ) {
+    return text;
+  }
+  const note = [
+    `Previous merged pull request: #${previousMergedPr.number} (${previousMergedPr.url}).`,
+    "Start from the updated default branch and implement only the remaining scope of this ticket.",
+  ].join("\n");
+  return `${text.trimEnd()}\n\n${note}`;
+}
+
 function renderPrompt(
   options: Readonly<{
     kind: PromptKind;
     prompts?: RepoPrompts | undefined;
     variables: Readonly<Record<string, string | undefined>>;
+    previousMergedPr?:
+      | Readonly<{ number: number; url: string }>
+      | null
+      | undefined;
     environment: Environment;
   }>,
 ): PromptResolution {
@@ -172,10 +199,14 @@ function renderPrompt(
   if (!rendered.ok) {
     return rendered;
   }
+  const prompt =
+    options.kind === "ticket"
+      ? withPreviousPrContext(rendered.text, combined, options.previousMergedPr)
+      : rendered.text;
   return {
     entrySkill: options.prompts?.entry_skill ?? null,
     ok: true,
-    prompt: rendered.text,
+    prompt,
     sourcePath: base.sourcePath,
   };
 }

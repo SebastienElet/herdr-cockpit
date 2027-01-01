@@ -145,7 +145,8 @@ function inferActiveNote(
   const pr =
     run.kind === "review"
       ? review
-      : snapshot.ticketPullRequests.get(run.work_id);
+      : (snapshot.ticketPullRequests.get(run.work_id) ??
+        snapshot.closedTicketPullRequests?.get(run.work_id));
   const decision = evaluateClosure(
     { state: term.state, status: term.status ?? null },
     {
