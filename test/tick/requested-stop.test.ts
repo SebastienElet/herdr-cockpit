@@ -31,6 +31,7 @@ import { captureIo } from "../support.ts";
 import { evaluateClosure } from "../../src/tick/lifecycle.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
+import packageJson from "../../package.json" with { type: "json" };
 import { runTool as realRunTool } from "../../src/process.ts";
 import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
 import { tick } from "../../src/tick/main.ts";
@@ -521,7 +522,9 @@ describe("requested stop: close --state abandoned and interrupt (#23)", () => {
     ).toEqual([
       {
         detail: {
+          cockpit_version: packageJson.version,
           fingerprint: "cafebabe00000030",
+          harness_fingerprint: null,
           run_id: "20261231T220000Z-bb0030",
           state: "abandoned",
           terminal_id: "t3",

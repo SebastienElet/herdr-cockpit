@@ -1,3 +1,10 @@
+import {
+  BLOCKED_STATUS_LIST,
+  deliveryFor,
+  hashFingerprint,
+  pruneFailureIntervention,
+  sortAndCapInterventions,
+} from "./prune-interventions.ts";
 import type { LiveTerminal, TerminalDetails } from "./hc.ts";
 import type {
   RunRow,
@@ -14,11 +21,6 @@ import {
   liveTerminalToDetails,
   resolveWork,
 } from "./intervention-format.ts";
-import {
-  hashFingerprint,
-  pruneFailureIntervention,
-  sortAndCapInterventions,
-} from "./prune-interventions.ts";
 import type { DeliveryRow } from "./run-store.ts";
 import type { ProductDecision } from "../arbitrate/inbox.ts";
 import type { Snapshot } from "./collect.ts";
@@ -26,19 +28,12 @@ import { evaluateClosure } from "./lifecycle.ts";
 import { loadProposals } from "../arbitrate/store.ts";
 
 const MAX_TITLE_LEN = 300;
-const BLOCKED_STATUSES = new Set(["blocked", "auth", "trust", "error"]);
+const BLOCKED_STATUSES: ReadonlySet<string> = new Set(BLOCKED_STATUS_LIST);
 
 interface ArbitrationNote {
   readonly run: RunRow;
   readonly reason: string;
   readonly terminal?: TerminalDetails | undefined;
-}
-
-function deliveryFor(
-  fingerprint: string,
-  deliveries: ReadonlyMap<string, DeliveryRow>,
-): StateIntervention["delivery"] {
-  return deliveries.get(fingerprint)?.state ?? "none";
 }
 
 interface InterventionContext {

@@ -5,6 +5,8 @@ import type { StateIntervention } from "./types.ts";
 import { basename } from "node:path";
 import { createHash } from "node:crypto";
 
+const BLOCKED_STATUS_LIST = ["blocked", "auth", "trust", "error"] as const;
+type BlockedStatus = (typeof BLOCKED_STATUS_LIST)[number];
 const FINGERPRINT_HEX_LEN = 24;
 const MAX_INTERVENTIONS = 50;
 const MAX_PRUNE_TITLE_LEN = 180;
@@ -67,6 +69,13 @@ function formatPruneFailureBody(cleanPath: string, reason: string): string {
   return `${PRUNE_BODY_PREFIX}${pathPart}${PRUNE_BODY_SEP}${reasonPart}`;
 }
 
+function deliveryFor(
+  fingerprint: string,
+  deliveries: ReadonlyMap<string, DeliveryRow>,
+): StateIntervention["delivery"] {
+  return deliveries.get(fingerprint)?.state ?? "none";
+}
+
 function pruneFailureIntervention(
   failure: PruneFailureRow,
   deliveries: ReadonlyMap<string, DeliveryRow>,
@@ -81,7 +90,7 @@ function pruneFailureIntervention(
   return {
     body: formatPruneFailureBody(cleanPath, failure.reason),
     category: "human_action",
-    delivery: deliveries.get(fingerprint)?.state ?? "none",
+    delivery: deliveryFor(fingerprint, deliveries),
     fingerprint,
     observed_at: failure.failed_at,
     origin: "agent",
@@ -104,4 +113,11 @@ function sortAndCapInterventions(
     .slice(0, MAX_INTERVENTIONS);
 }
 
-export { hashFingerprint, pruneFailureIntervention, sortAndCapInterventions };
+export type { BlockedStatus };
+export {
+  BLOCKED_STATUS_LIST,
+  deliveryFor,
+  hashFingerprint,
+  pruneFailureIntervention,
+  sortAndCapInterventions,
+};

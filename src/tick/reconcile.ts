@@ -208,4 +208,5 @@ async function reconcileOpenRuns(
 
 export type { ReconcileOutcome };
 export { readRegistry } from "./runs.ts";
+export { recordResumedInterventions } from "./intervention-audit.ts";
 export { reconcileOpenRuns };
