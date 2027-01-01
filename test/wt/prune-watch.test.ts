@@ -676,18 +676,20 @@ describe("cockpit-tick watch (no autostart + auto-dispatch)", () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), "lock-async-")));
     const lockPath = join(base, "cockpit.lock");
     const trace: string[] = [];
-    await Promise.all([
-      withLock(lockPath, 5, async () => {
-        trace.push("enter-1");
-        await Bun.sleep(40);
-        trace.push("exit-1");
-      }),
-      withLock(lockPath, 5, async () => {
-        trace.push("enter-2");
-        await Bun.sleep(10);
-        trace.push("exit-2");
-      }),
-    ]);
+    const firstEntered = Promise.withResolvers<boolean>();
+    const first = withLock(lockPath, 5, async () => {
+      trace.push("enter-1");
+      firstEntered.resolve(true);
+      await Bun.sleep(40);
+      trace.push("exit-1");
+    });
+    await firstEntered.promise;
+    const second = withLock(lockPath, 5, async () => {
+      trace.push("enter-2");
+      await Bun.sleep(10);
+      trace.push("exit-2");
+    });
+    await Promise.all([first, second]);
     expect(trace).toEqual(["enter-1", "exit-1", "enter-2", "exit-2"]);
   });
 
