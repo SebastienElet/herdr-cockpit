@@ -17,10 +17,10 @@ import { oneLine, shortKeyFromWorkId, shortRepo } from "./model.js";
 
 function eventVisual(t, event) {
   if (event === "auto_closed" || event === "auto_merged") {
-    return { color: t.done, glyph: "✓" };
+    return { color: t.muted, glyph: "✓" };
   }
   if (event === "auto_launched") {
-    return { color: t.working, glyph: "↗" };
+    return { color: t.muted, glyph: "↗" };
   }
   if (event === "prune_failed") {
     return { color: t.blocked, glyph: "!" };

@@ -11,6 +11,7 @@ import {
   msg,
 } from "./i18n.js";
 import {
+  CATEGORY_META,
   CATEGORY_ORDER,
   SOURCE_ICONS,
   TEMPLATES,
@@ -18,14 +19,14 @@ import {
   agentInterventionMeta,
   agentInterventionOptions,
   agentQuestionText,
-  arbitrateBlockReason,
+  arbitrateBlockDetail,
   cleanText,
   closeActionBlockReason,
   effectiveTicketPr,
   extractProductContext,
   findActiveRun,
   findLinkedTicketForPr,
-  fixLaunchBlockReason,
+  fixLaunchBlockDetail,
   formatAge,
   formatInterventionTitle,
   formatUndoBannerMessage,
@@ -36,16 +37,16 @@ import {
   isRunActive,
   isSourceDown,
   launchConfirmLabel,
-  myPrFixLaunchBlockReason,
+  myPrFixLaunchBlockDetail,
   oneLine,
   prFixReasons,
   promptPreviewFallbackLabel,
   resolveQueueLaunch,
-  reviewLaunchBlockReason,
+  reviewLaunchBlockDetail,
   shortRepo,
   shortSha,
   templateDisplayName,
-  ticketLaunchBlockReason,
+  ticketLaunchBlockDetail,
   triageActionBlockReason,
 } from "./model.js";
 
@@ -65,7 +66,7 @@ export function badge(t, label, color, bg = null) {
     .text_size(10.5)
     .font_medium()
     .text_color(color)
-    .bg(bg ?? `${color}1c`)
+    .bg(bg ?? t.raised)
     .child(label);
 }
 
@@ -286,9 +287,9 @@ function hoverActionsOverlay(bg, right = 10) {
 }
 
 function ciDotColor(t, ci) {
-  if (ci === "pass") return { label: "CI ✓", color: t.done };
+  if (ci === "pass") return { label: "CI ✓", color: t.muted };
   if (ci === "fail") return { label: "CI ✕", color: t.blocked };
-  if (ci === "pending") return { label: "CI …", color: t.working };
+  if (ci === "pending") return { label: "CI …", color: t.muted };
   return { label: "CI —", color: t.muted };
 }
 
@@ -299,28 +300,20 @@ function verdictText(t, verdict, headSha, locale = DEFAULT_LOCALE) {
   if (verdict.value === "changes-needed")
     return {
       label: `${prefix}${msg(locale, "fix.changesRequested")}`,
-      color: t.blocked,
+      color: stale ? t.blocked : t.muted,
     };
   if (verdict.value === "approved") {
     return {
       label: stale
         ? msg(locale, "prs.approvedOldSha")
         : msg(locale, "prs.approved"),
-      color: stale ? t.working : t.done,
+      color: stale ? t.blocked : t.muted,
     };
   }
   return {
     label: `${prefix}${msg(locale, "prs.commented")}`,
-    color: t.working,
+    color: stale ? t.blocked : t.muted,
   };
-}
-
-/**
- * @param {string} value
- * @returns {`#${string}`}
- */
-function hexColor(value) {
-  return /** @type {`#${string}`} */ (value);
 }
 
 function noticeBanner(
@@ -341,7 +334,7 @@ function noticeBanner(
     .items_center()
     .bg(t.surface)
     .border_1()
-    .border_color(hexColor(`${tone}55`))
+    .border_color(t.border)
     .child(badge(t, tag, tone))
     .child(
       div()
@@ -396,8 +389,8 @@ export function renderBanners(
         .items_center()
         .bg(t.surface)
         .border_1()
-        .border_color(hexColor(`${t.working}66`))
-        .child(badge(t, msg(locale, "undo.badge"), t.working))
+        .border_color(t.border)
+        .child(badge(t, msg(locale, "undo.badge"), t.muted))
         .child(
           div()
             .flex_1()
@@ -424,11 +417,9 @@ export function renderBanners(
   }
   if (actionNotice) {
     const tone =
-      actionNotice.level === "error"
+      actionNotice.level === "error" || actionNotice.level === "warn"
         ? t.blocked
-        : actionNotice.level === "warn"
-          ? t.working
-          : t.done;
+        : t.muted;
     const tag =
       actionNotice.level === "error"
         ? msg(locale, "banner.error")
@@ -452,7 +443,7 @@ export function renderBanners(
       noticeBanner(
         t,
         "banner-stale",
-        t.working,
+        t.blocked,
         msg(locale, "banner.staleTag"),
         msg(locale, "banner.staleBody", { age: vm.ageLabel }),
       ),
@@ -472,7 +463,7 @@ export function renderBanners(
         .rounded(8)
         .bg(t.surface)
         .border_1()
-        .border_color(hexColor(`${t.blocked}55`))
+        .border_color(t.border)
         .child(
           div()
             .font_medium()
@@ -605,7 +596,7 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
           box.child(
             div()
               .text_size(10.5)
-              .text_color(t.working)
+              .text_color(t.blocked)
               .child(promptPreviewFallbackLabel(locale)),
           ),
         )
@@ -635,7 +626,7 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
       el.child(
         div()
           .text_size(11)
-          .text_color(t.blocked)
+          .text_color((drawer.blockAttention ?? true) ? t.blocked : t.muted)
           .child(msg(locale, "launch.blocked", { reason: drawer.blockReason })),
       ),
     )
@@ -800,6 +791,7 @@ function renderProductCard(t, vm, item, ui, handlers) {
   const contextText = extractProductContext(item.body);
 
   const showCardActions = hovered && item.canDecideProduct && !expanded;
+  const isWaiting = item.delivery !== "applied";
 
   return v_flex()
     .id(rowId)
@@ -856,12 +848,18 @@ function renderProductCard(t, vm, item, ui, handlers) {
         )
         .child(div().flex_1())
         .child(
-          div()
-            .text_size(11)
-            .text_color(t.muted)
+          h_flex()
+            .gap(8)
             .flex_none()
+            .items_center()
             .when(showCardActions, (el) => el.opacity(0))
-            .child(formatAge(item.observed_at, ui.nowMs, locale)),
+            .child(
+              div()
+                .text_size(11)
+                .text_color(t.muted)
+                .child(formatAge(item.observed_at, ui.nowMs, locale)),
+            )
+            .when(isWaiting, (row) => row.child(statusDot(t.blocked))),
         )
         .when(showCardActions, (row) =>
           row.child(
@@ -987,7 +985,7 @@ function renderProductCard(t, vm, item, ui, handlers) {
                           .gap(5)
                           .items_center()
                           .child(
-                            div().size(5).rounded(3).flex_none().bg(t.done),
+                            div().size(5).rounded(3).flex_none().bg(t.muted),
                           )
                           .child(
                             div()
@@ -1043,7 +1041,9 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
   if (!ui.arbitrateDrawerOpen) return null;
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const repo = ui.arbitrateRepo;
-  const blockReason = arbitrateBlockReason(vm, repo, locale);
+  const blockDetail = arbitrateBlockDetail(vm, repo, locale);
+  const blockReason = blockDetail?.reason ?? null;
+  const blockAttention = Boolean(blockDetail?.attention);
   const busy = ui.busyAction === "arbitrate";
   return drawerBox(t, "arbitrator-bar", t.input)
     .child(
@@ -1115,7 +1115,7 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
         div()
           .text_size(11)
           .line_height(1.4)
-          .text_color(t.blocked)
+          .text_color(blockAttention ? t.blocked : t.muted)
           .child(
             msg(locale, "arbitrator.disabledReason", { reason: blockReason }),
           ),
@@ -1304,14 +1304,18 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
   const showStaticOptions =
     !isReplying && !item.canInlineReply && agentOptions.length > 0;
   const metaParts = agentInterventionMeta(item, locale);
-  const dotColor =
+  const isAlertOrError = Boolean(
     item.blockedTerminal ||
+    item.terminalMissing ||
     item.delivery === "uncertain" ||
-    item.delivery === "stale"
-      ? t.blocked
-      : item.terminalMissing
-        ? t.working
-        : t.dim;
+    item.delivery === "stale",
+  );
+  const isWaitingForUser =
+    Boolean(CATEGORY_META[item.category]?.actionable) &&
+    item.delivery !== "applied" &&
+    item.delivery !== "sent" &&
+    item.delivery !== "sending";
+  const dotColor = isAlertOrError || isWaitingForUser ? t.blocked : t.dim;
   const canReplyNow =
     item.canInlineReply && !isReplying && item.delivery !== "sending";
   const canClickHeader = canReplyNow || canFocus;
@@ -1391,7 +1395,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
           el.child(
             div()
               .text_size(11.5)
-              .text_color(item.blockedTerminal ? t.blocked : t.muted)
+              .text_color(isAlertOrError ? t.blocked : t.muted)
               .truncate()
               .child(metaParts.join(" · ")),
           ),
@@ -1790,7 +1794,7 @@ function renderLostRunRow(t, vm, run, ui, handlers) {
               formatAge(run.updated_at ?? run.started_at, ui.nowMs, locale),
             ),
         )
-        .child(statusDot(t.working, msg(locale, "lost.tooltip"))),
+        .child(statusDot(t.blocked, msg(locale, "lost.tooltip"))),
     )
     .when(showActions, (row) =>
       row.child(
@@ -1905,7 +1909,7 @@ export function renderArbitrerTab(t, vm, ui, handlers) {
               "sec-lost",
               msg(locale, "arbitrer.lostSection"),
               vm.lostRuns.length,
-              t.working,
+              t.blocked,
             ),
           )
           .child(
@@ -1923,12 +1927,22 @@ export function renderArbitrerTab(t, vm, ui, handlers) {
         .filter((section) => section.items.length > 0)
         .map((section) => {
           const folded = foldedSections.has(section.id);
+          const hasWaitingItem = section.items.some(
+            (item) =>
+              item.blockedTerminal ||
+              item.terminalMissing ||
+              item.delivery === "uncertain" ||
+              item.delivery === "stale" ||
+              (item.delivery !== "applied" &&
+                item.delivery !== "sent" &&
+                item.delivery !== "sending"),
+          );
           const dotColor =
-            section.id === "human_action"
-              ? t.blocked
-              : section.id === "validation"
-                ? t.working
-                : null;
+            section.id === "human_action" || section.id === "validation"
+              ? hasWaitingItem
+                ? t.blocked
+                : t.muted
+              : null;
           const productItems = section.items.filter(
             (item) => item.origin === "product",
           );
@@ -2006,9 +2020,7 @@ export function renderFileTab(t, vm, ui, handlers) {
               .child(
                 div()
                   .text_size(11)
-                  .text_color(
-                    (capacity?.active ?? 0) >= maxActive ? t.working : t.dim,
-                  )
+                  .text_color(t.dim)
                   .child(`${capacity?.active ?? 0}/${maxActive}`),
               )
               .child(
@@ -2081,11 +2093,7 @@ export function renderFileTab(t, vm, ui, handlers) {
                       .flex_none()
                       .text_size(11)
                       .text_color(
-                        pendingTkt
-                          ? t.working
-                          : cap.auto_tickets
-                            ? t.done
-                            : t.dim,
+                        pendingTkt || cap.auto_tickets ? t.muted : t.dim,
                       )
                       .when(busyCfg, (item) =>
                         item
@@ -2127,11 +2135,9 @@ export function renderFileTab(t, vm, ui, handlers) {
                       .text_color(
                         cap.public
                           ? t.dim
-                          : pendingRev
-                            ? t.working
-                            : cap.auto_review
-                              ? t.done
-                              : t.dim,
+                          : pendingRev || cap.auto_review
+                            ? t.muted
+                            : t.dim,
                       )
                       .when(cap.public, (item) =>
                         item
@@ -2181,7 +2187,7 @@ export function renderFileTab(t, vm, ui, handlers) {
                         cap.forge === "bitbucket"
                           ? t.dim
                           : cap.auto_merge
-                            ? t.done
+                            ? t.muted
                             : t.dim,
                       )
                       .when(cap.forge === "bitbucket", (item) =>
@@ -2264,6 +2270,8 @@ export function renderFileTab(t, vm, ui, handlers) {
                 const rowId = `q-${entry.rank}-${entry.work_id}`;
                 const resolved = resolveQueueLaunch(vm, entry, locale);
                 const manualBlock = resolved.blockReason;
+                const manualBlockAttention =
+                  Boolean(manualBlock) && Boolean(resolved.blockAttention);
                 const repoCap = capacity?.repos?.[entry.repo];
                 const autoOff =
                   entry.kind === "review"
@@ -2337,7 +2345,9 @@ export function renderFileTab(t, vm, ui, handlers) {
                       .child(
                         div()
                           .text_size(11.5)
-                          .text_color(manualBlock ? t.blocked : t.muted)
+                          .text_color(
+                            manualBlockAttention ? t.blocked : t.muted,
+                          )
                           .truncate()
                           .child(`${shortRepo(entry.repo)} · ${statusText}`),
                       ),
@@ -2349,7 +2359,11 @@ export function renderFileTab(t, vm, ui, handlers) {
                       .when(showActions, (el) => el.opacity(0))
                       .child(
                         statusDot(
-                          manualBlock ? t.blocked : autoReady ? t.done : t.dim,
+                          manualBlockAttention
+                            ? t.blocked
+                            : autoReady
+                              ? t.muted
+                              : t.dim,
                           statusText,
                         ),
                       ),
@@ -2418,11 +2432,15 @@ export function renderTicketsTab(t, vm, ui, handlers) {
     const lost = isLostRun(run, vm.liveIds, !vm.hcDown);
     const active = isRunActive(run, vm.liveIds, !vm.hcDown);
     const pinned = vm.pinnedIds.has(ticket.work_id);
-    const blockReason = ticketLaunchBlockReason(vm, ticket, locale);
+    const blockDetail = ticketLaunchBlockDetail(vm, ticket, locale);
+    const blockReason = blockDetail?.reason ?? null;
+    const blockAttention = Boolean(blockDetail?.attention);
     const effectivePr = effectiveTicketPr(vm.state, ticket);
     const fixReasons = prFixReasons(effectivePr, locale);
     const canFix = fixReasons.length > 0;
-    const fixReason = canFix ? fixLaunchBlockReason(vm, ticket, locale) : null;
+    const fixDetail = canFix ? fixLaunchBlockDetail(vm, ticket, locale) : null;
+    const fixReason = fixDetail?.reason ?? null;
+    const fixAttention = Boolean(fixDetail?.attention);
     return {
       ticket,
       effectivePr,
@@ -2432,9 +2450,11 @@ export function renderTicketsTab(t, vm, ui, handlers) {
       active,
       pinned,
       blockReason,
+      blockAttention,
       fixReasons,
       canFix,
       fixReason,
+      fixAttention,
     };
   });
 
@@ -2455,9 +2475,11 @@ export function renderTicketsTab(t, vm, ui, handlers) {
     active,
     pinned,
     blockReason,
+    blockAttention,
     fixReasons,
     canFix,
     fixReason,
+    fixAttention,
   }) => {
     const rowId = `tkt-${ticket.work_id}`;
     const hovered = ui.hoveredRow === rowId;
@@ -2489,30 +2511,41 @@ export function renderTicketsTab(t, vm, ui, handlers) {
           })
         : null,
     ].filter(Boolean);
-    const subIsBlocked = Boolean(subError) || (canFix && !active);
+    const subNeedsAttention =
+      down ||
+      (!active &&
+        (ticket.state === "blocked" ||
+          canFix ||
+          lost ||
+          (Boolean(subError) && blockAttention)));
     const dot = down
       ? statusDot(t.blocked, msg(locale, "block.sourceError"))
       : active
         ? statusDot(
-            t.working,
+            t.muted,
             canFix
               ? msg(locale, "tickets.runningWithReason", {
                   reason: fixReasons.join(" · "),
                 })
               : msg(locale, "tickets.running"),
           )
-        : ticket.state === "blocked" || Boolean(subError) || canFix
+        : ticket.state === "blocked" ||
+            canFix ||
+            lost ||
+            (Boolean(subError) && blockAttention)
           ? statusDot(
               t.blocked,
-              subError ??
+              (Boolean(subError) && blockAttention ? subError : null) ??
                 (fixDisabledLine
                   ? `${fixReasons.join(" · ")} · ${fixDisabledLine}`
                   : canFix
                     ? fixReasons.join(" · ")
-                    : msg(locale, "tickets.blocked")),
+                    : lost
+                      ? msg(locale, "intervention.terminalMissing")
+                      : msg(locale, "tickets.blocked")),
             )
-          : lost
-            ? statusDot(t.working, msg(locale, "intervention.terminalMissing"))
+          : subError
+            ? statusDot(t.dim, subError)
             : null;
 
     const rowBg = expanded ? t.selected : hovered ? t.hover : t.surface;
@@ -2560,7 +2593,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11.5)
-              .text_color(subIsBlocked ? t.blocked : t.muted)
+              .text_color(subNeedsAttention ? t.blocked : t.muted)
               .truncate()
               .child(subError ?? subParts.join(" · ")),
           )
@@ -2568,7 +2601,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
             col.child(
               div()
                 .text_size(11)
-                .text_color(t.muted)
+                .text_color(fixAttention ? t.blocked : t.muted)
                 .truncate()
                 .child(fixDisabledLine),
             ),
@@ -2691,12 +2724,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
       ...(item.labels ?? []).slice(0, 3),
     ].filter(Boolean);
     const excerpt = cleanText(item.body_excerpt);
-    const dot = rowError
-      ? statusDot(
-          rowError.level === "warn" ? t.working : t.blocked,
-          rowError.message,
-        )
-      : null;
+    const dot = rowError ? statusDot(t.blocked, rowError.message) : null;
 
     return listRow(t, rowId, {
       hovered,
@@ -2745,10 +2773,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
           )
           .when(Boolean(rowError), (col) =>
             col.child(
-              div()
-                .text_size(11)
-                .text_color(rowError.level === "warn" ? t.working : t.blocked)
-                .child(rowError.message),
+              div().text_size(11).text_color(t.blocked).child(rowError.message),
             ),
           ),
       )
@@ -2854,7 +2879,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
               "sec-tkt-running",
               msg(locale, "tickets.running"),
               running.length,
-              t.working,
+              t.muted,
             ),
           )
           .child(groupCard(t, running.map(drawRow))),
@@ -2921,10 +2946,22 @@ export function renderPrsTab(t, vm, ui, handlers) {
     const active = Boolean(activeRun);
     const reasons = prFixReasons(pr, locale);
     const fixable = isPrFixable(pr);
-    const blockReason = fixable
-      ? myPrFixLaunchBlockReason(vm, pr, locale)
+    const blockDetail = fixable
+      ? myPrFixLaunchBlockDetail(vm, pr, locale)
       : null;
-    return { pr, down, run, lost, active, reasons, fixable, blockReason };
+    const blockReason = blockDetail?.reason ?? null;
+    const blockAttention = Boolean(blockDetail?.attention);
+    return {
+      pr,
+      down,
+      run,
+      lost,
+      active,
+      reasons,
+      fixable,
+      blockReason,
+      blockAttention,
+    };
   });
 
   const enrichedReviews = reviews.map((review) => {
@@ -2935,7 +2972,9 @@ export function renderPrsTab(t, vm, ui, handlers) {
     const run = activeRun ?? directRun;
     const lost = isLostRun(run, vm.liveIds, !vm.hcDown);
     const active = Boolean(activeRun);
-    const blockReason = reviewLaunchBlockReason(vm, review, locale);
+    const blockDetail = reviewLaunchBlockDetail(vm, review, locale);
+    const blockReason = blockDetail?.reason ?? null;
+    const blockAttention = Boolean(blockDetail?.attention);
     const actionable = isReviewActionable(review);
     return {
       review,
@@ -2945,6 +2984,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
       lost,
       active,
       blockReason,
+      blockAttention,
       actionable,
     };
   });
@@ -2970,6 +3010,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
     reasons,
     fixable,
     blockReason,
+    blockAttention,
   }) => {
     const rowId = `fix-pr-${pr.work_id}`;
     const hovered = ui.hoveredRow === rowId;
@@ -3002,23 +3043,25 @@ export function renderPrsTab(t, vm, ui, handlers) {
       fixable && blockReason
         ? msg(locale, "tickets.fixDisabled", { reason: blockReason })
         : null;
-    const dot = active
-      ? statusDot(
-          t.working,
-          fixable
-            ? msg(locale, "tickets.runningWithReason", {
-                reason: reasonSummary,
-              })
-            : msg(locale, "tickets.running"),
-        )
-      : fixable
+    const dot = down
+      ? statusDot(t.blocked, msg(locale, "block.sourceError"))
+      : active
         ? statusDot(
-            t.blocked,
-            blockReason ? `${reasonSummary} · ${blockReason}` : reasonSummary,
+            t.muted,
+            fixable
+              ? msg(locale, "tickets.runningWithReason", {
+                  reason: reasonSummary,
+                })
+              : msg(locale, "tickets.running"),
           )
-        : down
-          ? statusDot(t.blocked, msg(locale, "block.sourceError"))
-          : statusDot(ci.color, ci.label);
+        : fixable
+          ? statusDot(
+              t.blocked,
+              blockReason ? `${reasonSummary} · ${blockReason}` : reasonSummary,
+            )
+          : lost
+            ? statusDot(t.blocked, msg(locale, "intervention.terminalMissing"))
+            : statusDot(ci.color, ci.label);
     const rowBg = expanded ? t.selected : hovered ? t.hover : t.surface;
     const tooltip = fixable
       ? `${pr.repo} #${pr.number} (${shortSha(pr.head_sha)}) · ${reasonSummary}${blockReason ? ` · ${msg(locale, "tickets.fixDisabled", { reason: blockReason })}` : ""}`
@@ -3062,7 +3105,9 @@ export function renderPrsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11.5)
-              .text_color(fixable || down ? t.blocked : t.muted)
+              .text_color(
+                down || (!active && (fixable || lost)) ? t.blocked : t.muted,
+              )
               .truncate()
               .child(subText),
           )
@@ -3070,7 +3115,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
             col.child(
               div()
                 .text_size(11)
-                .text_color(t.muted)
+                .text_color(blockAttention ? t.blocked : t.muted)
                 .truncate()
                 .child(fixDisabledLine),
             ),
@@ -3148,6 +3193,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
     lost,
     active,
     blockReason,
+    blockAttention,
     actionable,
   }) => {
     const rowId = `pr-${review.work_id}`;
@@ -3170,12 +3216,32 @@ export function renderPrsTab(t, vm, ui, handlers) {
       verdict ? verdict.label : null,
       lost ? msg(locale, "intervention.terminalMissing") : null,
     ].filter(Boolean);
-    const dot =
-      down || Boolean(subError) || review.ci === "fail"
-        ? statusDot(t.blocked, subError ?? ci.label)
-        : active
-          ? statusDot(t.working, msg(locale, "tickets.running"))
-          : statusDot(ci.color, ci.label);
+    const dot = down
+      ? statusDot(t.blocked, msg(locale, "block.sourceError"))
+      : active
+        ? statusDot(t.muted, msg(locale, "tickets.running"))
+        : lost
+          ? statusDot(t.blocked, msg(locale, "intervention.terminalMissing"))
+          : review.ci === "fail" ||
+              actionable ||
+              (Boolean(subError) && blockAttention)
+            ? statusDot(
+                t.blocked,
+                subError ??
+                  (actionable ? msg(locale, "prs.toReview") : ci.label),
+              )
+            : statusDot(ci.color, ci.label);
+    const subColor = down
+      ? t.blocked
+      : active
+        ? t.muted
+        : lost || (Boolean(subError) && blockAttention)
+          ? t.blocked
+          : subError
+            ? t.muted
+            : actionable && verdict
+              ? verdict.color
+              : t.muted;
 
     const rowBg = expanded ? t.selected : hovered ? t.hover : t.surface;
 
@@ -3216,7 +3282,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11.5)
-              .text_color(subError ? t.blocked : (verdict?.color ?? t.muted))
+              .text_color(subColor)
               .truncate()
               .child(subError ?? subParts.join(" · ")),
           ),
@@ -3308,7 +3374,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
               .gap(7)
               .items_center()
               .min_w(0)
-              .child(pill(t, `#${pr.number}`, t.done, t.raised))
+              .child(pill(t, `#${pr.number}`, t.muted, t.raised))
               .child(
                 div()
                   .flex_1()
@@ -3323,7 +3389,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
           .child(
             div()
               .text_size(11.5)
-              .text_color(t.done)
+              .text_color(t.muted)
               .truncate()
               .child(`${shortRepo(pr.repo)} · ${autoMergedLabel}`),
           ),
@@ -3340,7 +3406,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
               .text_color(t.muted)
               .child(formatAge(pr.merged_at, ui.nowMs, locale)),
           )
-          .child(statusDot(t.done, autoMergedLabel)),
+          .child(statusDot(t.muted, autoMergedLabel)),
       )
       .when(hovered, (row) =>
         row.child(
@@ -3390,6 +3456,8 @@ export function renderPrsTab(t, vm, ui, handlers) {
           )
       : null;
 
+  const toFixNeedsAttention = toFix.some((e) => !e.active || e.down || e.lost);
+
   return v_flex()
     .gap(6)
     .when(toFix.length > 0, (el) =>
@@ -3401,7 +3469,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
               "sec-pr-fix",
               msg(locale, "prs.toFix"),
               toFix.length,
-              t.blocked,
+              toFixNeedsAttention ? t.blocked : t.muted,
               toggleAll,
             ),
           )
@@ -3436,7 +3504,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
               "sec-pr-running",
               msg(locale, "tickets.running"),
               runningRows.length,
-              t.working,
+              t.muted,
             ),
           )
           .child(groupCard(t, runningRows)),
@@ -3451,7 +3519,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
               "sec-pr-auto-merged",
               msg(locale, "prs.autoMergedSection"),
               autoMergedPullRequests.length,
-              t.done,
+              t.muted,
             ),
           )
           .child(groupCard(t, autoMergedPullRequests.map(drawAutoMergedRow))),
