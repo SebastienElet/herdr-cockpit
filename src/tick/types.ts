@@ -21,6 +21,7 @@ import type {
   runRowSchema,
   runStateSchema,
   sourceStatusSchema,
+  stateAgentOptionSchema,
   stateAutoMergedPullRequestSchema,
   stateInterventionSchema,
   stateMyPullRequestSchema,
@@ -66,6 +67,7 @@ type InterventionReasonCode = z.infer<typeof interventionReasonCodeSchema>;
 type InterventionReason = z.infer<typeof interventionReasonSchema>;
 type FullAutoBlockerCode = z.infer<typeof fullAutoBlockerCodeSchema>;
 type StateProductInfo = z.infer<typeof stateProductInfoSchema>;
+type StateAgentOption = z.infer<typeof stateAgentOptionSchema>;
 type StatePruneFailureInfo = z.infer<typeof statePruneFailureInfoSchema>;
 type StateIntervention = z.infer<typeof stateInterventionSchema>;
 type ArbitratorStatus = z.infer<typeof arbitratorStatusSchema>;
@@ -122,6 +124,7 @@ export type {
   SourceStatus,
   Sources,
   State,
+  StateAgentOption,
   StateAutoMergedPullRequest,
   StateIntervention,
   StateMyPullRequest,

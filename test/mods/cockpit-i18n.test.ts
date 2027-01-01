@@ -131,15 +131,15 @@ describe("cockpit UI i18n and locale detection", () => {
         work_key: "#10",
         work_title: "Add export",
       },
-      title: "#10 · Add export — Finished without PR",
+      title: "#10 · Finished without PR — Add export",
     };
     expect(formatInterventionSummary(runItem, "en")).toEqual({
       body: "Terminal finished without a linked PR or result file (exit code 1).",
-      title: "#10 · Add export — Finished without PR",
+      title: "#10 · Finished without PR — Add export",
     });
     expect(formatInterventionSummary(runItem, "fr")).toEqual({
       body: "Terminal terminé sans PR liée ni fichier résultat (code de sortie 1).",
-      title: "#10 · Add export — Terminé sans PR",
+      title: "#10 · Terminé sans PR — Add export",
     });
 
     const blockersEn = formatFullAutoBlockers(

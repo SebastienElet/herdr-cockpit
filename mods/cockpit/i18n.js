@@ -501,6 +501,10 @@ const INTERVENTION_REASON_COPY = {
         "Terminal not found in hc; check progress before relaunching or closing",
       label: "Terminal not found",
     },
+    terminal_question: {
+      description: "Agent is asking a question and waiting for your reply",
+      label: "Agent question",
+    },
     terminal_trust: {
       description: "Terminal waiting for folder trust confirmation",
       label: "Trust required",
@@ -553,6 +557,10 @@ const INTERVENTION_REASON_COPY = {
       description:
         "Terminal introuvable dans hc ; vérifier l'avancement avant de relancer ou fermer",
       label: "Terminal introuvable",
+    },
+    terminal_question: {
+      description: "L'agent pose une question et attend une réponse",
+      label: "Question de l'agent",
     },
     terminal_trust: {
       description: "Terminal en attente de validation de confiance du dossier",
@@ -736,19 +744,21 @@ function formatTerminationNote(reason, lang) {
   return lang === "fr" ? `motif ${termReason}` : `reason ${termReason}`;
 }
 
-function formatReasonTitle(key, itemTitle, suffix) {
-  const cleanKey = truncate(collapse(key), MAX_KEY_LEN);
-  const cleanSuffix = truncate(collapse(suffix), MAX_SUFFIX_LEN);
+function formatReasonTitle(key, itemTitle, reasonLabel) {
+  const cleanKey = key ? truncate(collapse(key), MAX_KEY_LEN) : "";
+  const cleanReason = truncate(collapse(reasonLabel), MAX_SUFFIX_LEN);
   const cleanItem = itemTitle ? collapse(itemTitle) : "";
-  const shortForm = `${cleanKey}${TITLE_REASON_SEP}${cleanSuffix}`;
-  if (!cleanItem) return truncate(shortForm, MAX_HUMAN_TITLE_LEN);
-  const full = `${cleanKey}${TITLE_KEY_SEP}${cleanItem}${TITLE_REASON_SEP}${cleanSuffix}`;
+  const lead = cleanKey
+    ? `${cleanKey}${TITLE_KEY_SEP}${cleanReason}`
+    : cleanReason;
+  if (!cleanItem) return truncate(lead, MAX_HUMAN_TITLE_LEN);
+  const full = `${lead}${TITLE_REASON_SEP}${cleanItem}`;
   if (full.length <= MAX_HUMAN_TITLE_LEN) return full;
-  const budget = MAX_HUMAN_TITLE_LEN - shortForm.length - TITLE_KEY_SEP.length;
+  const budget = MAX_HUMAN_TITLE_LEN - lead.length - TITLE_REASON_SEP.length;
   if (budget >= MIN_TITLE_BUDGET) {
-    return `${cleanKey}${TITLE_KEY_SEP}${truncate(cleanItem, budget)}${TITLE_REASON_SEP}${cleanSuffix}`;
+    return `${lead}${TITLE_REASON_SEP}${truncate(cleanItem, budget)}`;
   }
-  return truncate(shortForm, MAX_HUMAN_TITLE_LEN);
+  return truncate(lead, MAX_HUMAN_TITLE_LEN);
 }
 
 function appendReasonContext(base, detail) {
@@ -831,15 +841,23 @@ export function formatInterventionSummary(item, locale = DEFAULT_LOCALE) {
         }
       : null);
   if (!copy) return fallback;
-  const key = reason.work_key || item?.terminal_id || "";
-  if (!key) return fallback;
+  const rawKey = reason.work_key || "";
+  const key = rawKey && rawKey !== item?.terminal_id ? rawKey : "";
+  const preserveBody =
+    typeof item?.body === "string" &&
+    item.body.trim().length > 0 &&
+    (reason.code === "terminal_question" ||
+      (Array.isArray(item?.options) && item.options.length > 0) ||
+      item.body.includes("\n"));
   const detail = formatReasonDetail(
     reason,
     RUN_REASON_CODES.has(reason.code),
     lang,
   );
   return {
-    body: appendReasonContext(copy.description, detail),
+    body: preserveBody
+      ? item.body
+      : appendReasonContext(copy.description, detail),
     title: formatReasonTitle(key, reason.work_title ?? null, copy.label),
   };
 }

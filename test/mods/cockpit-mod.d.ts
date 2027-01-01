@@ -200,9 +200,26 @@ declare module "*/mods/cockpit/model.js" {
     item: StateRecord | null | undefined,
   ): { readonly path: string; readonly reason: string } | null;
 
-  function interventionBadgeLabel(
+  interface AgentOption {
+    readonly key?: string | undefined;
+    readonly label: string;
+    readonly value: string;
+  }
+
+  function agentInterventionOptions(
     item: StateRecord | null | undefined,
-  ): string | null;
+  ): readonly AgentOption[];
+
+  function agentOptionAnswer(option: AgentOption | null | undefined): string;
+
+  function agentQuestionText(item: StateRecord | null | undefined): string;
+
+  function formatAgentInterventionTitle(
+    item: StateRecord | null | undefined,
+    workKey?: string | null,
+  ): string;
+
+  function interventionBadgeLabel(item?: StateRecord | null): string | null;
 
   function triageActionArgs(
     action: string,
@@ -256,6 +273,9 @@ declare module "*/mods/cockpit/model.js" {
     TRIAGE_OPTIMISTIC_TTL_MS,
     TRIAGE_SECTION_ID,
     UNDO_WINDOW_MS,
+    agentInterventionOptions,
+    agentOptionAnswer,
+    agentQuestionText,
     applyOptimisticConfig,
     applyPendingStops,
     applyPromptPreviewFallback,
@@ -268,6 +288,7 @@ declare module "*/mods/cockpit/model.js" {
     createLaunchDrawer,
     defaultProductConfirmNote,
     formatAge,
+    formatAgentInterventionTitle,
     formatTriageError,
     formatUndoBannerMessage,
     interventionBadgeLabel,

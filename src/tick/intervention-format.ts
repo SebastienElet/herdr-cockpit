@@ -1,30 +1,28 @@
 import type {
   InterventionReason,
   RunInterventionReasonCode,
+  StateAgentOption,
   StateMyPullRequest,
   StateReview,
   StateTicket,
 } from "./types.ts";
 import type { LiveTerminal, TerminalDetails } from "./hc.ts";
 import {
+  MAX_FULL_BODY_LEN,
+  extractAgentOptions,
+  preserveMultilineText,
+} from "./agent-options.ts";
+import {
   MAX_HUMAN_BODY_LEN,
-  MAX_KEY_LEN,
   RUN_REASON_COPY,
   TERMINAL_STATUS_COPY,
+  appendContext,
   buildReasonPayload,
   collapseText,
-  truncateText,
+  formatTitle,
 } from "./intervention-reasons.ts";
 import type { Snapshot } from "./collect.ts";
 import type { WorkId } from "../contracts.ts";
-
-const MAX_HUMAN_TITLE_LEN = 180;
-const MAX_SUFFIX_LEN = 80;
-const MIN_TITLE_BUDGET = 12;
-const MIN_DETAIL_BUDGET = 16;
-const CONTEXT_WRAPPER_LEN = 4;
-const TITLE_KEY_SEP = " · ";
-const TITLE_REASON_SEP = " — ";
 
 const GITHUB_ISSUE_RE = /^github:[^/]+\/[^/]+\/issues\/(?<num>[1-9][0-9]*)$/u;
 const PULL_REQUEST_RE =
@@ -40,6 +38,7 @@ interface WorkSummary {
 interface FormattedIntervention {
   readonly title: string;
   readonly body: string;
+  readonly options?: readonly StateAgentOption[] | undefined;
   readonly reason: InterventionReason;
 }
 
@@ -106,11 +105,13 @@ function resolveWork(
 function liveTerminalToDetails(terminal: LiveTerminal): TerminalDetails {
   return {
     exitCode: terminal.exit_code ?? null,
-    message: null,
+    message: terminal.message ?? null,
+    ...(terminal.options === undefined ? {} : { options: terminal.options }),
     reason: terminal.reason ?? null,
     signal: terminal.signal ?? null,
     state: terminal.state,
     status: terminal.status ?? null,
+    statusKind: terminal.statusKind ?? null,
     title: terminal.title ?? null,
   };
 }
@@ -166,43 +167,18 @@ function formatTerminalContext(
   return detail || meta || null;
 }
 
-function formatTitle(
-  key: string,
-  itemTitle: string | null,
-  suffix: string,
-): string {
-  const cleanKey = truncateText(collapseText(key), MAX_KEY_LEN);
-  const cleanSuffix = truncateText(collapseText(suffix), MAX_SUFFIX_LEN);
-  const cleanItem = itemTitle === null ? "" : collapseText(itemTitle);
-  const shortForm = `${cleanKey}${TITLE_REASON_SEP}${cleanSuffix}`;
-  if (cleanItem === "") {
-    return truncateText(shortForm, MAX_HUMAN_TITLE_LEN);
-  }
-  const full = `${cleanKey}${TITLE_KEY_SEP}${cleanItem}${TITLE_REASON_SEP}${cleanSuffix}`;
-  if (full.length <= MAX_HUMAN_TITLE_LEN) {
-    return full;
-  }
-  const budget = MAX_HUMAN_TITLE_LEN - shortForm.length - TITLE_KEY_SEP.length;
-  if (budget >= MIN_TITLE_BUDGET) {
-    return `${cleanKey}${TITLE_KEY_SEP}${truncateText(cleanItem, budget)}${TITLE_REASON_SEP}${cleanSuffix}`;
-  }
-  return truncateText(shortForm, MAX_HUMAN_TITLE_LEN);
+function resolveOptions(
+  explicit: readonly StateAgentOption[] | undefined,
+  rawText: string,
+): readonly StateAgentOption[] {
+  return explicit !== undefined && explicit.length > 0
+    ? explicit
+    : extractAgentOptions(rawText);
 }
 
-function appendContext(base: string, detail: string | null): string {
-  const cleanBase = collapseText(base).replace(/\.$/u, "");
-  if (detail === null || detail === "") {
-    return `${truncateText(cleanBase, MAX_HUMAN_BODY_LEN - 1)}.`;
-  }
-  const full = `${cleanBase} (${detail}).`;
-  if (full.length <= MAX_HUMAN_BODY_LEN) {
-    return full;
-  }
-  const budget = MAX_HUMAN_BODY_LEN - cleanBase.length - CONTEXT_WRAPPER_LEN;
-  if (budget >= MIN_DETAIL_BUDGET) {
-    return `${cleanBase} (${truncateText(detail, budget)}).`;
-  }
-  return `${truncateText(cleanBase, MAX_HUMAN_BODY_LEN - 1)}.`;
+function terminalFallbackLabel(terminal: LiveTerminal): string | null {
+  const raw = collapseText(terminal.name ?? terminal.where ?? "");
+  return raw === "" || raw === terminal.address ? null : raw;
 }
 
 function formatRunIntervention(
@@ -214,6 +190,8 @@ function formatRunIntervention(
   }>,
 ): FormattedIntervention {
   const copy = RUN_REASON_COPY[input.reason];
+  const rawQuestion = input.summary ?? input.terminal?.message ?? "";
+  const options = resolveOptions(input.terminal?.options, rawQuestion);
   const summaryText = collapseText(input.summary ?? "");
   const terminalDetail =
     input.terminal === undefined
@@ -226,8 +204,15 @@ function formatRunIntervention(
       includeStatus: true,
       skipTitle: input.work.title,
     });
+  const keepFullBody =
+    options.length > 0 ||
+    (input.reason === "run_blocked" &&
+      (rawQuestion.includes("\n") || rawQuestion.length > MAX_HUMAN_BODY_LEN));
   return {
-    body: appendContext(copy.description, detail),
+    body: keepFullBody
+      ? preserveMultilineText(rawQuestion, MAX_FULL_BODY_LEN)
+      : appendContext(copy.description, detail),
+    ...(options.length === 0 ? {} : { options }),
     reason: buildReasonPayload({
       code: input.reason,
       ...(detailText === "" ? {} : { detail: detailText }),
@@ -246,39 +231,42 @@ function formatTerminalIntervention(
     work: WorkSummary | null;
   }>,
 ): FormattedIntervention {
-  const copy = TERMINAL_STATUS_COPY[input.status] ?? {
+  const details = liveTerminalToDetails(input.terminal);
+  const rawMessage = details.message ?? "";
+  const options = resolveOptions(details.options, rawMessage);
+  const isQuestion =
+    details.statusKind === "question" ||
+    (input.status === "blocked" && options.length > 0);
+  const copy = TERMINAL_STATUS_COPY[isQuestion ? "question" : input.status] ?? {
     code: "terminal_status" as const,
     description: `Terminal in ${input.status} state; human intervention required`,
     label: input.status,
   };
-  const fallbackLabel =
-    collapseText(
-      input.terminal.name ?? input.terminal.where ?? input.terminal.address,
-    ) || input.terminal.address;
-  const details = liveTerminalToDetails(input.terminal);
-  const title =
-    input.work === null
-      ? formatTitle(fallbackLabel, null, copy.label)
-      : formatTitle(input.work.key, input.work.title, copy.label);
-  const detailText = pickDetailText(
-    details,
-    input.work?.title ?? fallbackLabel,
-  );
+  const fallback = terminalFallbackLabel(input.terminal);
+  const workKey = input.work?.key ?? fallback;
+  const workTitle = input.work?.title ?? null;
+  const skipTitle = workTitle ?? fallback;
+  const detailText = pickDetailText(details, skipTitle);
   const detail = formatTerminalContext(details, {
     includeStatus: false,
-    skipTitle: input.work?.title ?? fallbackLabel,
+    skipTitle,
   });
+  const keepFullBody =
+    rawMessage.trim() !== "" && (isQuestion || rawMessage.includes("\n"));
   return {
-    body: appendContext(copy.description, detail),
+    body: keepFullBody
+      ? preserveMultilineText(rawMessage, MAX_FULL_BODY_LEN)
+      : appendContext(copy.description, detail),
+    ...(options.length === 0 ? {} : { options }),
     reason: buildReasonPayload({
       code: copy.code,
       ...(detailText === "" ? {} : { detail: detailText }),
       terminal: details,
       terminalStatus: input.status,
-      workKey: input.work?.key ?? fallbackLabel,
-      workTitle: input.work?.title ?? null,
+      workKey,
+      workTitle,
     }),
-    title,
+    title: formatTitle(workKey, workTitle, copy.label),
   };
 }
 
