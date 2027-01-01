@@ -2,6 +2,7 @@ import type {
   ClosedTicketPullRequest,
   RunRow,
   Sources,
+  StateAutoMergedPullRequest,
   TicketPullRequest,
 } from "./types.ts";
 import type { EffectiveConfig, EffectiveRepo } from "../overrides/store.ts";
@@ -65,6 +66,7 @@ interface Snapshot {
   readonly errors: readonly SourceError[];
   readonly deliveries?: ReadonlyMap<string, DeliveryRow> | undefined;
   readonly arbitrations?: readonly ArbitrationNote[] | undefined;
+  readonly autoMerges?: readonly StateAutoMergedPullRequest[] | undefined;
   readonly pruneFailures?: readonly PruneFailureRow[] | undefined;
   readonly stateDirectory?: string | undefined;
 }

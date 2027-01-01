@@ -13,6 +13,7 @@ import { timestamp } from "../contracts.ts";
 const MAX_TICKETS = 300;
 const MAX_REVIEWS = 300;
 const MAX_MY_PULL_REQUESTS = 100;
+const MAX_AUTO_MERGES = 50;
 const MAX_TRIAGE = 100;
 const MAX_ERRORS = 50;
 const MAX_ERROR_LENGTH = 500;
@@ -23,9 +24,11 @@ function capacities(snapshot: Snapshot): Map<Repo, RepoCapacity> {
       repo,
       {
         active: snapshot.agents.byRepo.get(repo) ?? 0,
+        auto_merge: config.auto_merge,
         auto_rebase: config.auto_rebase,
         auto_review: config.auto_review,
         auto_tickets: config.auto_tickets,
+        forge: config.forge,
         max_active: config.max_active,
         public: config.public,
       },
@@ -143,6 +146,11 @@ function buildQueue(
   const repoForges = new Map(
     [...snapshot.config.repos].map(([repo, config]) => [repo, config.forge]),
   );
+  const autoMergeRepos = new Set(
+    [...snapshot.config.repos]
+      .filter(([, config]) => config.auto_merge)
+      .map(([repo]) => repo),
+  );
   return plan(
     [
       ...candidates(projections, runs, {
@@ -150,6 +158,7 @@ function buildQueue(
         unverifiedPullRequests: snapshot.unverifiedTicketPullRequests,
       }),
       ...fixCandidates(projections, runs, {
+        autoMergeRepos,
         closedPullRequests: snapshot.closedTicketPullRequests,
         fixRuns,
         openTicketPullRequests: snapshot.openTicketPullRequests,
@@ -195,6 +204,23 @@ function projectedLists(projections: readonly RepoProjection[]): Readonly<{
   };
 }
 
+function buildInterventionsFor(
+  snapshot: Snapshot,
+  lists: ReturnType<typeof projectedLists>,
+  generatedAt: ReturnType<typeof timestamp>,
+): ReturnType<typeof buildInterventions> {
+  return buildInterventions({
+    arbitrations: snapshot.arbitrations ?? [],
+    deliveries: snapshot.deliveries ?? new Map(),
+    myPullRequests: lists.myPullRequests,
+    now: generatedAt,
+    reviews: lists.reviews,
+    snapshot,
+    stateDirectory: snapshot.stateDirectory ?? "",
+    tickets: lists.tickets,
+  });
+}
+
 function project(
   snapshot: Snapshot,
   previous: State | null,
@@ -206,22 +232,16 @@ function project(
   const projections = snapshot.repos.map((entry) =>
     projectRepo(entry, { previous, runs, snapshot }),
   );
-  const { myPullRequests, reviews, tickets, triage } =
-    projectedLists(projections);
+  const lists = projectedLists(projections);
   const repoCapacities = capacities(snapshot);
   const generatedAt = timestamp(now);
-  const built = buildInterventions({
-    arbitrations: snapshot.arbitrations ?? [],
-    deliveries: snapshot.deliveries ?? new Map(),
-    myPullRequests,
-    now: generatedAt,
-    reviews,
-    snapshot,
-    stateDirectory: snapshot.stateDirectory ?? "",
-    tickets,
-  });
+  const built = buildInterventionsFor(snapshot, lists, generatedAt);
   return {
     arbitrator: arbitratorOf(snapshot),
+    auto_merged_pull_requests: (snapshot.autoMerges ?? []).slice(
+      0,
+      MAX_AUTO_MERGES,
+    ),
     capacity: {
       active: snapshot.agents.active,
       max_active: snapshot.config.max_active,
@@ -230,18 +250,18 @@ function project(
     errors: collectErrors(snapshot, built.errors),
     generated_at: generatedAt,
     interventions: built.items,
-    my_pull_requests: myPullRequests,
+    my_pull_requests: lists.myPullRequests,
     paused: snapshot.config.paused,
     queue: buildQueue({ projections, repoCapacities, runs, snapshot }),
-    reviews,
+    reviews: lists.reviews,
     runs: snapshot.runs,
     sources: sourcesOf(
       projections,
       snapshot.agents.status,
       snapshot.inbox?.status ?? DEFAULT_INBOX,
     ),
-    tickets,
-    triage,
+    tickets: lists.tickets,
+    triage: lists.triage,
     v: 1,
   };
 }

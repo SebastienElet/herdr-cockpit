@@ -330,6 +330,67 @@ describe("state.json schema", () => {
     };
     expect(validateState(invalidAutoRebase)).toBe(false);
   });
+
+  test("accepts optional auto_merge, forge, codex_review and auto_merged_pull_requests while enforcing bounds and types", () => {
+    const valid = {
+      ...stateFixture,
+      auto_merged_pull_requests: range(50).map((index) => ({
+        head_sha: sha(index),
+        merged_at: TIMESTAMP,
+        number: index + 1,
+        repo: REPO,
+        title: text(TITLE_LENGTH, index),
+        url: `https://github.com/${REPO}/pull/${index + 1}`,
+        work_id: `github:${REPO}/pull/${index + 1}`,
+      })),
+      capacity: {
+        ...stateFixture.capacity,
+        repos: {
+          ...stateFixture.capacity.repos,
+          "acme/webapp": {
+            ...stateFixture.capacity.repos["acme/webapp"],
+            auto_merge: true,
+            forge: "github",
+          },
+        },
+      },
+      my_pull_requests: [
+        {
+          ...(loadMyPullRequest(0) as object),
+          codex_review: "clear",
+          codex_unresolved_threads: 0,
+        },
+      ],
+    };
+    expect(validateState(valid), JSON.stringify(validateState.errors)).toBe(
+      true,
+    );
+    expect(
+      validateState({
+        ...valid,
+        auto_merged_pull_requests: [
+          ...valid.auto_merged_pull_requests,
+          {
+            head_sha: sha(51),
+            merged_at: TIMESTAMP,
+            number: 51,
+            repo: REPO,
+            title: "overflow",
+            url: `https://github.com/${REPO}/pull/51`,
+            work_id: `github:${REPO}/pull/51`,
+          },
+        ],
+      }),
+    ).toBe(false);
+    expect(
+      validateState({
+        ...valid,
+        my_pull_requests: [
+          { ...(loadMyPullRequest(0) as object), codex_review: "invalid" },
+        ],
+      }),
+    ).toBe(false);
+  });
 });
 
 describe("verdicts/<run_id>.json schema", () => {

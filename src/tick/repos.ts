@@ -1,5 +1,13 @@
 import type {
-  ClosedTicketPullRequest,
+  Envelope,
+  ObservedReview,
+  PullRequestItem,
+  Repo,
+  TicketItem,
+  TriageItem,
+} from "../contracts.ts";
+import type { RepoSnapshot, Snapshot } from "./collect.ts";
+import type {
   RunRow,
   SourceStatus,
   State,
@@ -7,27 +15,9 @@ import type {
   StateReview,
   StateTicket,
 } from "./types.ts";
-import type {
-  Envelope,
-  ObservedReview,
-  PullRequestItem,
-  Repo,
-  TicketItem,
-  TriageItem,
-  WorkId,
-} from "../contracts.ts";
-import type { RepoSnapshot, Snapshot } from "./collect.ts";
 import { parseSha, parseTimestamp } from "../contracts.ts";
-import type { Candidate } from "./plan.ts";
 
 const MAX_ERROR_LENGTH = 500;
-const NON_QUEUEABLE_RUN_STATES = new Set([
-  "reserved",
-  "launching",
-  "active",
-  "uncertain",
-  "abandoned",
-]);
 
 interface Resolved<Item> {
   readonly items: readonly Item[];
@@ -128,12 +118,28 @@ function toReview(
   };
 }
 
+function codexFields(
+  item: PullRequestItem,
+): Partial<
+  Pick<StateMyPullRequest, "codex_review" | "codex_unresolved_threads">
+> {
+  return {
+    ...(item.codex_review === undefined
+      ? {}
+      : { codex_review: item.codex_review }),
+    ...(item.codex_unresolved_threads === undefined
+      ? {}
+      : { codex_unresolved_threads: item.codex_unresolved_threads }),
+  };
+}
+
 function toMyPullRequest(
   item: PullRequestItem,
   context: ProjectionContext,
 ): StateMyPullRequest {
   return {
     ...sharedPrFields(item, context),
+    ...codexFields(item),
     base_ref: item.base_ref ?? null,
     head_ref: item.head_ref ?? null,
     review: item.review_decision,
@@ -191,13 +197,13 @@ function projectRepo(
 ): RepoProjection {
   const prev = context.previous;
   const prevSources = prev?.sources.repos[entry.repo];
-  const byRepo = <Item extends Readonly<{ repo: Repo }>>(
+  const ofRepo = <Item extends Readonly<{ repo: Repo }>>(
     list: readonly Item[] | undefined,
   ): Item[] => list?.filter((item) => item.repo === entry.repo) ?? [];
   const reviews = resolveMapped(
     entry.reviews,
     (item) => toReview(item, context),
-    { items: byRepo(prev?.reviews), status: prevSources?.forge },
+    { items: ofRepo(prev?.reviews), status: prevSources?.forge },
   );
   const myPullRequests: Resolved<StateMyPullRequest> =
     entry.myPullRequests === undefined
@@ -205,22 +211,23 @@ function projectRepo(
       : resolveMapped(
           entry.myPullRequests,
           (item) => toMyPullRequest(item, context),
-          { items: byRepo(prev?.my_pull_requests), status: prevSources?.forge },
+          { items: ofRepo(prev?.my_pull_requests), status: prevSources?.forge },
         );
   const tickets = resolveMapped(
     entry.tickets,
     (item) => toTicket(item, context),
-    { items: byRepo(prev?.tickets), status: prevSources?.tracker },
+    { items: ofRepo(prev?.tickets), status: prevSources?.tracker },
   );
   const triage =
     entry.triage === undefined
       ? undefined
-      : resolveSource(entry.triage, byRepo(prev?.triage), prevSources?.triage);
+      : resolveSource(entry.triage, ofRepo(prev?.triage), prevSources?.triage);
+  const forgeStatus = combineForgeStatus(
+    reviews.status,
+    entry.myPullRequests === undefined ? null : myPullRequests.status,
+  );
   return {
-    forgeStatus: combineForgeStatus(
-      reviews.status,
-      entry.myPullRequests === undefined ? null : myPullRequests.status,
-    ),
+    forgeStatus,
     myPullRequests,
     repo: entry.repo,
     reviews,
@@ -229,70 +236,7 @@ function projectRepo(
   };
 }
 
-function candidate(
-  item: StateReview | StateTicket,
-  kind: Candidate["kind"],
-  sourceOk: boolean,
-): Candidate {
-  return {
-    kind,
-    priority: "priority" in item ? item.priority : null,
-    repo: item.repo,
-    since: item.updated_at,
-    source_ok: sourceOk,
-    title: item.title,
-    work_id: item.work_id,
-  };
-}
-
-interface CandidateGates {
-  readonly closedPullRequests?:
-    | ReadonlyMap<WorkId, ClosedTicketPullRequest>
-    | undefined;
-  readonly unverifiedPullRequests?: ReadonlySet<WorkId> | undefined;
-}
-
-function ticketQueueable(
-  item: StateTicket,
-  runs: ReadonlyMap<string, RunRow>,
-  gates: CandidateGates,
-): boolean {
-  if (
-    item.state !== "ready" ||
-    item.pr !== null ||
-    NON_QUEUEABLE_RUN_STATES.has(runs.get(item.work_id)?.state ?? "") ||
-    gates.unverifiedPullRequests?.has(item.work_id) === true
-  ) {
-    return false;
-  }
-  const closedPr = gates.closedPullRequests?.get(item.work_id);
-  return (
-    closedPr === undefined ||
-    Date.parse(item.updated_at) > Date.parse(closedPr.cutoff_at)
-  );
-}
-
-function candidates(
-  projections: readonly RepoProjection[],
-  runs: ReadonlyMap<string, RunRow>,
-  gates: CandidateGates = {},
-): Candidate[] {
-  const queueable = (workId: string): boolean =>
-    !NON_QUEUEABLE_RUN_STATES.has(runs.get(workId)?.state ?? "");
-  return projections.flatMap(({ reviews, tickets }) => [
-    ...tickets.items
-      .filter((item) => ticketQueueable(item, runs, gates))
-      .map((item) => candidate(item, "ticket", tickets.status.ok)),
-    ...reviews.items
-      .filter(
-        (item) =>
-          !item.is_draft &&
-          item.verdict?.sha !== item.head_sha &&
-          queueable(item.work_id),
-      )
-      .map((item) => candidate(item, "review", reviews.status.ok)),
-  ]);
-}
-
-export type { CandidateGates, ProjectionContext, RepoProjection };
-export { candidates, projectRepo };
+export type { CandidateGates } from "./candidates.ts";
+export type { ProjectionContext, RepoProjection };
+export { candidates } from "./candidates.ts";
+export { projectRepo };

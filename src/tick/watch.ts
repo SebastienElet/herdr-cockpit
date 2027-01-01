@@ -2,6 +2,7 @@ import { EXIT } from "../contracts.ts";
 import type { Io } from "../tool.ts";
 import type { Sources } from "./types.ts";
 import { autoDispatch } from "./auto-dispatch.ts";
+import { autoMerge } from "./auto-merge.ts";
 import { corePidAlive } from "./core-socket.ts";
 import { loadConfig } from "../config.ts";
 import { resolvePaths } from "../paths.ts";
@@ -105,6 +106,29 @@ function createPruneScheduler(
   };
 }
 
+async function runWatchCycle(
+  input: Readonly<{
+    isCoreUp: (env: Io["env"]) => boolean;
+    prune: PruneScheduler;
+    sources: Sources;
+    io: Io;
+  }>,
+): Promise<void> {
+  const { io, isCoreUp, prune, sources } = input;
+  if (!isCoreUp(io.env)) {
+    return;
+  }
+  await runOnce({ json: false, readOnly: false }, sources, io);
+  await autoDispatch(sources, io);
+  const merged = await autoMerge(sources, io);
+  if (merged > 0) {
+    await runOnce({ json: false, readOnly: false }, sources, io);
+  }
+  if (isCoreUp(io.env)) {
+    prune.trigger();
+  }
+}
+
 async function runWatch(
   options: WatchOptions,
   sources: Sources,
@@ -122,13 +146,7 @@ async function runWatch(
   let cycles = 0;
   try {
     while (!stopped()) {
-      if (isCoreUp(io.env)) {
-        await runOnce({ json: false, readOnly: false }, sources, io);
-        await autoDispatch(sources, io);
-        if (isCoreUp(io.env)) {
-          prune.trigger();
-        }
-      }
+      await runWatchCycle({ io, isCoreUp, prune, sources });
       cycles += 1;
       if (options.maxCycles !== undefined && cycles >= options.maxCycles) {
         break;

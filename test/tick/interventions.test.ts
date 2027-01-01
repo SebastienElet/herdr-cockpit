@@ -67,6 +67,7 @@ function makeConfig(): EffectiveConfig {
       [
         REPO,
         {
+          auto_merge: false,
           auto_rebase: false,
           auto_review: false,
           auto_tickets: false,

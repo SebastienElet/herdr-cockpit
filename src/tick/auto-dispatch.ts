@@ -14,7 +14,20 @@ import { runLaunch } from "./launch.ts";
 
 const PR_NUMBER_RE = /\/(?:pull|pull-requests)\/(?<num>[1-9][0-9]*)$/u;
 
-function autoEligible(entry: QueueEntry, effective: EffectiveConfig): boolean {
+function fixHasCodexFindings(entry: QueueEntry, state: State): boolean {
+  return (
+    state.my_pull_requests?.some(
+      (item) =>
+        item.work_id === entry.work_id && item.codex_review === "findings",
+    ) === true
+  );
+}
+
+function autoEligible(
+  entry: QueueEntry,
+  effective: EffectiveConfig,
+  state: State,
+): boolean {
   if (!entry.launchable || effective.paused) {
     return false;
   }
@@ -26,7 +39,12 @@ function autoEligible(entry: QueueEntry, effective: EffectiveConfig): boolean {
     return repo.auto_review && !repo.public && repo.trusted;
   }
   if (entry.kind === "fix") {
-    return repo.auto_rebase && repo.trusted;
+    return (
+      (repo.auto_rebase && repo.trusted) ||
+      (repo.auto_merge &&
+        repo.forge === "github" &&
+        fixHasCodexFindings(entry, state))
+    );
   }
   return entry.kind === "ticket" ? repo.auto_tickets : false;
 }
@@ -101,7 +119,7 @@ async function autoDispatch(sources: Sources, io: Io): Promise<number> {
     if (effective.paused) {
       break;
     }
-    const command = autoEligible(entry, effective)
+    const command = autoEligible(entry, effective, state)
       ? launchCommandFor(entry, state)
       : null;
     if (command !== null) {

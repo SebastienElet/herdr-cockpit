@@ -77,6 +77,15 @@
               },
               "auto_rebase": {
                 "type": "boolean"
+              },
+              "auto_merge": {
+                "type": "boolean"
+              },
+              "forge": {
+                "enum": [
+                  "github",
+                  "bitbucket"
+                ]
               }
             }
           }
@@ -509,6 +518,12 @@
           "unresolved_threads": {
             "$ref": "#/$defs/count"
           },
+          "codex_review": {
+            "$ref": "#/$defs/codex_review"
+          },
+          "codex_unresolved_threads": {
+            "$ref": "#/$defs/count"
+          },
           "updated_at": {
             "$ref": "#/$defs/timestamp"
           },
@@ -521,6 +536,46 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      }
+    },
+    "auto_merged_pull_requests": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "work_id",
+          "repo",
+          "number",
+          "title",
+          "url",
+          "head_sha",
+          "merged_at"
+        ],
+        "properties": {
+          "work_id": {
+            "$ref": "#/$defs/work_id"
+          },
+          "repo": {
+            "$ref": "#/$defs/repo"
+          },
+          "number": {
+            "$ref": "#/$defs/number"
+          },
+          "title": {
+            "$ref": "#/$defs/title"
+          },
+          "url": {
+            "$ref": "#/$defs/url"
+          },
+          "head_sha": {
+            "$ref": "#/$defs/sha"
+          },
+          "merged_at": {
+            "$ref": "#/$defs/timestamp"
           }
         }
       }
@@ -1039,6 +1094,14 @@
       "enum": [
         "mergeable",
         "conflicting",
+        "unknown"
+      ]
+    },
+    "codex_review": {
+      "enum": [
+        "clear",
+        "pending",
+        "findings",
         "unknown"
       ]
     },

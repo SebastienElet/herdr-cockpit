@@ -124,6 +124,8 @@ async function toItem(
         : { base_ref: pr.destination.branch.name }),
       ci: "unknown",
       ...(closedAt === null ? {} : { closed_at: closedAt }),
+      codex_review: "unknown",
+      codex_unresolved_threads: 0,
       forge: "bitbucket",
       ...(pr.source.branch?.name === undefined
         ? {}

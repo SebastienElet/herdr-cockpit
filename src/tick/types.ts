@@ -1,5 +1,6 @@
 import type {
   Ci,
+  CodexReviewStatus,
   Envelope,
   Forge,
   Mergeable,
@@ -108,8 +109,20 @@ interface StateMyPullRequest {
   readonly review: ReviewDecision;
   readonly mergeable: Mergeable;
   readonly unresolved_threads: number;
+  readonly codex_review?: CodexReviewStatus | undefined;
+  readonly codex_unresolved_threads?: number | undefined;
   readonly updated_at: Timestamp;
   readonly run_id: string | null;
+}
+
+interface StateAutoMergedPullRequest {
+  readonly work_id: WorkId;
+  readonly repo: Repo;
+  readonly number: number;
+  readonly title: string;
+  readonly url: string;
+  readonly head_sha: Sha;
+  readonly merged_at: Timestamp;
 }
 
 interface QueueEntry {
@@ -130,6 +143,8 @@ interface RepoCapacity {
   readonly auto_tickets: boolean;
   readonly auto_review: boolean;
   readonly auto_rebase?: boolean | undefined;
+  readonly auto_merge?: boolean | undefined;
+  readonly forge?: Forge | undefined;
 }
 
 type InterventionCategory =
@@ -202,6 +217,7 @@ interface State {
   readonly tickets: readonly StateTicket[];
   readonly reviews: readonly StateReview[];
   readonly my_pull_requests?: readonly StateMyPullRequest[];
+  readonly auto_merged_pull_requests?: readonly StateAutoMergedPullRequest[];
   readonly triage?: readonly TriageItem[] | undefined;
   readonly runs: readonly RunRow[];
   readonly arbitrator?: ArbitratorStatus;
@@ -256,6 +272,7 @@ export type {
   Sources,
   SourceStatus,
   State,
+  StateAutoMergedPullRequest,
   StateIntervention,
   StateMyPullRequest,
   StateReview,

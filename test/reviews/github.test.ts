@@ -439,3 +439,221 @@ describe("GitHub CI rollup", () => {
     expect(rollupCi([run("COMPLETED", "STALE")])).toBe("unknown");
   });
 });
+
+describe("GitHub Codex review status detection", () => {
+  const CREATED_AT = "2027-01-01T10:00:00Z";
+  const WITHIN_GRACE = new Date("2027-01-01T10:01:30Z");
+  const AFTER_GRACE = new Date("2027-01-01T10:02:00Z");
+
+  const makePrPayload = (
+    number: number,
+    extra: Readonly<Record<string, unknown>> = {},
+  ): string =>
+    JSON.stringify([
+      {
+        ...captured,
+        author: { login: "fixture-me" },
+        baseRefName: "main",
+        createdAt: CREATED_AT,
+        mergeStateStatus: "CLEAN",
+        mergeable: "MERGEABLE",
+        number,
+        reviewDecision: "",
+        reviews: [],
+        ...extra,
+      },
+    ]);
+
+  const codexGraphql = (
+    number: number,
+    entry: Readonly<{
+      threads?: readonly Readonly<{
+        isResolved: boolean;
+        authorLogin?: string;
+      }>[];
+      reactions?: readonly Readonly<{ content: string; login: string }>[];
+      comments?: readonly Readonly<{ login: string; body: string }>[];
+    }>,
+  ): ReturnType<typeof when> =>
+    when(
+      ["gh", "api", "graphql"],
+      ok(
+        JSON.stringify({
+          data: {
+            repository: {
+              [`pr_${number}`]: {
+                comments: {
+                  nodes: (entry.comments ?? []).map((comment) => ({
+                    author: { login: comment.login },
+                    body: comment.body,
+                  })),
+                  pageInfo: { hasNextPage: false },
+                },
+                reactions: {
+                  nodes: (entry.reactions ?? []).map((reaction) => ({
+                    content: reaction.content,
+                    user: { login: reaction.login },
+                  })),
+                  pageInfo: { hasNextPage: false },
+                },
+                reviewThreads: {
+                  nodes: (entry.threads ?? []).map((thread) => ({
+                    comments: {
+                      nodes:
+                        thread.authorLogin === undefined
+                          ? []
+                          : [{ author: { login: thread.authorLogin } }],
+                    },
+                    isResolved: thread.isResolved,
+                  })),
+                  pageInfo: { endCursor: null, hasNextPage: false },
+                },
+              },
+            },
+          },
+        }),
+      ),
+    );
+
+  test("waits 2 minutes for Codex EYES reaction, then bypasses as clear when silent", async () => {
+    const withinTool = fakeTool([
+      viewer("fixture-me"),
+      prList(makePrPayload(301)),
+      codexGraphql(301, {}),
+    ]);
+    const within = await listMineGithub(
+      REPO,
+      captureIo({ now: () => WITHIN_GRACE, runTool: withinTool.runTool }),
+    );
+    expect(within.items[0]).toMatchObject({
+      codex_review: "pending",
+      codex_unresolved_threads: 0,
+    });
+
+    const afterTool = fakeTool([
+      viewer("fixture-me"),
+      prList(makePrPayload(301)),
+      codexGraphql(301, {}),
+    ]);
+    const after = await listMineGithub(
+      REPO,
+      captureIo({ now: () => AFTER_GRACE, runTool: afterTool.runTool }),
+    );
+    expect(after.items[0]).toMatchObject({
+      codex_review: "clear",
+      codex_unresolved_threads: 0,
+    });
+  });
+
+  test("stays pending when Codex reacted with EYES even past the 2-minute window", async () => {
+    const tool = fakeTool([
+      viewer("fixture-me"),
+      prList(makePrPayload(302)),
+      codexGraphql(302, {
+        reactions: [{ content: "EYES", login: "chatgpt-codex-connector[bot]" }],
+      }),
+    ]);
+    const result = await listMineGithub(
+      REPO,
+      captureIo({ now: () => AFTER_GRACE, runTool: tool.runTool }),
+    );
+    expect(result.items[0]).toMatchObject({
+      codex_review: "pending",
+      codex_unresolved_threads: 0,
+    });
+  });
+
+  test("returns clear immediately on Codex THUMBS_UP or completed clean summary within grace", async () => {
+    const tool = fakeTool([
+      viewer("fixture-me"),
+      prList(makePrPayload(303)),
+      codexGraphql(303, {
+        comments: [
+          {
+            body: '<!-- codex-review-state:v1 {"code_review":{"commit_sha":"66e61dccf9dde509ac81c7d2280b5a7f3d4d1ef3","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"},"security_review":{"commit_sha":null,"has_any_findings":null,"has_unresolved_findings":null,"status":null}} -->',
+            login: "chatgpt-codex-connector",
+          },
+        ],
+        reactions: [
+          { content: "THUMBS_UP", login: "chatgpt-codex-connector[bot]" },
+        ],
+      }),
+    ]);
+    const result = await listMineGithub(
+      REPO,
+      captureIo({ now: () => WITHIN_GRACE, runTool: tool.runTool }),
+    );
+    expect(result.items[0]).toMatchObject({
+      codex_review: "clear",
+      codex_unresolved_threads: 0,
+    });
+  });
+
+  test("detects unresolved Codex threads as findings and becomes clear once all Codex threads are resolved", async () => {
+    const summaryWithFindings =
+      '<!-- codex-review-state:v1 {"code_review":{"commit_sha":"66e61dccf9dde509ac81c7d2280b5a7f3d4d1ef3","has_any_findings":true,"has_unresolved_findings":true,"status":"completed"},"security_review":{"commit_sha":null,"has_any_findings":null,"has_unresolved_findings":null,"status":null}} -->';
+    const openTool = fakeTool([
+      viewer("fixture-me"),
+      prList(makePrPayload(304)),
+      codexGraphql(304, {
+        comments: [
+          { body: summaryWithFindings, login: "chatgpt-codex-connector" },
+        ],
+        threads: [
+          { authorLogin: "chatgpt-codex-connector", isResolved: false },
+          { authorLogin: "fixture-alice", isResolved: false },
+          { authorLogin: "chatgpt-codex-connector", isResolved: true },
+        ],
+      }),
+    ]);
+    const open = await listMineGithub(
+      REPO,
+      captureIo({ now: () => AFTER_GRACE, runTool: openTool.runTool }),
+    );
+    expect(open.items[0]).toMatchObject({
+      codex_review: "findings",
+      codex_unresolved_threads: 1,
+      unresolved_threads: 2,
+    });
+
+    const resolvedTool = fakeTool([
+      viewer("fixture-me"),
+      prList(makePrPayload(304)),
+      codexGraphql(304, {
+        comments: [
+          { body: summaryWithFindings, login: "chatgpt-codex-connector" },
+        ],
+        threads: [
+          { authorLogin: "chatgpt-codex-connector", isResolved: true },
+          { authorLogin: "chatgpt-codex-connector", isResolved: true },
+        ],
+      }),
+    ]);
+    const resolved = await listMineGithub(
+      REPO,
+      captureIo({ now: () => AFTER_GRACE, runTool: resolvedTool.runTool }),
+    );
+    expect(resolved.items[0]).toMatchObject({
+      codex_review: "clear",
+      codex_unresolved_threads: 0,
+      unresolved_threads: 0,
+    });
+  });
+
+  test("fails closed as unknown when GraphQL review enrichment fails", async () => {
+    const tool = fakeTool([
+      viewer("fixture-me"),
+      prList(makePrPayload(305)),
+      when(["gh", "api", "graphql"], failed(1, "API rate limit")),
+    ]);
+    const result = await listMineGithub(
+      REPO,
+      captureIo({ now: () => AFTER_GRACE, runTool: tool.runTool }),
+    );
+    expect(result.complete).toBe(false);
+    expect(result.items[0]).toMatchObject({
+      codex_review: "unknown",
+      codex_unresolved_threads: 0,
+    });
+  });
+});
