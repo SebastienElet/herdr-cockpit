@@ -64,6 +64,30 @@ function publishAndFinish(
   return isComplete ? EXIT.ok : EXIT.partial;
 }
 
+function projectTickState(
+  input: Readonly<{
+    deliveries: ReturnType<typeof readRegistry>["deliveries"];
+    now: Readonly<Date>;
+    previous: State | null;
+    reconciled: Awaited<ReturnType<typeof reconcileOpenRuns>>;
+    snapshot: Awaited<ReturnType<typeof collect>>;
+    stateDirectory: string;
+  }>,
+): State {
+  return project(
+    {
+      ...input.snapshot,
+      arbitrations: input.reconciled.arbitrations,
+      deliveries: input.deliveries,
+      pruneFailures: input.reconciled.pruneFailures,
+      runs: input.reconciled.runs,
+      stateDirectory: input.stateDirectory,
+    },
+    input.previous,
+    input.now,
+  );
+}
+
 async function runOnce(
   options: Readonly<{ json: boolean; readOnly: boolean }>,
   sources: Sources,
@@ -81,24 +105,21 @@ async function runOnce(
     { config, io, sources, stateDirectory: paths.stateDirectory },
     registry.runs,
   );
-  const reconciled = await reconcileOpenRuns(snapshot, paths, {
-    io,
-    readOnly: options.readOnly,
-  });
+  const reconciled = await reconcileOpenRuns(
+    snapshot,
+    { ...paths, openWorktrees: registry.openWorktrees },
+    { io, readOnly: options.readOnly },
+  );
   const previous = readPreviousState(paths.state);
   const now = io.now();
-  const state = project(
-    {
-      ...snapshot,
-      arbitrations: reconciled.arbitrations,
-      deliveries: registry.deliveries,
-      pruneFailures: reconciled.pruneFailures,
-      runs: reconciled.runs,
-      stateDirectory: paths.stateDirectory,
-    },
-    previous,
+  const state = projectTickState({
+    deliveries: registry.deliveries,
     now,
-  );
+    previous,
+    reconciled,
+    snapshot,
+    stateDirectory: paths.stateDirectory,
+  });
   return publishAndFinish(
     {
       agents: snapshot.agents,

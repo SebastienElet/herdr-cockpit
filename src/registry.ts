@@ -1,5 +1,5 @@
 import { Database, SQLiteError } from "bun:sqlite";
-import { chmodSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 const SCHEMA_VERSION = 2;
@@ -117,4 +117,26 @@ function openRegistry(path: string): Database {
   return database;
 }
 
-export { openRegistry };
+function openRegistryReadOnly(path: string): Database | null {
+  if (!existsSync(path)) {
+    return null;
+  }
+  const database = new Database(path, { create: false, strict: true });
+  database.run("PRAGMA query_only = ON");
+  database.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+  const row = database
+    .query<{ user_version: number }, []>("PRAGMA user_version")
+    .get();
+  const version = row?.user_version ?? 0;
+  if (version > SCHEMA_VERSION) {
+    database.close();
+    throw new Error(`registry: unsupported schema version ${version}`);
+  }
+  if (version === 0) {
+    database.close();
+    return null;
+  }
+  return database;
+}
+
+export { openRegistry, openRegistryReadOnly };

@@ -172,6 +172,178 @@ async function seedRepoWithBranch(branch: string): Promise<{
   return { base, headSha, repoDir: realpathSync(repoDir) };
 }
 
+function makeFinishedWorktreeTool(): ReturnType<typeof tick> {
+  const mergedAt = parseTimestamp("2026-12-31T22:10:00.000Z") ?? fail("m");
+  const basePr = {
+    author: "alice",
+    ci: "pass" as const,
+    forge: "github" as const,
+    head_sha: SHA_A,
+    is_draft: false,
+    my_review: null,
+    repo: REPO,
+    review_decision: "approved" as const,
+    updated_at: TS_2,
+  };
+  const prs = new Map<number, PullRequestItem>([
+    [
+      150,
+      {
+        ...basePr,
+        closed_at: mergedAt,
+        merged_at: mergedAt,
+        number: 150,
+        state: "merged",
+        title: "Merged PR",
+        url: "https://github.com/acme/webapp/pull/150",
+        work_id: workId.githubPullRequest(REPO, 150),
+      },
+    ],
+    [
+      151,
+      {
+        ...basePr,
+        forge: "bitbucket",
+        number: 151,
+        state: "closed",
+        title: "Closed PR",
+        url: "https://github.com/acme/webapp/pull/151",
+        work_id: workId.githubPullRequest(REPO, 151),
+      },
+    ],
+    [
+      152,
+      {
+        ...basePr,
+        number: 152,
+        state: "open",
+        title: "Open PR",
+        url: "https://github.com/acme/webapp/pull/152",
+        work_id: workId.githubPullRequest(REPO, 152),
+      },
+    ],
+  ]);
+  const empty = (
+    source: string,
+  ): Promise<{
+    complete: true;
+    errors: readonly never[];
+    items: readonly never[];
+    observed_at: Timestamp;
+    source: string;
+    v: 1;
+  }> =>
+    Promise.resolve({
+      complete: true,
+      errors: [] as const,
+      items: [] as const,
+      observed_at: TS_2,
+      source,
+      v: 1 as const,
+    });
+  return tick({
+    getPullRequest: ({ number }) => {
+      const item = prs.get(number);
+      return Promise.resolve({
+        complete: true,
+        errors: [],
+        items: item === undefined ? [] : [item],
+        observed_at: TS_2,
+        source: `forge:${REPO}`,
+        v: 1,
+      });
+    },
+    listReviews: () => empty(`forge:${REPO}`),
+    listTickets: () => empty(`tracker:${REPO}`),
+  });
+}
+
+function setupFinishedWorktreeEnv(): {
+  readonly dbPath: string;
+  readonly env: Readonly<Record<string, string>>;
+  readonly paths: Readonly<{ merged: string; closed: string; open: string }>;
+  readonly tool: ReturnType<typeof tick>;
+} {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "once-wt-fin-")));
+  const cfgDir = join(base, "cfg", "herdr-cockpit");
+  mkdirSync(cfgDir, { recursive: true });
+  writeFileSync(
+    join(cfgDir, "config.toml"),
+    `[repos."acme/webapp"]\ncheckout = "${base}"\nforge = "github"\ntracker = "github"\npublic = false\ntrusted = true\n`,
+  );
+  const env = {
+    HOME: base,
+    XDG_CONFIG_HOME: join(base, "cfg"),
+    XDG_STATE_HOME: join(base, "state"),
+  };
+  const dbPath = join(base, "state", "herdr-cockpit", "registry.sqlite");
+  const runsDir = join(base, "state", "herdr-cockpit", "runs");
+  mkdirSync(runsDir, { recursive: true });
+  const paths = {
+    closed: join(base, "wt-51"),
+    merged: join(base, "wt-50"),
+    open: join(base, "wt-52"),
+  };
+  const db = openRegistry(dbPath);
+  for (const [workKey, runId, wtPath, branch, prNum] of [
+    [
+      workId.githubIssue(REPO, 50),
+      "20261231T210000Z-aaaa50",
+      paths.merged,
+      "issue-50",
+      150,
+    ],
+    [
+      workId.githubIssue(REPO, 51),
+      "20261231T210000Z-aaaa51",
+      paths.closed,
+      "issue-51",
+      151,
+    ],
+    [
+      workId.githubIssue(REPO, 52),
+      "20261231T210000Z-aaaa52",
+      paths.open,
+      "issue-52",
+      152,
+    ],
+  ] as const) {
+    reserveRun(db, {
+      kind: "ticket",
+      now: TS_1,
+      repo: REPO,
+      runId,
+      sha: null,
+      workId: workKey,
+    });
+    db.query("UPDATE runs SET state = 'closed' WHERE run_id = ?").run(runId);
+    db.query(
+      "INSERT INTO worktrees (canonical_path, repo, work_key, branch_or_sha, created_at, finished_at) VALUES (?, ?, ?, ?, ?, NULL)",
+    ).run(wtPath, REPO, workKey, branch, TS_1);
+    writeFileSync(
+      join(runsDir, `${runId}.json`),
+      JSON.stringify({
+        branch,
+        finished_at: TS_1,
+        head_sha: SHA_A,
+        kind: "ticket",
+        outcome: "pr_opened",
+        pr: {
+          number: prNum,
+          url: `https://github.com/acme/webapp/pull/${prNum}`,
+        },
+        repo: REPO,
+        run_id: runId,
+        summary: "Opened PR",
+        v: 1,
+        work_id: workKey,
+      }),
+    );
+  }
+  db.close();
+  return { dbPath, env, paths, tool: makeFinishedWorktreeTool() };
+}
+
 describe("PR #12 review fixes", () => {
   test("hc-actions distinguishes not_found (exit 3) from Core failure, uses -- on send, and >10s timeout on interrupt", async () => {
     const calls: { argv: readonly string[]; timeoutMs: number }[] = [];
@@ -480,5 +652,47 @@ describe("PR #12 review fixes", () => {
     );
     const out = JSON.parse(io.stdout()) as { readonly worktree: string };
     expect(out.worktree).toEndWith("/webapp/feat-my-pr");
+  });
+
+  test("cockpit-tick once stamps worktrees.finished_at when a tracked ticket PR is merged or closed, skips open PRs and --read-only", async () => {
+    const { dbPath, env, paths, tool } = setupFinishedWorktreeEnv();
+    const runTool: RunTool = () =>
+      Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({ terminals: [] }),
+      });
+    const readFinished = (path: string): string | null => {
+      const checkDb = openRegistry(dbPath);
+      try {
+        return (
+          checkDb
+            .query<{ finished_at: string | null }, [string]>(
+              "SELECT finished_at FROM worktrees WHERE canonical_path = ?",
+            )
+            .get(path)?.finished_at ?? null
+        );
+      } finally {
+        checkDb.close();
+      }
+    };
+    const atNow = (): Date => new Date("2026-12-31T22:30:00.000Z");
+
+    expect(
+      await tool(
+        ["once", "--read-only", "--json"],
+        captureIo({ env, now: atNow, runTool }),
+      ),
+    ).toBe(0);
+    expect(readFinished(paths.merged)).toBeNull();
+    expect(readFinished(paths.closed)).toBeNull();
+    expect(readFinished(paths.open)).toBeNull();
+
+    expect(
+      await tool(["once", "--json"], captureIo({ env, now: atNow, runTool })),
+    ).toBe(0);
+    expect(readFinished(paths.merged)).toBe("2026-12-31T22:10:00.000Z");
+    expect(readFinished(paths.closed)).toBe("2026-12-31T22:30:00.000Z");
+    expect(readFinished(paths.open)).toBeNull();
   });
 });

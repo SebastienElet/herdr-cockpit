@@ -9,7 +9,7 @@ type Ci = PullRequestItem["ci"];
 type Observed = NonNullable<PullRequestItem["my_review"]>;
 
 const FIELDS =
-  "number,title,url,author,headRefName,headRefOid,isDraft,state,statusCheckRollup,reviewDecision,reviews,updatedAt";
+  "number,title,url,author,headRefName,headRefOid,isDraft,state,statusCheckRollup,reviewDecision,reviews,updatedAt,mergedAt,closedAt";
 const OUTCOMES: readonly (readonly [string, Ci])[] = [
   ["ACTION_REQUIRED CANCELLED ERROR FAILURE STARTUP_FAILURE TIMED_OUT", "fail"],
   ["NEUTRAL SKIPPED SUCCESS", "pass"],
@@ -46,9 +46,11 @@ const reviewSchema = z
   .readonly();
 const pullRequestSchema = z.looseObject({
   author: actor,
+  closedAt: z.string().nullish(),
   headRefName: z.string().min(1).optional(),
   headRefOid: z.string(),
   isDraft: z.boolean(),
+  mergedAt: z.string().nullish(),
   number: z.int().positive(),
   reviewDecision: z.string().nullable(),
   reviews: z.array(reviewSchema).readonly(),
@@ -110,15 +112,19 @@ function toItem(context: Context, raw: unknown): Fetched<PullRequestItem> {
         : z.prettifyError(parsed.error);
     return fail(context.source, "schema", `gh pull request: ${detail}`);
   }
+  const mergedAt = parseTimestamp(pr.mergedAt ?? "");
+  const closedAt = parseTimestamp(pr.closedAt ?? "");
   return {
     ok: true,
     value: {
       author: pr.author?.login ?? "ghost",
       ci: rollupCi(pr.statusCheckRollup),
+      ...(closedAt === null ? {} : { closed_at: closedAt }),
       forge: "github",
       ...(pr.headRefName === undefined ? {} : { head_ref: pr.headRefName }),
       head_sha: headSha,
       is_draft: pr.isDraft,
+      ...(mergedAt === null ? {} : { merged_at: mergedAt }),
       my_review: myReview(pr.reviews, context.viewer),
       number: pr.number,
       repo: context.repo,
