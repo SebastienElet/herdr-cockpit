@@ -112,6 +112,7 @@ import {
 } from "./unified-sidebar-model.js";
 import { renderActivityView } from "./views-activity.js";
 import { renderHeader } from "./views-header.js";
+import { renderSettingsView } from "./views-settings.js";
 import { renderUnifiedSidebar } from "./unified-sidebar.js";
 
 const FALLBACK_POLL_MS = 10_000;
@@ -129,6 +130,7 @@ const TAB_RENDERERS = {
 
 const SECONDARY_VIEW_RENDERERS = {
   history: renderActivityView,
+  settings: renderSettingsView,
 };
 
 export default class Cockpit extends View {

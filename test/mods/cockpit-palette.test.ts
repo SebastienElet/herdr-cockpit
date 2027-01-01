@@ -12,6 +12,7 @@ interface FakeNode {
   hoverBg: string | null;
   hoverBorderColor: string | null;
   hoverTextColor: string | null;
+  onClick: ((event: unknown, cx: unknown) => unknown) | null;
 }
 
 type ReadonlyFakeNode = Readonly<
@@ -20,7 +21,7 @@ type ReadonlyFakeNode = Readonly<
 
 type ReadonlyDict = Readonly<Record<string, unknown>>;
 
-const NODE_SYM = Symbol("fake-node");
+const NODE_SYM = Symbol.for("herdr-cockpit.test.fake-node");
 
 const TEST_THEME = {
   accent: "#3b82f6",
@@ -91,6 +92,7 @@ function createFakeNode(kind: string, initialText?: string): FakeNode {
     hoverTextColor: null,
     id: null,
     kind,
+    onClick: null,
     size: null,
     textColor: null,
     tooltip: null,
@@ -157,6 +159,10 @@ function makeElement(kind: string, initialText?: string): unknown {
     },
     map: (transform: unknown): unknown =>
       (transform as (element: unknown) => unknown)(proxyRef),
+    on_click: (handler: unknown): unknown => {
+      node.onClick = handler as (event: unknown, cx: unknown) => unknown;
+      return proxyRef;
+    },
     size: (value: unknown): unknown => {
       node.size = Number(value);
       return proxyRef;
@@ -259,6 +265,8 @@ const { renderActivityView } =
   await import("../../mods/cockpit/views-activity.js");
 const { renderFeedbackSection } =
   await import("../../mods/cockpit/views-feedback.js");
+const { renderSettingsView } =
+  await import("../../mods/cockpit/views-settings.js");
 const { renderUnifiedSidebar } =
   await import("../../mods/cockpit/unified-sidebar.js");
 const { default: Cockpit } = await import("../../mods/cockpit/main.js");
@@ -976,10 +984,8 @@ describe("cockpit sober grey palette (#67)", () => {
     );
     assertSoberPaletteInvariants(tree);
 
-    expect(findAttentionNodes(findById(tree, "sec-cap"))).toHaveLength(0);
-    expect(
-      findAttentionNodes(findById(tree, "cap-repo-acme/webapp")),
-    ).toHaveLength(0);
+    expect(findById(tree, "sec-cap")).toBeNull();
+    expect(findById(tree, "cap-repo-acme/webapp")).toBeNull();
     expect(
       findAttentionNodes(findById(tree, "q-1-github:acme/webapp/issues/10")),
     ).toHaveLength(0);
@@ -987,6 +993,15 @@ describe("cockpit sober grey palette (#67)", () => {
       findAttentionNodes(findById(tree, "q-2-github:acme/webapp/issues/11"))
         .length,
     ).toBeGreaterThanOrEqual(2);
+
+    const settingsTree = renderSettingsView(
+      TEST_THEME,
+      viewModel,
+      baseUi({ busyConfig: "cfg:repo.acme/webapp.auto_tickets" }),
+      noopHandlers(),
+    );
+    assertSoberPaletteInvariants(settingsTree);
+    expect(findAttentionNodes(settingsTree)).toHaveLength(0);
   });
 
   test("Tickets tab keeps running, ready, and capacity-blocked tickets grey, and highlights lost and triage-error rows in t.blocked", () => {

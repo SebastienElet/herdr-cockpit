@@ -252,7 +252,7 @@ export function parseState(text, locale = DEFAULT_LOCALE) {
 }
 
 const OPTIMISTIC_REPO_KEY_RE =
-  /^repo\.([^/]+\/.+)\.(max_active|auto_tickets|auto_review|auto_rebase)$/;
+  /^repo\.([^/]+\/.+)\.(max_active|auto_tickets|auto_review|auto_rebase|auto_merge)$/;
 
 export function applyOptimisticConfig(state, pendingConfig) {
   if (!state || !pendingConfig) return state;
@@ -261,7 +261,14 @@ export function applyOptimisticConfig(state, pendingConfig) {
     return { ...state, paused: Boolean(value) };
   }
   if (key === "max_active") {
-    if (!state.capacity) return state;
+    if (
+      !state.capacity ||
+      typeof value !== "number" ||
+      !Number.isInteger(value) ||
+      value < 0
+    ) {
+      return state;
+    }
     return {
       ...state,
       capacity: {
@@ -275,7 +282,28 @@ export function applyOptimisticConfig(state, pendingConfig) {
     const [, repo, field] = match;
     const repoCap = state.capacity?.repos?.[repo];
     if (repoCap) {
-      if (field === "auto_review" && repoCap.public) return state;
+      if (
+        field === "max_active" &&
+        (typeof value !== "number" || !Number.isInteger(value) || value < 0)
+      ) {
+        return state;
+      }
+      if (
+        field === "auto_review" &&
+        (Boolean(repoCap.public) || repoCap.trusted === false)
+      ) {
+        return state;
+      }
+      if (field === "auto_rebase" && repoCap.trusted === false) {
+        return state;
+      }
+      if (
+        field === "auto_merge" &&
+        typeof repoCap.forge === "string" &&
+        repoCap.forge !== "github"
+      ) {
+        return state;
+      }
       return {
         ...state,
         capacity: {
