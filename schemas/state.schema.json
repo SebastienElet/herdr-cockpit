@@ -294,6 +294,12 @@
                       "pending",
                       "none"
                     ]
+                  },
+                  "mergeable": {
+                    "$ref": "#/$defs/mergeable"
+                  },
+                  "unresolved_threads": {
+                    "$ref": "#/$defs/count"
                   }
                 }
               }
@@ -359,6 +365,12 @@
           "ci": {
             "$ref": "#/$defs/ci"
           },
+          "mergeable": {
+            "$ref": "#/$defs/mergeable"
+          },
+          "unresolved_threads": {
+            "$ref": "#/$defs/count"
+          },
           "updated_at": {
             "$ref": "#/$defs/timestamp"
           },
@@ -402,9 +414,110 @@
         }
       }
     },
+    "my_pull_requests": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "work_id",
+          "forge",
+          "repo",
+          "number",
+          "title",
+          "url",
+          "head_ref",
+          "base_ref",
+          "head_sha",
+          "is_draft",
+          "ci",
+          "review",
+          "mergeable",
+          "unresolved_threads",
+          "updated_at",
+          "run_id"
+        ],
+        "properties": {
+          "work_id": {
+            "$ref": "#/$defs/work_id"
+          },
+          "forge": {
+            "enum": [
+              "github",
+              "bitbucket"
+            ]
+          },
+          "repo": {
+            "$ref": "#/$defs/repo"
+          },
+          "number": {
+            "$ref": "#/$defs/number"
+          },
+          "title": {
+            "$ref": "#/$defs/title"
+          },
+          "url": {
+            "$ref": "#/$defs/url"
+          },
+          "head_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "base_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "head_sha": {
+            "$ref": "#/$defs/sha"
+          },
+          "is_draft": {
+            "type": "boolean"
+          },
+          "ci": {
+            "$ref": "#/$defs/ci"
+          },
+          "review": {
+            "enum": [
+              "approved",
+              "changes-needed",
+              "pending",
+              "none"
+            ]
+          },
+          "mergeable": {
+            "$ref": "#/$defs/mergeable"
+          },
+          "unresolved_threads": {
+            "$ref": "#/$defs/count"
+          },
+          "updated_at": {
+            "$ref": "#/$defs/timestamp"
+          },
+          "run_id": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/run_id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
     "triage": {
       "type": "array",
-      "maxItems": 200,
+      "maxItems": 100,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -909,6 +1022,13 @@
         "fail",
         "pending",
         "none",
+        "unknown"
+      ]
+    },
+    "mergeable": {
+      "enum": [
+        "mergeable",
+        "conflicting",
         "unknown"
       ]
     },

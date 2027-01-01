@@ -49,9 +49,27 @@ async function exitOf(
   return result.code;
 }
 
+const githubThreads = when(
+  ["gh", "api", "graphql"],
+  ok(
+    JSON.stringify({
+      data: {
+        repository: {
+          pr_101: {
+            reviewThreads: {
+              nodes: [{ isResolved: false }],
+              pageInfo: { endCursor: null, hasNextPage: false },
+            },
+          },
+        },
+      },
+    }),
+  ),
+);
 const github = [
   when(["gh", "api", "user"], ok(JSON.stringify({ login: "fixture-me" }))),
   when(["gh", "pr", "list"], ok(listed)),
+  githubThreads,
 ];
 const bitbucketDown = when(
   ["bkt", "pr", "list"],
@@ -67,9 +85,29 @@ describe("reviews-cli", () => {
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({
       complete: true,
-      items: [{ number: 101 }],
+      items: [{ mergeable: "unknown", number: 101, unresolved_threads: 1 }],
       source: "forge:acme/webapp",
     });
+  });
+
+  test("lists authored PRs with --mine separately from review-requested", async () => {
+    const tool = fakeTool(github);
+    const result = await cli(
+      ["list", "--repo", "acme/webapp", "--mine", "--json"],
+      tool.runTool,
+    );
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      complete: true,
+      items: [{ mergeable: "unknown", number: 101, unresolved_threads: 1 }],
+      source: "forge:acme/webapp",
+    });
+    const listCall = tool.calls.find(
+      (call) => call[0] === "gh" && call[1] === "pr" && call[2] === "list",
+    );
+    expect(listCall).toContain("--author");
+    expect(listCall).toContain("@me");
+    expect(listCall).not.toContain("review-requested:@me");
   });
 
   test("keeps the other forges when one is down and exits 4", async () => {
@@ -106,6 +144,12 @@ describe("reviews-cli", () => {
     );
     expect(
       await exitOf(["get", "--repo", "acme/webapp", "--number", "0"], tool),
+    ).toBe(2);
+    expect(
+      await exitOf(
+        ["get", "--repo", "acme/webapp", "--number", "101", "--mine", "--json"],
+        tool,
+      ),
     ).toBe(2);
     const unknown = await cli(["list", "--repo", "acme/other", "--json"], tool);
     expect(unknown).toMatchObject({ code: 2, stdout: "" });

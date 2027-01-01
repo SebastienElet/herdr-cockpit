@@ -3,6 +3,7 @@ import type {
   RunRow,
   SourceStatus,
   State,
+  StateMyPullRequest,
   StateReview,
   StateTicket,
 } from "./types.ts";
@@ -35,6 +36,8 @@ interface Resolved<Item> {
 
 interface RepoProjection {
   readonly repo: Repo;
+  readonly forgeStatus: SourceStatus;
+  readonly myPullRequests: Resolved<StateMyPullRequest>;
   readonly reviews: Resolved<StateReview>;
   readonly tickets: Resolved<StateTicket>;
   readonly triage?: Resolved<TriageItem> | undefined;
@@ -46,21 +49,17 @@ interface ProjectionContext {
   readonly runs: ReadonlyMap<string, RunRow>;
 }
 
-function failed<Item>(envelope: Readonly<Envelope<Item>>): boolean {
-  return (
-    !envelope.complete &&
-    envelope.items.length === 0 &&
-    envelope.errors.length > 0
-  );
-}
-
 function resolveSource<Item>(
   envelope: Readonly<Envelope<Item>>,
   previousItems: readonly Item[],
   previousStatus: SourceStatus | undefined,
 ): Resolved<Item> {
   const error = envelope.errors[0]?.message.slice(0, MAX_ERROR_LENGTH) ?? null;
-  if (failed(envelope)) {
+  if (
+    !envelope.complete &&
+    envelope.items.length === 0 &&
+    envelope.errors.length > 0
+  ) {
     return {
       items: previousItems,
       status: {
@@ -97,77 +96,130 @@ function verdictFor(
   return { observed_at: observedAt, sha, value: file.verdict };
 }
 
+function sharedPrFields(
+  item: PullRequestItem,
+  context: ProjectionContext,
+): Omit<StateMyPullRequest, "base_ref" | "head_ref" | "review"> {
+  return {
+    ci: item.ci,
+    forge: item.forge,
+    head_sha: item.head_sha,
+    is_draft: item.is_draft,
+    mergeable: item.mergeable,
+    number: item.number,
+    repo: item.repo,
+    run_id: context.runs.get(item.work_id)?.run_id ?? null,
+    title: item.title,
+    unresolved_threads: item.unresolved_threads,
+    updated_at: item.updated_at,
+    url: item.url,
+    work_id: item.work_id,
+  };
+}
+
 function toReview(
   item: PullRequestItem,
   context: ProjectionContext,
 ): StateReview {
   return {
+    ...sharedPrFields(item, context),
     author: item.author,
-    ci: item.ci,
-    forge: item.forge,
-    head_sha: item.head_sha,
-    is_draft: item.is_draft,
-    number: item.number,
-    repo: item.repo,
-    run_id: context.runs.get(item.work_id)?.run_id ?? null,
-    title: item.title,
-    updated_at: item.updated_at,
-    url: item.url,
     verdict: verdictFor(item, context),
-    work_id: item.work_id,
   };
 }
 
-function toTicket(
-  entry: RepoSnapshot["tickets"]["items"][number],
+function toMyPullRequest(
+  item: PullRequestItem,
   context: ProjectionContext,
-): StateTicket {
+): StateMyPullRequest {
   return {
-    ...entry,
-    pr: context.snapshot.ticketPullRequests.get(entry.work_id) ?? null,
-    run_id: context.runs.get(entry.work_id)?.run_id ?? null,
+    ...sharedPrFields(item, context),
+    base_ref: item.base_ref ?? null,
+    head_ref: item.head_ref ?? null,
+    review: item.review_decision,
   };
+}
+
+function combineForgeStatus(
+  reviews: SourceStatus,
+  mine: SourceStatus | null,
+): SourceStatus {
+  if (mine === null) {
+    return reviews;
+  }
+  const observedAt =
+    reviews.ok && !mine.ok
+      ? mine.observed_at
+      : (reviews.observed_at ?? mine.observed_at);
+  return {
+    complete: reviews.complete && mine.complete,
+    error: reviews.error ?? mine.error,
+    observed_at: observedAt,
+    ok: reviews.ok && mine.ok,
+  };
+}
+
+function resolveMapped<Raw, Out>(
+  envelope: Readonly<Envelope<Raw>>,
+  map: (item: Raw) => Out,
+  previous: Readonly<{
+    items: readonly Out[];
+    status: SourceStatus | undefined;
+  }>,
+): Resolved<Out> {
+  return resolveSource(
+    { ...envelope, items: envelope.items.map((item) => map(item)) },
+    previous.items,
+    previous.status,
+  );
 }
 
 function projectRepo(
   entry: RepoSnapshot,
   context: ProjectionContext,
 ): RepoProjection {
-  const previousSources = context.previous?.sources.repos[entry.repo];
+  const prev = context.previous;
+  const prevSources = prev?.sources.repos[entry.repo];
+  const byRepo = <Item extends Readonly<{ repo: Repo }>>(
+    list: readonly Item[] | undefined,
+  ): Item[] => list?.filter((item) => item.repo === entry.repo) ?? [];
+  const reviews = resolveMapped(
+    entry.reviews,
+    (item) => toReview(item, context),
+    { items: byRepo(prev?.reviews), status: prevSources?.forge },
+  );
+  const myPullRequests: Resolved<StateMyPullRequest> =
+    entry.myPullRequests === undefined
+      ? { items: [], status: reviews.status }
+      : resolveMapped(
+          entry.myPullRequests,
+          (item) => toMyPullRequest(item, context),
+          { items: byRepo(prev?.my_pull_requests), status: prevSources?.forge },
+        );
+  const tickets = resolveMapped(
+    entry.tickets,
+    (item): StateTicket => ({
+      ...item,
+      pr: context.snapshot.ticketPullRequests.get(item.work_id) ?? null,
+      run_id: context.runs.get(item.work_id)?.run_id ?? null,
+    }),
+    { items: byRepo(prev?.tickets), status: prevSources?.tracker },
+  );
   const triage =
     entry.triage === undefined
       ? undefined
-      : resolveSource(
-          entry.triage,
-          context.previous?.triage?.filter(
-            (item) => item.repo === entry.repo,
-          ) ?? [],
-          previousSources?.triage,
-        );
-  const base: RepoProjection = {
+      : resolveSource(entry.triage, byRepo(prev?.triage), prevSources?.triage);
+  return {
+    forgeStatus: combineForgeStatus(
+      reviews.status,
+      entry.myPullRequests === undefined ? null : myPullRequests.status,
+    ),
+    myPullRequests,
     repo: entry.repo,
-    reviews: resolveSource(
-      {
-        ...entry.reviews,
-        items: entry.reviews.items.map((item) => toReview(item, context)),
-      },
-      context.previous?.reviews.filter(
-        (review) => review.repo === entry.repo,
-      ) ?? [],
-      previousSources?.forge,
-    ),
-    tickets: resolveSource(
-      {
-        ...entry.tickets,
-        items: entry.tickets.items.map((item) => toTicket(item, context)),
-      },
-      context.previous?.tickets.filter(
-        (ticket) => ticket.repo === entry.repo,
-      ) ?? [],
-      previousSources?.tracker,
-    ),
+    reviews,
+    tickets,
+    ...(triage === undefined ? {} : { triage }),
   };
-  return triage === undefined ? base : { ...base, triage };
 }
 
 function candidate(
@@ -194,13 +246,7 @@ interface CandidateGates {
 }
 
 function isStrictlyAfter(candidateTs: Timestamp, cutoffTs: Timestamp): boolean {
-  const candidateMs = Date.parse(candidateTs);
-  const cutoffMs = Date.parse(cutoffTs);
-  return (
-    !Number.isNaN(candidateMs) &&
-    !Number.isNaN(cutoffMs) &&
-    candidateMs > cutoffMs
-  );
+  return Date.parse(candidateTs) > Date.parse(cutoffTs);
 }
 
 function ticketQueueable(

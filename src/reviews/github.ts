@@ -1,15 +1,22 @@
-import type { Envelope, PullRequestItem, Repo } from "../contracts.ts";
+import type {
+  Envelope,
+  Mergeable,
+  PullRequestItem,
+  Repo,
+} from "../contracts.ts";
 import { LIST_CAP, capped, envelope, fail, runJson } from "./source.ts";
 import { parseSha, parseTimestamp, workId } from "../contracts.ts";
 import type { Fetched } from "./source.ts";
 import type { Io } from "../tool.ts";
+import { fetchUnresolvedThreads } from "./github-threads.ts";
 import { z } from "zod";
 
 type Ci = PullRequestItem["ci"];
 type Observed = NonNullable<PullRequestItem["my_review"]>;
 
 const FIELDS =
-  "number,title,url,author,headRefName,headRefOid,isDraft,state,statusCheckRollup,reviewDecision,reviews,updatedAt,mergedAt,closedAt";
+  "number,title,url,author,baseRefName,headRefName,headRefOid,isDraft,mergeable,mergeStateStatus,state,statusCheckRollup,reviewDecision,reviews,updatedAt,mergedAt,closedAt";
+const MERGEABLE_STATES = new Set(["CLEAN", "HAS_HOOKS", "UNSTABLE"]);
 const OUTCOMES: readonly (readonly [string, Ci])[] = [
   ["ACTION_REQUIRED CANCELLED ERROR FAILURE STARTUP_FAILURE TIMED_OUT", "fail"],
   ["NEUTRAL SKIPPED SUCCESS", "pass"],
@@ -46,10 +53,13 @@ const reviewSchema = z
   .readonly();
 const pullRequestSchema = z.looseObject({
   author: actor,
+  baseRefName: z.string().min(1).optional(),
   closedAt: z.string().nullish(),
   headRefName: z.string().min(1).optional(),
   headRefOid: z.string(),
   isDraft: z.boolean(),
+  mergeStateStatus: z.string().nullish(),
+  mergeable: z.string().nullish(),
   mergedAt: z.string().nullish(),
   number: z.int().positive(),
   reviewDecision: z.string().nullable(),
@@ -100,6 +110,22 @@ function myReview(reviews: readonly Review[], viewer: string): Observed | null {
   return mine.at(-1) ?? null;
 }
 
+function normalizeMergeable(
+  mergeable: string | null | undefined,
+  mergeStateStatus: string | null | undefined,
+): Mergeable {
+  if (mergeable === "CONFLICTING" || mergeStateStatus === "DIRTY") {
+    return "conflicting";
+  }
+  if (
+    mergeable === "MERGEABLE" ||
+    MERGEABLE_STATES.has(mergeStateStatus ?? "")
+  ) {
+    return "mergeable";
+  }
+  return "unknown";
+}
+
 function toItem(context: Context, raw: unknown): Fetched<PullRequestItem> {
   const parsed = pullRequestSchema.safeParse(raw);
   const pr = parsed.data;
@@ -118,12 +144,14 @@ function toItem(context: Context, raw: unknown): Fetched<PullRequestItem> {
     ok: true,
     value: {
       author: pr.author?.login ?? "ghost",
+      ...(pr.baseRefName === undefined ? {} : { base_ref: pr.baseRefName }),
       ci: rollupCi(pr.statusCheckRollup),
       ...(closedAt === null ? {} : { closed_at: closedAt }),
       forge: "github",
       ...(pr.headRefName === undefined ? {} : { head_ref: pr.headRefName }),
       head_sha: headSha,
       is_draft: pr.isDraft,
+      mergeable: normalizeMergeable(pr.mergeable, pr.mergeStateStatus),
       ...(mergedAt === null ? {} : { merged_at: mergedAt }),
       my_review: myReview(pr.reviews, context.viewer),
       number: pr.number,
@@ -131,6 +159,7 @@ function toItem(context: Context, raw: unknown): Fetched<PullRequestItem> {
       review_decision: DECISIONS[pr.reviewDecision ?? ""] ?? "none",
       state: STATES[pr.state],
       title: pr.title,
+      unresolved_threads: 0,
       updated_at: updatedAt,
       url: pr.url,
       work_id: workId.githubPullRequest(context.repo, pr.number),
@@ -153,6 +182,32 @@ async function viewerLogin(io: Io, source: string): Promise<Fetched<string>> {
   return login === undefined
     ? fail(source, "schema", "gh api user: no login")
     : { ok: true, value: login.login };
+}
+
+async function enrichWithThreads(
+  repo: Repo,
+  results: readonly Fetched<PullRequestItem>[],
+  io: Io,
+): Promise<readonly Fetched<PullRequestItem>[]> {
+  const openNumbers = results.flatMap((result) =>
+    result.ok && result.value.state === "open" ? [result.value.number] : [],
+  );
+  const threads = await fetchUnresolvedThreads(repo, openNumbers, io);
+  const enriched: Fetched<PullRequestItem>[] = results.map((result) =>
+    result.ok && result.value.state === "open"
+      ? {
+          ok: true,
+          value: {
+            ...result.value,
+            unresolved_threads: threads.counts.get(result.value.number) ?? 0,
+          },
+        }
+      : result,
+  );
+  return [
+    ...enriched,
+    ...threads.errors.map((error) => ({ error, ok: false }) as const),
+  ];
 }
 
 async function fetchPullRequests(
@@ -182,11 +237,10 @@ async function fetchPullRequests(
   const listed = Array.isArray(fetched.value);
   const raws = capped(source, listed ? fetched.value : [fetched.value]);
   const context = { io, repo, source, viewer: viewer.value };
-  return envelope(
-    io,
-    source,
-    raws.map((raw) => (raw.ok ? toItem(context, raw.value) : raw)),
+  const results = raws.map((raw) =>
+    raw.ok ? toItem(context, raw.value) : raw,
   );
+  return envelope(io, source, await enrichWithThreads(repo, results, io));
 }
 
 function listGithub(repo: Repo, io: Io): Promise<Envelope<PullRequestItem>> {
@@ -194,6 +248,17 @@ function listGithub(repo: Repo, io: Io): Promise<Envelope<PullRequestItem>> {
     repo,
     io,
     `list --search review-requested:@me --state open --limit ${LIST_CAP + 1}`,
+  );
+}
+
+function listMineGithub(
+  repo: Repo,
+  io: Io,
+): Promise<Envelope<PullRequestItem>> {
+  return fetchPullRequests(
+    repo,
+    io,
+    `list --author @me --state open --limit ${LIST_CAP + 1}`,
   );
 }
 
@@ -205,4 +270,4 @@ function getGithub(
   return fetchPullRequests(repo, io, `view ${number}`);
 }
 
-export { getGithub, listGithub, rollupCi };
+export { getGithub, listGithub, listMineGithub, normalizeMergeable, rollupCi };

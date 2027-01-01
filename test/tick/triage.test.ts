@@ -739,7 +739,7 @@ describe("cockpit-tick triage CLI action", () => {
     const raw = readFileSync(statePath(), "utf8");
     expect(Buffer.byteLength(raw)).toBeLessThan(768 * 1024);
     const state = JSON.parse(raw) as State;
-    expect(state.triage).toHaveLength(200);
+    expect(state.triage).toHaveLength(100);
     expect(state.triage?.[0]?.number).toBe(250);
     expect(state.triage?.[0]?.author).toBe("Amélioration continue");
   });

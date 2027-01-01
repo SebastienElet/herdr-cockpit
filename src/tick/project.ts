@@ -11,7 +11,8 @@ import { timestamp } from "../contracts.ts";
 
 const MAX_TICKETS = 300;
 const MAX_REVIEWS = 300;
-const MAX_TRIAGE = 200;
+const MAX_MY_PULL_REQUESTS = 100;
+const MAX_TRIAGE = 100;
 const MAX_ERRORS = 50;
 const MAX_ERROR_LENGTH = 500;
 
@@ -44,16 +45,27 @@ function collectErrors(
             source: "hc",
           },
         ];
-  return [
+  const all = [
     ...hcError,
     ...snapshot.repos.flatMap((entry) => [
       ...entry.reviews.errors,
+      ...(entry.myPullRequests?.errors ?? []),
       ...entry.tickets.errors,
       ...(entry.triage?.errors ?? []),
     ]),
     ...snapshot.errors,
     ...extra,
-  ]
+  ];
+  const seen = new Set<string>();
+  return all
+    .filter((error) => {
+      const key = `${error.source}\u0000${error.code}\u0000${error.message}`;
+      if (seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    })
     .slice(0, MAX_ERRORS)
     .map((error) => ({
       code: error.code,
@@ -81,7 +93,7 @@ function sourcesOf(
       projections.map((projection) => [
         projection.repo,
         {
-          forge: projection.reviews.status,
+          forge: projection.forgeStatus,
           tracker: projection.tickets.status,
           ...(projection.triage === undefined
             ? {}
@@ -141,11 +153,15 @@ function compareTriageNewestFirst(left: TriageItem, right: TriageItem): number {
 }
 
 function projectedLists(projections: readonly RepoProjection[]): Readonly<{
+  myPullRequests: readonly NonNullable<State["my_pull_requests"]>[number][];
   reviews: readonly State["reviews"][number][];
   tickets: readonly State["tickets"][number][];
   triage: readonly TriageItem[];
 }> {
   return {
+    myPullRequests: projections
+      .flatMap((item) => item.myPullRequests.items)
+      .slice(0, MAX_MY_PULL_REQUESTS),
     reviews: projections
       .flatMap((item) => item.reviews.items)
       .slice(0, MAX_REVIEWS),
@@ -170,12 +186,14 @@ function project(
   const projections = snapshot.repos.map((entry) =>
     projectRepo(entry, { previous, runs, snapshot }),
   );
-  const { reviews, tickets, triage } = projectedLists(projections);
+  const { myPullRequests, reviews, tickets, triage } =
+    projectedLists(projections);
   const repoCapacities = capacities(snapshot);
   const generatedAt = timestamp(now);
   const built = buildInterventions({
     arbitrations: snapshot.arbitrations ?? [],
     deliveries: snapshot.deliveries ?? new Map(),
+    myPullRequests,
     now: generatedAt,
     reviews,
     snapshot,
@@ -192,6 +210,7 @@ function project(
     errors: collectErrors(snapshot, built.errors),
     generated_at: generatedAt,
     interventions: built.items,
+    my_pull_requests: myPullRequests,
     paused: snapshot.config.paused,
     queue: buildQueue({ projections, repoCapacities, runs, snapshot }),
     reviews,

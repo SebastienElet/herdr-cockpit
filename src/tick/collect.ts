@@ -40,6 +40,7 @@ interface RepoSnapshot {
   readonly repo: Repo;
   readonly config: EffectiveRepo;
   readonly reviews: Envelope<PullRequestItem>;
+  readonly myPullRequests?: Envelope<PullRequestItem> | undefined;
   readonly tickets: Envelope<TicketItem>;
   readonly triage?: Envelope<TriageItem> | undefined;
 }
@@ -107,26 +108,35 @@ async function collectRepo(
   config: EffectiveRepo,
 ): Promise<RepoSnapshot> {
   const { io, sources } = context;
+  const listMine = sources.listMyPullRequests;
   const fetchTriage =
     config.tracker === "github" ? sources.listTriage : undefined;
-  const [reviews, tickets, triage] = await Promise.all([
+  const [reviews, myPullRequests, tickets, triage] = await Promise.all([
     withBudget(
       `forge:${repo}`,
       () => sources.listReviews(repo, config, io),
       io,
     ),
+    listMine === undefined
+      ? Promise.resolve<Envelope<PullRequestItem> | null>(null)
+      : withBudget(`forge:${repo}`, () => listMine(repo, config, io), io),
     withBudget(
       `tracker:${repo}`,
       () => sources.listTickets(repo, config, io),
       io,
     ),
     fetchTriage === undefined
-      ? Promise.resolve(null)
+      ? Promise.resolve<Envelope<TriageItem> | null>(null)
       : withBudget(`triage:${repo}`, () => fetchTriage(repo, config, io), io),
   ]);
-  return triage === null
-    ? { config, repo, reviews, tickets }
-    : { config, repo, reviews, tickets, triage };
+  return {
+    config,
+    ...(myPullRequests === null ? {} : { myPullRequests }),
+    repo,
+    reviews,
+    tickets,
+    ...(triage === null ? {} : { triage }),
+  };
 }
 
 function latestRuns(runs: readonly RunRow[]): RunRow[] {

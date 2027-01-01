@@ -9,6 +9,7 @@ type Timestamp = Brand<string, "Timestamp">;
 type Forge = "github" | "bitbucket";
 type Tracker = "github" | "linear";
 type Ci = "pass" | "fail" | "pending" | "none" | "unknown";
+type Mergeable = "mergeable" | "conflicting" | "unknown";
 type TicketState = "ready" | "started" | "blocked" | "closed" | "unknown";
 type Priority = "P0" | "P1" | "P2" | "P3" | null;
 type Verdict = "approved" | "changes-needed" | "commented";
@@ -78,11 +79,14 @@ interface PullRequestItem {
   readonly title: string;
   readonly url: string;
   readonly author: string;
+  readonly base_ref?: string | undefined;
   readonly head_ref?: string | undefined;
   readonly head_sha: Sha;
   readonly is_draft: boolean;
   readonly state: PullRequestState;
   readonly ci: Ci;
+  readonly mergeable: Mergeable;
+  readonly unresolved_threads: number;
   readonly review_decision: ReviewDecision;
   readonly my_review: ObservedReview | null;
   readonly updated_at: Timestamp;
@@ -150,6 +154,7 @@ export type {
   Envelope,
   ErrorCode,
   Forge,
+  Mergeable,
   ObservedReview,
   Priority,
   PullRequestItem,

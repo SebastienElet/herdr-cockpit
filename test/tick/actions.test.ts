@@ -372,16 +372,20 @@ ticket_template = "agy"
   };
   const pr: PullRequestItem = {
     author: "alice",
+    base_ref: "main",
     ci: "fail",
     forge: "github",
+    head_ref: "fix/pr-9",
     head_sha: gitRepo.sha,
     is_draft: false,
+    mergeable: "conflicting",
     my_review: null,
     number: 9,
     repo: REPO,
     review_decision: "changes-needed",
     state: "open",
     title: "Fix PR",
+    unresolved_threads: 2,
     updated_at: TS_2,
     url: "https://github.com/acme/webapp/pull/9",
     work_id: workId.githubPullRequest(REPO, 9),
@@ -803,5 +807,188 @@ team = "PRJ"
     } finally {
       dbCheck.close();
     }
+  });
+});
+
+async function setupMyPrFixFixture(): Promise<{
+  readonly env: Readonly<Record<string, string>>;
+  readonly gitSha: Sha;
+  readonly prWork: ReturnType<typeof workId.githubPullRequest>;
+  readonly myPr: PullRequestItem;
+  readonly hybridTool: RunTool;
+  readonly launchedArgvs: (readonly string[])[];
+  readonly setPr: (pr: PullRequestItem) => void;
+  readonly tool: ReturnType<typeof tick>;
+}> {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "tick-fix-mine-")));
+  const gitRepo = await initGitRepo(base);
+  await realRunTool(["git", "checkout", "-b", "feat/my-conflict-pr"], {
+    cwd: gitRepo.path,
+    timeoutMs: 10_000,
+  });
+  await realRunTool(["git", "checkout", "main"], {
+    cwd: gitRepo.path,
+    timeoutMs: 10_000,
+  });
+  const cfgDir = join(base, "cfg", "herdr-cockpit");
+  mkdirSync(cfgDir, { recursive: true });
+  writeFileSync(
+    join(cfgDir, "config.toml"),
+    `max_active = 2
+[repos."acme/webapp"]
+checkout = "${gitRepo.path}"
+forge = "github"
+tracker = "github"
+public = false
+trusted = true
+max_active = 1
+ticket_template = "agy"
+`,
+  );
+  const prWork = workId.githubPullRequest(REPO, 44);
+  const myPr: PullRequestItem = {
+    author: "fixture-me",
+    base_ref: "main",
+    ci: "pass",
+    forge: "github",
+    head_ref: "feat/my-conflict-pr",
+    head_sha: gitRepo.sha,
+    is_draft: false,
+    mergeable: "conflicting",
+    my_review: null,
+    number: 44,
+    repo: REPO,
+    review_decision: "none",
+    state: "open",
+    title: "Update config defaults",
+    unresolved_threads: 2,
+    updated_at: TS_2,
+    url: "https://github.com/acme/webapp/pull/44",
+    work_id: prWork,
+  };
+  let currentPr = myPr;
+  const launchedArgvs: (readonly string[])[] = [];
+  const hybridTool: RunTool = (argv, options) => {
+    if (argv[0] === "git") {
+      return realRunTool(argv, options);
+    }
+    if (argv[0] === "hc" && argv[1] === "ls") {
+      return Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({ terminals: [] }),
+      });
+    }
+    if (argv[0] === "hc" && argv[1] === "run") {
+      launchedArgvs.push(argv);
+      return Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({
+          address: "t91",
+          first_message: { sent: true, started: true, turn: 0 },
+        }),
+      });
+    }
+    return Promise.resolve({
+      code: 1,
+      kind: "failed",
+      stderr: "unexpected",
+      stdout: "",
+    });
+  };
+  const empty = (
+    source: string,
+  ): Promise<{
+    complete: true;
+    errors: readonly never[];
+    items: readonly never[];
+    observed_at: Timestamp;
+    source: string;
+    v: 1;
+  }> =>
+    Promise.resolve({
+      complete: true,
+      errors: [],
+      items: [],
+      observed_at: TS_2,
+      source,
+      v: 1,
+    });
+  const prEnvelope = (): Promise<{
+    complete: true;
+    errors: readonly never[];
+    items: readonly PullRequestItem[];
+    observed_at: Timestamp;
+    source: string;
+    v: 1;
+  }> =>
+    Promise.resolve({
+      complete: true,
+      errors: [],
+      items: [currentPr],
+      observed_at: TS_2,
+      source: `forge:${REPO}`,
+      v: 1,
+    });
+  const tool = tick({
+    getPullRequest: prEnvelope,
+    listMyPullRequests: prEnvelope,
+    listReviews: () => empty(`forge:${REPO}`),
+    listTickets: () => empty(`tracker:${REPO}`),
+  });
+  return {
+    env: {
+      HOME: base,
+      XDG_CONFIG_HOME: join(base, "cfg"),
+      XDG_STATE_HOME: join(base, "state"),
+    },
+    gitSha: gitRepo.sha,
+    hybridTool,
+    launchedArgvs,
+    myPr,
+    prWork,
+    setPr: (pr: PullRequestItem): void => {
+      currentPr = pr;
+    },
+    tool,
+  };
+}
+
+describe("cockpit-tick fix on author:@me PRs (#31)", () => {
+  test("accepts an author:@me PR, reuses head_ref branch, injects conflict/threads/CI motifs into prompt, and refuses merged PRs", async () => {
+    const fixture = await setupMyPrFixFixture();
+    const io = captureIo({ env: fixture.env, runTool: fixture.hybridTool });
+    expect(
+      await fixture.tool(
+        ["fix", "--id", fixture.prWork, "--if-sha", fixture.gitSha],
+        io,
+      ),
+    ).toBe(0);
+    expect(fixture.launchedArgvs).toHaveLength(1);
+    const argv = fixture.launchedArgvs[0] ?? [];
+    expect(
+      argv[argv.indexOf("--cwd") + 1]?.endsWith("/feat-my-conflict-pr"),
+    ).toBe(true);
+    const prompt = argv[argv.indexOf("--") + 2] ?? "";
+    expect(prompt).toContain("merge conflict with main");
+    expect(prompt).toContain("2 unresolved review threads");
+    expect(prompt).toContain("CI: pass");
+    expect(prompt).toContain("Mergeable: conflicting");
+    expect(prompt).toContain("Review: none");
+    expect(prompt).toContain("Unresolved threads: 2");
+
+    fixture.setPr({ ...fixture.myPr, state: "merged" });
+    const mergedIo = captureIo({
+      env: fixture.env,
+      runTool: fixture.hybridTool,
+    });
+    expect(
+      await fixture.tool(
+        ["fix", "--id", fixture.prWork, "--if-sha", fixture.gitSha],
+        mergedIo,
+      ),
+    ).toBe(5);
+    expect(mergedIo.stderr()).toContain("is merged");
   });
 });

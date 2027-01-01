@@ -9,6 +9,7 @@ import type { LiveTerminal, TerminalDetails } from "./hc.ts";
 import type {
   RunRow,
   StateIntervention,
+  StateMyPullRequest,
   StateReview,
   StateTicket,
 } from "./types.ts";
@@ -226,6 +227,7 @@ interface BuildInterventionsInput {
   readonly now: Timestamp;
   readonly tickets?: readonly StateTicket[] | undefined;
   readonly reviews?: readonly StateReview[] | undefined;
+  readonly myPullRequests?: readonly StateMyPullRequest[] | undefined;
 }
 
 function collectInterventions(
