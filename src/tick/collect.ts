@@ -12,9 +12,11 @@ import { readRunResult, readVerdict } from "./runs.ts";
 import type { AgentCounts } from "./hc.ts";
 import type { ArbitrationNote } from "./interventions.ts";
 import type { DeliveryRow } from "./run-store.ts";
+import type { InboxSnapshot } from "../arbitrate/inbox.ts";
 import type { Io } from "../tool.ts";
 import type { VerdictFile } from "./runs.ts";
 import { collectAgents } from "./hc.ts";
+import { collectInbox } from "../arbitrate/inbox.ts";
 import { timestamp } from "../contracts.ts";
 
 const COLLECTION_BUDGET_MS = 30_000;
@@ -36,6 +38,7 @@ interface RepoSnapshot {
 interface Snapshot {
   readonly config: EffectiveConfig;
   readonly agents: AgentCounts;
+  readonly inbox?: InboxSnapshot;
   readonly repos: readonly RepoSnapshot[];
   readonly runs: readonly RunRow[];
   readonly ticketPullRequests: ReadonlyMap<WorkId, TicketPullRequest>;
@@ -218,7 +221,7 @@ async function collect(
   runs: readonly RunRow[],
 ): Promise<Snapshot> {
   const repos = [...context.config.repos];
-  const [agents, snapshots, pullRequests] = await Promise.all([
+  const [agents, snapshots, pullRequests, inbox] = await Promise.all([
     collectAgents(
       repos.map(([repo]) => repo),
       context.io,
@@ -227,12 +230,18 @@ async function collect(
       repos.map(([repo, config]) => collectRepo(context, repo, config)),
     ),
     collectTicketPullRequests(context, runs),
+    collectInbox(context.config, context.io),
   ]);
   const verdicts = collectVerdicts(runs, context.stateDirectory);
   return {
     agents,
     config: context.config,
-    errors: [...pullRequests.errors, ...verdicts.errors],
+    errors: [
+      ...pullRequests.errors,
+      ...verdicts.errors,
+      ...(inbox.error === null ? [] : [inbox.error]),
+    ],
+    inbox,
     repos: snapshots,
     runs,
     ticketPullRequests: pullRequests.map,

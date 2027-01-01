@@ -1,6 +1,7 @@
 import type { Repo, SourceError } from "../contracts.ts";
 import type { RepoCapacity, SourceStatus, State } from "./types.ts";
 import { candidates, projectRepo } from "./repos.ts";
+import { FULL_AUTO_BLOCKERS } from "../arbitrate/store.ts";
 import type { RepoProjection } from "./repos.ts";
 import type { Snapshot } from "./collect.ts";
 import { buildInterventions } from "./interventions.ts";
@@ -55,18 +56,21 @@ function collectErrors(snapshot: Snapshot): SourceError[] {
     }));
 }
 
+const DEFAULT_INBOX: SourceStatus = {
+  complete: false,
+  error: "not collected by this version",
+  observed_at: null,
+  ok: false,
+};
+
 function sourcesOf(
   projections: readonly RepoProjection[],
   hc: SourceStatus,
+  inbox: SourceStatus,
 ): State["sources"] {
   return {
     hc,
-    inbox: {
-      complete: false,
-      error: "not collected by this version",
-      observed_at: null,
-      ok: false,
-    },
+    inbox,
     repos: Object.fromEntries(
       projections.map((projection) => [
         projection.repo,
@@ -77,6 +81,43 @@ function sourcesOf(
       ]),
     ),
   };
+}
+
+const ACTIVE_ARB_STATES = new Set(["active", "launching", "reserved"]);
+
+function arbitratorOf(snapshot: Snapshot): NonNullable<State["arbitrator"]> {
+  return {
+    active_repos: [
+      ...new Set(
+        snapshot.runs
+          .filter(
+            (run) =>
+              run.kind === "arbitrate" && ACTIVE_ARB_STATES.has(run.state),
+          )
+          .map((run) => run.repo),
+      ),
+    ],
+    full_auto_available: false,
+    full_auto_blockers: FULL_AUTO_BLOCKERS,
+  };
+}
+
+function buildQueue(
+  input: Readonly<{
+    projections: readonly RepoProjection[];
+    runs: ReadonlyMap<string, Snapshot["runs"][number]>;
+    snapshot: Snapshot;
+    repoCapacities: ReadonlyMap<Repo, RepoCapacity>;
+  }>,
+): State["queue"] {
+  const { projections, repoCapacities, runs, snapshot } = input;
+  return plan(candidates(projections, runs), {
+    active: snapshot.agents.active,
+    max_active: snapshot.config.max_active,
+    paused: snapshot.config.paused,
+    pinned_ids: snapshot.config.pinned_ids,
+    repos: repoCapacities,
+  });
 }
 
 function project(
@@ -91,12 +132,12 @@ function project(
     projectRepo(entry, { previous, runs, snapshot }),
   );
   const repoCapacities = capacities(snapshot);
-  const { config, agents } = snapshot;
   const generatedAt = timestamp(now);
   return {
+    arbitrator: arbitratorOf(snapshot),
     capacity: {
-      active: agents.active,
-      max_active: config.max_active,
+      active: snapshot.agents.active,
+      max_active: snapshot.config.max_active,
       repos: Object.fromEntries(repoCapacities),
     },
     errors: collectErrors(snapshot),
@@ -108,21 +149,19 @@ function project(
       snapshot,
       stateDirectory: snapshot.stateDirectory ?? "",
     }),
-    paused: config.paused,
-    queue: plan(candidates(projections, runs), {
-      active: agents.active,
-      max_active: config.max_active,
-      paused: config.paused,
-      pinned_ids: config.pinned_ids,
-      repos: repoCapacities,
-    }),
+    paused: snapshot.config.paused,
+    queue: buildQueue({ projections, repoCapacities, runs, snapshot }),
     reviews: projections
-      .flatMap((projection) => projection.reviews.items)
+      .flatMap((item) => item.reviews.items)
       .slice(0, MAX_REVIEWS),
     runs: snapshot.runs,
-    sources: sourcesOf(projections, agents.status),
+    sources: sourcesOf(
+      projections,
+      snapshot.agents.status,
+      snapshot.inbox?.status ?? DEFAULT_INBOX,
+    ),
     tickets: projections
-      .flatMap((projection) => projection.tickets.items)
+      .flatMap((item) => item.tickets.items)
       .slice(0, MAX_TICKETS),
     v: 1,
   };

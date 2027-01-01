@@ -3,6 +3,7 @@ import type { Sha, WorkId } from "../contracts.ts";
 import { runClose, runInterrupt, runReply } from "./actions.ts";
 import type { Io } from "../tool.ts";
 import type { Sources } from "./types.ts";
+import { dispatchArbitrate } from "../arbitrate/dispatch.ts";
 import { runLaunch } from "./launch.ts";
 
 const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
@@ -12,6 +13,8 @@ const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
        cockpit-tick close --terminal <t> --fingerprint <fp> [--state <abandoned|to_resume>]
        cockpit-tick reply --id <item_id> --terminal <t> --fingerprint <fp> --answer <text> [--confirm-retry]
        cockpit-tick interrupt --terminal <t> --fingerprint <fp>
+       cockpit-tick arbitrate --repo <owner/name> --mode <prepare|full_auto> [--template <name>] [--space <id>] [--tab <id>]
+       cockpit-tick decide|defer --id <D001> --if-revision <rev> --note <text> [--option <key>]
 `;
 
 const GITHUB_WORK =
@@ -232,6 +235,10 @@ function dispatchTickAction(
   }
   if (verb === "interrupt") {
     return dispatchInterrupt(flags, io);
+  }
+  const arbitrate = dispatchArbitrate(verb, flags, io);
+  if (arbitrate !== null) {
+    return arbitrate;
   }
   io.err(ACTIONS_USAGE);
   return Promise.resolve(EXIT.usage);

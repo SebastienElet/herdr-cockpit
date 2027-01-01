@@ -40,6 +40,7 @@ const repoSchema = z
       .optional(),
     max_active: z.int().min(0).default(1),
     preserve_ignored: z.array(z.string().min(1)).default([]),
+    product_project: z.string().min(1).optional(),
     prompts: promptsSchema,
     public: z.boolean(),
     review_template: z.string().min(1).optional(),

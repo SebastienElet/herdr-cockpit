@@ -2,12 +2,15 @@ import type { Repo, Timestamp } from "../contracts.ts";
 import type { RunRow, StateIntervention } from "./types.ts";
 import type { DeliveryRow } from "./run-store.ts";
 import type { LiveTerminal } from "./hc.ts";
+import type { ProductDecision } from "../arbitrate/inbox.ts";
 import type { Snapshot } from "./collect.ts";
 import { createHash } from "node:crypto";
 import { evaluateClosure } from "./lifecycle.ts";
+import { loadProposals } from "../arbitrate/store.ts";
 
 const FINGERPRINT_HEX_LEN = 24;
 const MAX_INTERVENTIONS = 50;
+const MAX_TITLE_LEN = 300;
 const BLOCKED_STATUSES = new Set(["blocked", "auth", "trust", "error"]);
 
 interface ArbitrationNote {
@@ -52,6 +55,36 @@ function terminalIntervention(
     repo: run?.repo ?? null,
     terminal_id: terminal.address,
     title: `${label} : ${status}`,
+  };
+}
+
+function productIntervention(
+  decision: ProductDecision,
+  now: Timestamp,
+): StateIntervention {
+  const fingerprint = hashFingerprint([
+    "product",
+    decision.id,
+    decision.revision,
+  ]);
+  return {
+    body: decision.note || decision.subject,
+    category: "decision",
+    delivery: "none",
+    fingerprint,
+    observed_at: now,
+    origin: "product",
+    product: {
+      affects: decision.affects,
+      id: decision.id,
+      options: decision.options,
+      project: decision.project,
+      revision: decision.revision,
+      unlocks: decision.unlocks,
+    },
+    repo: decision.repo,
+    terminal_id: null,
+    title: `${decision.id} · ${decision.subject}`.slice(0, MAX_TITLE_LEN),
   };
 }
 
@@ -126,6 +159,25 @@ function inferArbitrations(
   return notes;
 }
 
+function attachProposals(
+  items: readonly StateIntervention[],
+  stateDirectory: string,
+): StateIntervention[] {
+  if (stateDirectory === "") {
+    return [...items];
+  }
+  const { byFingerprint } = loadProposals(
+    stateDirectory,
+    new Set(items.map((item) => item.fingerprint)),
+  );
+  const enriched: StateIntervention[] = [];
+  for (const item of items) {
+    const proposal = byFingerprint.get(item.fingerprint);
+    enriched.push(proposal === undefined ? item : { ...item, proposal });
+  }
+  return enriched;
+}
+
 function buildInterventions(
   input: Readonly<{
     snapshot: Snapshot;
@@ -136,21 +188,21 @@ function buildInterventions(
   }>,
 ): StateIntervention[] {
   const { deliveries, now, snapshot } = input;
-  const runByTerminal = new Map<string, RunRow>();
-  for (const run of snapshot.runs) {
-    if (run.terminal_id !== null && !runByTerminal.has(run.terminal_id)) {
-      runByTerminal.set(run.terminal_id, run);
-    }
-  }
-  const context = { deliveries, now };
+  const runByTerminal = new Map<string, RunRow>(
+    snapshot.runs
+      .filter(
+        (run): run is RunRow & { terminal_id: string } =>
+          run.terminal_id !== null,
+      )
+      .map((run) => [run.terminal_id, run]),
+  );
   const byFingerprint = new Map<string, StateIntervention>();
   for (const term of snapshot.agents.terminals) {
     if (term.state === "live" && BLOCKED_STATUSES.has(term.status ?? "")) {
-      const item = terminalIntervention(
-        term,
-        runByTerminal.get(term.address),
-        context,
-      );
+      const item = terminalIntervention(term, runByTerminal.get(term.address), {
+        deliveries,
+        now,
+      });
       byFingerprint.set(item.fingerprint, item);
     }
   }
@@ -162,8 +214,12 @@ function buildInterventions(
     const item = runIntervention(note, deliveries, now);
     byFingerprint.set(item.fingerprint, item);
   }
+  for (const decision of snapshot.inbox?.decisions ?? []) {
+    const item = productIntervention(decision, now);
+    byFingerprint.set(item.fingerprint, item);
+  }
   const byRepo = (repo: Repo | null): string => repo ?? "";
-  return [...byFingerprint.values()]
+  return attachProposals([...byFingerprint.values()], input.stateDirectory)
     .toSorted(
       (left, right) =>
         byRepo(left.repo).localeCompare(byRepo(right.repo)) ||

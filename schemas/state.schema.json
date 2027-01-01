@@ -5,32 +5,76 @@
   "description": "Read-only projection published atomically for the Herdr App cockpit mod. The serialized file must stay under 786432 bytes (768 KiB), below the 1 MiB GPUI readTextFile limit.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["v", "generated_at", "paused", "capacity", "sources", "queue", "tickets", "reviews", "runs", "interventions", "errors"],
+  "required": [
+    "v",
+    "generated_at",
+    "paused",
+    "capacity",
+    "sources",
+    "queue",
+    "tickets",
+    "reviews",
+    "runs",
+    "interventions",
+    "errors"
+  ],
   "properties": {
-    "v": { "const": 1 },
-    "generated_at": { "$ref": "#/$defs/timestamp" },
-    "paused": { "type": "boolean" },
+    "v": {
+      "const": 1
+    },
+    "generated_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "paused": {
+      "type": "boolean"
+    },
     "capacity": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["max_active", "active", "repos"],
+      "required": [
+        "max_active",
+        "active",
+        "repos"
+      ],
       "properties": {
-        "max_active": { "$ref": "#/$defs/count" },
-        "active": { "$ref": "#/$defs/count" },
+        "max_active": {
+          "$ref": "#/$defs/count"
+        },
+        "active": {
+          "$ref": "#/$defs/count"
+        },
         "repos": {
           "type": "object",
           "maxProperties": 50,
-          "propertyNames": { "$ref": "#/$defs/repo" },
+          "propertyNames": {
+            "$ref": "#/$defs/repo"
+          },
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["max_active", "active", "public", "auto_tickets", "auto_review"],
+            "required": [
+              "max_active",
+              "active",
+              "public",
+              "auto_tickets",
+              "auto_review"
+            ],
             "properties": {
-              "max_active": { "$ref": "#/$defs/count" },
-              "active": { "$ref": "#/$defs/count" },
-              "public": { "type": "boolean" },
-              "auto_tickets": { "type": "boolean" },
-              "auto_review": { "type": "boolean" }
+              "max_active": {
+                "$ref": "#/$defs/count"
+              },
+              "active": {
+                "$ref": "#/$defs/count"
+              },
+              "public": {
+                "type": "boolean"
+              },
+              "auto_tickets": {
+                "type": "boolean"
+              },
+              "auto_review": {
+                "type": "boolean"
+              }
             }
           }
         }
@@ -39,21 +83,38 @@
     "sources": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["hc", "inbox", "repos"],
+      "required": [
+        "hc",
+        "inbox",
+        "repos"
+      ],
       "properties": {
-        "hc": { "$ref": "#/$defs/source" },
-        "inbox": { "$ref": "#/$defs/source" },
+        "hc": {
+          "$ref": "#/$defs/source"
+        },
+        "inbox": {
+          "$ref": "#/$defs/source"
+        },
         "repos": {
           "type": "object",
           "maxProperties": 50,
-          "propertyNames": { "$ref": "#/$defs/repo" },
+          "propertyNames": {
+            "$ref": "#/$defs/repo"
+          },
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["forge", "tracker"],
+            "required": [
+              "forge",
+              "tracker"
+            ],
             "properties": {
-              "forge": { "$ref": "#/$defs/source" },
-              "tracker": { "$ref": "#/$defs/source" }
+              "forge": {
+                "$ref": "#/$defs/source"
+              },
+              "tracker": {
+                "$ref": "#/$defs/source"
+              }
             }
           }
         }
@@ -65,16 +126,51 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["rank", "work_id", "kind", "repo", "title", "pinned", "launchable", "wait_reason"],
+        "required": [
+          "rank",
+          "work_id",
+          "kind",
+          "repo",
+          "title",
+          "pinned",
+          "launchable",
+          "wait_reason"
+        ],
         "properties": {
-          "rank": { "type": "integer", "minimum": 1 },
-          "work_id": { "$ref": "#/$defs/work_id" },
-          "kind": { "enum": ["ticket", "review", "fix"] },
-          "repo": { "$ref": "#/$defs/repo" },
-          "title": { "$ref": "#/$defs/title" },
-          "pinned": { "type": "boolean" },
-          "launchable": { "type": "boolean" },
-          "wait_reason": { "type": ["string", "null"], "minLength": 1, "maxLength": 200 }
+          "rank": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "work_id": {
+            "$ref": "#/$defs/work_id"
+          },
+          "kind": {
+            "enum": [
+              "ticket",
+              "review",
+              "fix"
+            ]
+          },
+          "repo": {
+            "$ref": "#/$defs/repo"
+          },
+          "title": {
+            "$ref": "#/$defs/title"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "launchable": {
+            "type": "boolean"
+          },
+          "wait_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200
+          }
         }
       }
     },
@@ -84,32 +180,118 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["work_id", "tracker", "repo", "key", "title", "url", "state", "priority", "blocked_by", "updated_at", "run_id", "pr"],
+        "required": [
+          "work_id",
+          "tracker",
+          "repo",
+          "key",
+          "title",
+          "url",
+          "state",
+          "priority",
+          "blocked_by",
+          "updated_at",
+          "run_id",
+          "pr"
+        ],
         "properties": {
-          "work_id": { "$ref": "#/$defs/work_id" },
-          "tracker": { "enum": ["github", "linear"] },
-          "repo": { "$ref": "#/$defs/repo" },
-          "key": { "type": "string", "minLength": 1, "maxLength": 32 },
-          "title": { "$ref": "#/$defs/title" },
-          "url": { "$ref": "#/$defs/url" },
-          "state": { "enum": ["ready", "started", "blocked", "closed", "unknown"] },
-          "priority": { "enum": ["P0", "P1", "P2", "P3", null] },
-          "blocked_by": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/work_id" } },
-          "updated_at": { "$ref": "#/$defs/timestamp" },
-          "run_id": { "oneOf": [{ "$ref": "#/$defs/run_id" }, { "type": "null" }] },
+          "work_id": {
+            "$ref": "#/$defs/work_id"
+          },
+          "tracker": {
+            "enum": [
+              "github",
+              "linear"
+            ]
+          },
+          "repo": {
+            "$ref": "#/$defs/repo"
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "title": {
+            "$ref": "#/$defs/title"
+          },
+          "url": {
+            "$ref": "#/$defs/url"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "started",
+              "blocked",
+              "closed",
+              "unknown"
+            ]
+          },
+          "priority": {
+            "enum": [
+              "P0",
+              "P1",
+              "P2",
+              "P3",
+              null
+            ]
+          },
+          "blocked_by": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/$defs/work_id"
+            }
+          },
+          "updated_at": {
+            "$ref": "#/$defs/timestamp"
+          },
+          "run_id": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/run_id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pr": {
             "oneOf": [
-              { "type": "null" },
+              {
+                "type": "null"
+              },
               {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["number", "url", "head_sha", "ci", "review"],
+                "required": [
+                  "number",
+                  "url",
+                  "head_sha",
+                  "ci",
+                  "review"
+                ],
                 "properties": {
-                  "number": { "$ref": "#/$defs/number" },
-                  "url": { "$ref": "#/$defs/url" },
-                  "head_sha": { "$ref": "#/$defs/sha" },
-                  "ci": { "$ref": "#/$defs/ci" },
-                  "review": { "enum": ["approved", "changes-needed", "pending", "none"] }
+                  "number": {
+                    "$ref": "#/$defs/number"
+                  },
+                  "url": {
+                    "$ref": "#/$defs/url"
+                  },
+                  "head_sha": {
+                    "$ref": "#/$defs/sha"
+                  },
+                  "ci": {
+                    "$ref": "#/$defs/ci"
+                  },
+                  "review": {
+                    "enum": [
+                      "approved",
+                      "changes-needed",
+                      "pending",
+                      "none"
+                    ]
+                  }
                 }
               }
             ]
@@ -123,31 +305,93 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["work_id", "forge", "repo", "number", "title", "url", "author", "head_sha", "is_draft", "ci", "updated_at", "run_id", "verdict"],
+        "required": [
+          "work_id",
+          "forge",
+          "repo",
+          "number",
+          "title",
+          "url",
+          "author",
+          "head_sha",
+          "is_draft",
+          "ci",
+          "updated_at",
+          "run_id",
+          "verdict"
+        ],
         "properties": {
-          "work_id": { "$ref": "#/$defs/work_id" },
-          "forge": { "enum": ["github", "bitbucket"] },
-          "repo": { "$ref": "#/$defs/repo" },
-          "number": { "$ref": "#/$defs/number" },
-          "title": { "$ref": "#/$defs/title" },
-          "url": { "$ref": "#/$defs/url" },
-          "author": { "type": "string", "minLength": 1, "maxLength": 100 },
-          "head_sha": { "$ref": "#/$defs/sha" },
-          "is_draft": { "type": "boolean" },
-          "ci": { "$ref": "#/$defs/ci" },
-          "updated_at": { "$ref": "#/$defs/timestamp" },
-          "run_id": { "oneOf": [{ "$ref": "#/$defs/run_id" }, { "type": "null" }] },
+          "work_id": {
+            "$ref": "#/$defs/work_id"
+          },
+          "forge": {
+            "enum": [
+              "github",
+              "bitbucket"
+            ]
+          },
+          "repo": {
+            "$ref": "#/$defs/repo"
+          },
+          "number": {
+            "$ref": "#/$defs/number"
+          },
+          "title": {
+            "$ref": "#/$defs/title"
+          },
+          "url": {
+            "$ref": "#/$defs/url"
+          },
+          "author": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "head_sha": {
+            "$ref": "#/$defs/sha"
+          },
+          "is_draft": {
+            "type": "boolean"
+          },
+          "ci": {
+            "$ref": "#/$defs/ci"
+          },
+          "updated_at": {
+            "$ref": "#/$defs/timestamp"
+          },
+          "run_id": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/run_id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "verdict": {
             "oneOf": [
-              { "type": "null" },
+              {
+                "type": "null"
+              },
               {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["value", "sha", "observed_at"],
+                "required": [
+                  "value",
+                  "sha",
+                  "observed_at"
+                ],
                 "properties": {
-                  "value": { "$ref": "#/$defs/verdict" },
-                  "sha": { "$ref": "#/$defs/sha" },
-                  "observed_at": { "$ref": "#/$defs/timestamp" }
+                  "value": {
+                    "$ref": "#/$defs/verdict"
+                  },
+                  "sha": {
+                    "$ref": "#/$defs/sha"
+                  },
+                  "observed_at": {
+                    "$ref": "#/$defs/timestamp"
+                  }
                 }
               }
             ]
@@ -161,19 +405,88 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["run_id", "work_id", "attempt", "kind", "repo", "sha", "terminal_id", "state", "verdict", "started_at", "updated_at"],
+        "required": [
+          "run_id",
+          "work_id",
+          "attempt",
+          "kind",
+          "repo",
+          "sha",
+          "terminal_id",
+          "state",
+          "verdict",
+          "started_at",
+          "updated_at"
+        ],
         "properties": {
-          "run_id": { "$ref": "#/$defs/run_id" },
-          "work_id": { "$ref": "#/$defs/work_id" },
-          "attempt": { "type": "integer", "minimum": 1 },
-          "kind": { "enum": ["ticket", "review", "fix", "arbitrate"] },
-          "repo": { "$ref": "#/$defs/repo" },
-          "sha": { "oneOf": [{ "$ref": "#/$defs/sha" }, { "type": "null" }] },
-          "terminal_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 },
-          "state": { "enum": ["reserved", "launching", "active", "finished", "closed", "uncertain", "lost", "abandoned", "to_resume"] },
-          "verdict": { "oneOf": [{ "$ref": "#/$defs/verdict" }, { "type": "null" }] },
-          "started_at": { "$ref": "#/$defs/timestamp" },
-          "updated_at": { "$ref": "#/$defs/timestamp" }
+          "run_id": {
+            "$ref": "#/$defs/run_id"
+          },
+          "work_id": {
+            "$ref": "#/$defs/work_id"
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "enum": [
+              "ticket",
+              "review",
+              "fix",
+              "arbitrate"
+            ]
+          },
+          "repo": {
+            "$ref": "#/$defs/repo"
+          },
+          "sha": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/sha"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "terminal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "state": {
+            "enum": [
+              "reserved",
+              "launching",
+              "active",
+              "finished",
+              "closed",
+              "uncertain",
+              "lost",
+              "abandoned",
+              "to_resume"
+            ]
+          },
+          "verdict": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/verdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "$ref": "#/$defs/timestamp"
+          },
+          "updated_at": {
+            "$ref": "#/$defs/timestamp"
+          }
         }
       }
     },
@@ -183,17 +496,241 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["fingerprint", "category", "origin", "repo", "terminal_id", "title", "body", "delivery", "observed_at"],
+        "required": [
+          "fingerprint",
+          "category",
+          "origin",
+          "repo",
+          "terminal_id",
+          "title",
+          "body",
+          "delivery",
+          "observed_at"
+        ],
         "properties": {
-          "fingerprint": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" },
-          "category": { "enum": ["decision", "human_action", "validation", "external_wait"] },
-          "origin": { "enum": ["agent", "product"] },
-          "repo": { "oneOf": [{ "$ref": "#/$defs/repo" }, { "type": "null" }] },
-          "terminal_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 },
-          "title": { "$ref": "#/$defs/title" },
-          "body": { "type": "string", "maxLength": 4000 },
-          "delivery": { "enum": ["none", "sending", "sent", "applied", "uncertain", "stale"] },
-          "observed_at": { "$ref": "#/$defs/timestamp" }
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16,64}$"
+          },
+          "category": {
+            "enum": [
+              "decision",
+              "human_action",
+              "validation",
+              "external_wait"
+            ]
+          },
+          "origin": {
+            "enum": [
+              "agent",
+              "product"
+            ]
+          },
+          "repo": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/repo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "terminal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "title": {
+            "$ref": "#/$defs/title"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "delivery": {
+            "enum": [
+              "none",
+              "sending",
+              "sent",
+              "applied",
+              "uncertain",
+              "stale"
+            ]
+          },
+          "observed_at": {
+            "$ref": "#/$defs/timestamp"
+          },
+          "product": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "project",
+                  "revision",
+                  "affects",
+                  "unlocks",
+                  "options"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^D[0-9]{3,}$"
+                  },
+                  "project": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "revision": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "affects": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    }
+                  },
+                  "unlocks": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    }
+                  },
+                  "options": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "key",
+                        "label",
+                        "recommended",
+                        "source_date"
+                      ],
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 8
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "recommended": {
+                          "type": "boolean"
+                        },
+                        "source_date": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "proposal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "batch_id",
+                  "repo",
+                  "fingerprint",
+                  "suggested_answer",
+                  "option_key",
+                  "rationale",
+                  "sources",
+                  "created_at"
+                ],
+                "properties": {
+                  "batch_id": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 64
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/repo"
+                  },
+                  "fingerprint": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{16,64}$"
+                  },
+                  "suggested_answer": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "option_key": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 8
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "sources": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "label",
+                        "date"
+                      ],
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "date": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        }
+                      }
+                    }
+                  },
+                  "created_at": {
+                    "$ref": "#/$defs/timestamp"
+                  }
+                }
+              }
+            ]
+          }
         }
       }
     },
@@ -203,36 +740,159 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["source", "code", "message"],
+        "required": [
+          "source",
+          "code",
+          "message"
+        ],
         "properties": {
-          "source": { "type": "string", "minLength": 1, "maxLength": 120 },
-          "code": { "enum": ["invalid_config", "source", "auth", "timeout", "partial", "schema", "conflict", "uncertain"] },
-          "message": { "type": "string", "minLength": 1, "maxLength": 500 }
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "code": {
+            "enum": [
+              "invalid_config",
+              "source",
+              "auth",
+              "timeout",
+              "partial",
+              "schema",
+              "conflict",
+              "uncertain"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    "arbitrator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "full_auto_available",
+        "full_auto_blockers",
+        "active_repos"
+      ],
+      "properties": {
+        "full_auto_available": {
+          "type": "boolean"
+        },
+        "full_auto_blockers": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "active_repos": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/repo"
+          }
         }
       }
     }
   },
   "$defs": {
-    "timestamp": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$" },
-    "count": { "type": "integer", "minimum": 0 },
-    "number": { "type": "integer", "minimum": 1 },
-    "repo": { "type": "string", "maxLength": 100, "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
-    "work_id": { "type": "string", "maxLength": 140, "pattern": "^(github:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(issues|pull)/[1-9][0-9]*|bitbucket:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull-requests/[1-9][0-9]*|linear:[A-Z][A-Z0-9]*-[1-9][0-9]*)$" },
-    "run_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$" },
-    "sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
-    "title": { "type": "string", "minLength": 1, "maxLength": 300 },
-    "url": { "type": "string", "maxLength": 500, "pattern": "^https://" },
-    "ci": { "enum": ["pass", "fail", "pending", "none", "unknown"] },
-    "verdict": { "enum": ["approved", "changes-needed", "commented"] },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "repo": {
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "work_id": {
+      "type": "string",
+      "maxLength": 140,
+      "pattern": "^(github:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(issues|pull)/[1-9][0-9]*|bitbucket:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull-requests/[1-9][0-9]*|linear:[A-Z][A-Z0-9]*-[1-9][0-9]*|arbitrate:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$"
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "url": {
+      "type": "string",
+      "maxLength": 500,
+      "pattern": "^https://"
+    },
+    "ci": {
+      "enum": [
+        "pass",
+        "fail",
+        "pending",
+        "none",
+        "unknown"
+      ]
+    },
+    "verdict": {
+      "enum": [
+        "approved",
+        "changes-needed",
+        "commented"
+      ]
+    },
     "source": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["observed_at", "ok", "complete", "error"],
+      "required": [
+        "observed_at",
+        "ok",
+        "complete",
+        "error"
+      ],
       "properties": {
-        "observed_at": { "oneOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }] },
-        "ok": { "type": "boolean" },
-        "complete": { "type": "boolean" },
-        "error": { "type": ["string", "null"], "minLength": 1, "maxLength": 500 }
+        "observed_at": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 500
+        }
       }
     }
   }
