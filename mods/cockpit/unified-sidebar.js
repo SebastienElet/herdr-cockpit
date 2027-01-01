@@ -439,7 +439,277 @@ function renderEmptyState(t, vm, ui, handlers) {
     );
 }
 
-export function renderUnifiedSidebar(t, vm, ui, handlers) {
+function railCell(content) {
+  return h_flex().flex_none().justify_center().child(content);
+}
+
+function renderRailDivider(t, id) {
+  return railCell(div().id(id).w(20).h(1).my(2).flex_none().bg(t.border));
+}
+
+function renderRailAlerts(t, vm) {
+  if (vm.alerts.length === 0) return null;
+  const tip = vm.alerts.map((alert) => alert.text).join(" · ");
+  return railCell(
+    h_flex()
+      .id("sidebar-rail-alerts")
+      .w(38)
+      .h(24)
+      .gap(4)
+      .rounded(6)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .bg(t.surface)
+      .border_1()
+      .border_color(t.border)
+      .tooltip(tip)
+      .child(div().size(5).rounded_full().flex_none().bg(t.blocked))
+      .child(
+        div().text_size(11).font_semibold().text_color(t.blocked).child("!"),
+      ),
+  );
+}
+
+function renderRailWorkItem(t, row, handlers) {
+  const labelColor = row.attention
+    ? t.blocked
+    : row.active
+      ? t.foreground
+      : t.muted;
+  let cell = h_flex()
+    .id(`sidebar-rail-work-${row.id}`)
+    .relative()
+    .w(38)
+    .h(28)
+    .px(3)
+    .rounded(6)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .overflow_hidden()
+    .tooltip(row.tooltip);
+
+  if (row.active) {
+    cell = cell.bg(t.selected);
+  }
+  if (row.clickable) {
+    cell = cell
+      .role("button")
+      .cursor_pointer()
+      .hover((s) => s.bg(row.active ? t.selected : t.hover))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => handlers.activateWorkItem(row, cx));
+  } else {
+    cell = cell.opacity(0.65);
+  }
+
+  cell = cell
+    .child(
+      div()
+        .min_w(0)
+        .truncate()
+        .text_size(10.5)
+        .text_color(labelColor)
+        .when(row.attention || row.active, (label) => label.font_semibold())
+        .child(row.railLabel),
+    )
+    .when(row.attention, (el) =>
+      el.child(
+        div()
+          .id(`sidebar-rail-attention-${row.id}`)
+          .absolute()
+          .top(2)
+          .right(2)
+          .size(5)
+          .rounded_full()
+          .bg(t.blocked),
+      ),
+    );
+
+  return railCell(cell);
+}
+
+function renderRailOtherSpaceItem(t, row, handlers) {
+  let cell = h_flex()
+    .id(`sidebar-rail-space-${row.id}`)
+    .w(38)
+    .h(26)
+    .px(3)
+    .rounded(6)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .overflow_hidden()
+    .tooltip(row.tooltip)
+    .role("button")
+    .cursor_pointer()
+    .hover((s) => s.bg(row.active ? t.selected : t.hover))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => handlers.activateOtherSpace(row, cx));
+
+  if (row.active) {
+    cell = cell.bg(t.selected);
+  }
+
+  return railCell(
+    cell.child(
+      div()
+        .min_w(0)
+        .truncate()
+        .text_size(10.5)
+        .text_color(row.active ? t.foreground : t.muted)
+        .when(row.active, (label) => label.font_semibold())
+        .child(row.railLabel),
+    ),
+  );
+}
+
+function renderRailOtherSpaces(t, vm, handlers) {
+  const { otherSpaces } = vm;
+  const hasActiveCollapsedSpace =
+    !otherSpaces.expanded && otherSpaces.rows.some((row) => row.active);
+  const tip = [otherSpaces.heading, otherSpaces.summary]
+    .filter(Boolean)
+    .join(" · ");
+  let toggle = h_flex()
+    .id("sidebar-rail-other-spaces-toggle")
+    .w(38)
+    .h(26)
+    .px(3)
+    .rounded(6)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .overflow_hidden()
+    .tooltip(tip);
+
+  if (hasActiveCollapsedSpace) {
+    toggle = toggle.bg(t.selected);
+  }
+  if (otherSpaces.toggleable) {
+    toggle = toggle
+      .role("button")
+      .cursor_pointer()
+      .hover((s) => s.bg(hasActiveCollapsedSpace ? t.selected : t.hover))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => handlers.toggleOtherSpaces(cx));
+  }
+
+  toggle = toggle.child(
+    div()
+      .min_w(0)
+      .truncate()
+      .text_size(10.5)
+      .text_color(hasActiveCollapsedSpace ? t.foreground : t.muted)
+      .child(`${otherSpaces.arrow}${otherSpaces.count}`),
+  );
+
+  const items = [railCell(toggle)];
+  if (otherSpaces.expanded) {
+    for (const row of otherSpaces.rows) {
+      items.push(renderRailOtherSpaceItem(t, row, handlers));
+    }
+  }
+  return items;
+}
+
+function renderRailEmptyState(t, vm, ui, handlers) {
+  const isMissing = vm.parsedKind === "missing" || vm.parsedKind === "loading";
+  if (isMissing) {
+    let btn = h_flex()
+      .id("sidebar-rail-refresh")
+      .role("button")
+      .size(28)
+      .rounded(6)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .tooltip(msg(vm.locale, "sidebar.noState"));
+
+    if (!ui.refreshing) {
+      btn = btn
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => handlers.refresh(cx));
+    } else {
+      btn = btn.opacity(0.55);
+    }
+
+    return railCell(
+      btn.child(
+        ui.refreshing
+          ? svg("mods/cockpit/icons/refresh.svg")
+              .size(12)
+              .text_color(t.foreground)
+              .spin(900)
+          : svg("mods/cockpit/icons/refresh.svg").size(12).text_color(t.muted),
+      ),
+    );
+  }
+  return railCell(
+    h_flex()
+      .id("sidebar-rail-empty")
+      .w(38)
+      .h(26)
+      .items_center()
+      .justify_center()
+      .text_size(12)
+      .text_color(t.muted)
+      .tooltip(msg(vm.locale, "sidebar.empty"))
+      .child("–"),
+  );
+}
+
+function renderRailExpandButton(t, vm, handlers) {
+  return h_flex()
+    .h(28)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .child(
+      h_flex()
+        .id("sidebar-rail-expand")
+        .role("button")
+        .w(32)
+        .h(24)
+        .rounded(6)
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .text_size(14)
+        .text_color(t.muted)
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip(msg(vm.locale, "sidebar.expandSidebar"))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => handlers.expandSidebar?.(cx))
+        .child("»"),
+    );
+}
+
+function renderFoldedRail(t, vm, ui, handlers) {
+  const railItems = [];
+  for (let i = 0; i < vm.visibleGroups.length; i += 1) {
+    const group = vm.visibleGroups[i];
+    if (i > 0) {
+      railItems.push(renderRailDivider(t, `sidebar-rail-divider-${group.id}`));
+    }
+    for (const row of group.rows) {
+      railItems.push(renderRailWorkItem(t, row, handlers));
+    }
+  }
+  if (vm.otherSpaces.visible) {
+    if (vm.visibleGroups.length > 0) {
+      railItems.push(renderRailDivider(t, "sidebar-rail-divider-other-spaces"));
+    }
+    railItems.push(...renderRailOtherSpaces(t, vm, handlers));
+  }
+  if (railItems.length === 0 && vm.emptyKind !== "none") {
+    railItems.push(renderRailEmptyState(t, vm, ui, handlers));
+  }
+
   return v_flex()
     .id("cockpit-unified-sidebar")
     .size_full()
@@ -449,6 +719,78 @@ export function renderUnifiedSidebar(t, vm, ui, handlers) {
     .text_size(13)
     .track_focus(ui.handle)
     .on_key_down((event, nextCx) => handlers.onKeyDown(event, nextCx))
+    .when(typeof handlers.onSizeChange === "function", (root) =>
+      root.on_size_change((size, nextCx) =>
+        handlers.onSizeChange(size, nextCx),
+      ),
+    )
+    .when(Boolean(ui.showHeader && ui.overlay), (root) =>
+      root.child(
+        h_flex()
+          .h(28)
+          .flex_none()
+          .items_center()
+          .justify_center()
+          .child(
+            div()
+              .id("sidebar-close")
+              .role("button")
+              .size(22)
+              .flex()
+              .items_center()
+              .justify_center()
+              .rounded(5)
+              .flex_none()
+              .cursor_pointer()
+              .text_color(t.muted)
+              .hover((s) => s.bg(t.hover).text_color(t.foreground))
+              .tooltip(msg(vm.locale, "common.close"))
+              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+              .on_click((_e, cx) => handlers.closeOverlay(cx))
+              .child(svg("mods/workspace-chrome/x.svg").size(12)),
+          ),
+      ),
+    )
+    .when(vm.alerts.length > 0, (root) =>
+      root.child(
+        v_flex().flex_none().pt(4).pb(2).child(renderRailAlerts(t, vm)),
+      ),
+    )
+    .child(
+      v_flex()
+        .id("sidebar-rail-list")
+        .flex_1()
+        .min_h(0)
+        .py(4)
+        .gap(4)
+        .overflow_y_scrollbar()
+        .mode("hover")
+        .track_scroll(ui.scroll)
+        .children(railItems),
+    )
+    .when(Boolean(ui.canExpand), (root) =>
+      root.child(renderRailExpandButton(t, vm, handlers)),
+    );
+}
+
+export function renderUnifiedSidebar(t, vm, ui, handlers) {
+  if (ui?.narrow) {
+    return renderFoldedRail(t, vm, ui, handlers);
+  }
+  return v_flex()
+    .id("cockpit-unified-sidebar")
+    .size_full()
+    .min_h(0)
+    .bg(t.chrome)
+    .text_color(t.foreground)
+    .text_size(13)
+    .track_focus(ui.handle)
+    .on_key_down((event, nextCx) => handlers.onKeyDown(event, nextCx))
+    .when(typeof handlers.onSizeChange === "function", (root) =>
+      root.on_size_change((size, nextCx) =>
+        handlers.onSizeChange(size, nextCx),
+      ),
+    )
     .when(ui.showHeader, (root) =>
       root.child(renderPreviewHeader(t, vm, ui, handlers)),
     )

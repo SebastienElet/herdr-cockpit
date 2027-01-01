@@ -49,6 +49,7 @@ declare module "*/mods/cockpit/unified-sidebar-model.js" {
     readonly detailText: string;
     readonly ageText: string;
     readonly isFixing: boolean;
+    readonly railLabel: string;
     readonly active: boolean;
     readonly attention: boolean;
     readonly colorToken: SidebarColorToken;
@@ -76,6 +77,7 @@ declare module "*/mods/cockpit/unified-sidebar-model.js" {
     readonly id: string;
     readonly spaceId: string;
     readonly name: string;
+    readonly railLabel: string;
     readonly folder: string | null;
     readonly branch: string | null;
     readonly machine: string | null;
@@ -133,9 +135,71 @@ declare module "*/mods/cockpit/unified-sidebar-model.js" {
     readonly otherSpaces: SidebarOtherSpacesSection;
   }
 
+  interface SidebarLayoutNode {
+    readonly id?: string;
+    readonly hidden?: boolean;
+    readonly size?: Readonly<{
+      readonly px?: number;
+      readonly weight?: number;
+    }>;
+    readonly cloned_from?: Readonly<{ readonly name?: string }>;
+    readonly children?: readonly SidebarLayoutNode[];
+  }
+
+  interface SidebarRailState {
+    readonly narrow: boolean;
+    readonly canExpand: boolean;
+    readonly sidebarWidth: number;
+  }
+
+  interface SidebarExpandCommand {
+    readonly command: "layout.resize" | "layout.show" | "layout.hide";
+    readonly args: Readonly<{
+      readonly id: string;
+      readonly px?: number;
+    }>;
+  }
+
+  const SIDEBAR_NODE_ID: "sidebar";
+  const SIDEBAR_MARGIN_NODE_ID: "sheet-left-margin";
+  const DEFAULT_SIDEBAR_WIDTH: 268;
+  const SIDEBAR_EXPANDED_MIN_PX: 160;
+
   function isSidebarMode(
     modProps?: Readonly<Record<string, unknown>> | null,
   ): boolean;
+
+  function findLayoutNode(
+    node: SidebarLayoutNode | null | undefined,
+    id: string,
+  ): SidebarLayoutNode | null;
+
+  function isExpandedSidebarWidth(width: unknown): boolean;
+
+  function sidebarWidthKey(layoutName: unknown): string;
+
+  function resolveSidebarRailState(
+    layoutRoot: SidebarLayoutNode | null | undefined,
+    options?: Readonly<{
+      readonly isPreview?: boolean;
+      readonly isOverlay?: boolean;
+      readonly measuredWidth?: number | null;
+    }>,
+  ): SidebarRailState;
+
+  function resolveExpandSidebarCommands(
+    layoutRoot: SidebarLayoutNode | null | undefined,
+    readShared?: (key: string) => unknown,
+  ): readonly SidebarExpandCommand[];
+
+  function formatRailLabel(
+    input?: Readonly<{
+      readonly key?: string | null;
+      readonly title?: string | null;
+      readonly name?: string | null;
+      readonly project?: string | null;
+    }>,
+  ): string;
 
   function normalizeSearchText(value?: string | null): string;
 
@@ -169,13 +233,23 @@ declare module "*/mods/cockpit/unified-sidebar-model.js" {
   ): SidebarViewModel;
 
   export {
+    DEFAULT_SIDEBAR_WIDTH,
+    SIDEBAR_EXPANDED_MIN_PX,
+    SIDEBAR_MARGIN_NODE_ID,
+    SIDEBAR_NODE_ID,
     buildSidebarViewModel,
+    findLayoutNode,
+    formatRailLabel,
+    isExpandedSidebarWidth,
     isSidebarMode,
     matchesOtherSpaceQuery,
     matchesSidebarQuery,
     normalizeSearchText,
+    resolveExpandSidebarCommands,
     resolveOtherSpaceClickAction,
+    resolveSidebarRailState,
     resolveWorkItemClickAction,
+    sidebarWidthKey,
   };
   export type {
     SidebarAlert,
@@ -183,10 +257,13 @@ declare module "*/mods/cockpit/unified-sidebar-model.js" {
     SidebarClickAction,
     SidebarColorToken,
     SidebarEmptyKind,
+    SidebarExpandCommand,
     SidebarFocusedContext,
     SidebarGroup,
+    SidebarLayoutNode,
     SidebarOtherSpaceRow,
     SidebarOtherSpacesSection,
+    SidebarRailState,
     SidebarTone,
     SidebarViewModel,
     SidebarViewModelInput,

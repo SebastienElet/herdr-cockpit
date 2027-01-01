@@ -1,10 +1,18 @@
 import {
+  DEFAULT_SIDEBAR_WIDTH,
+  SIDEBAR_EXPANDED_MIN_PX,
   buildSidebarViewModel,
+  findLayoutNode,
+  formatRailLabel,
+  isExpandedSidebarWidth,
   isSidebarMode,
   matchesOtherSpaceQuery,
   normalizeSearchText,
+  resolveExpandSidebarCommands,
   resolveOtherSpaceClickAction,
+  resolveSidebarRailState,
   resolveWorkItemClickAction,
+  sidebarWidthKey,
 } from "../../mods/cockpit/unified-sidebar-model.js";
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
@@ -1130,5 +1138,171 @@ describe("unified sidebar view model", () => {
       args: { id: "sp-dotfiles" },
       command: "space.select",
     });
+  });
+
+  test("detects folded rail mode from sidebar layout width (< 160px) and avoids leaking into preview overlays", () => {
+    const foldedLayout = {
+      children: [
+        { id: "sidebar", size: { px: 76 } },
+        {
+          id: "work",
+          children: [{ id: "sheet-left-margin", size: { px: 8 } }],
+        },
+      ],
+      id: "root",
+    };
+    const expandedLayout = {
+      children: [{ id: "sidebar", size: { px: 268 } }],
+      id: "root",
+    };
+    const thresholdLayout = {
+      children: [{ id: "sidebar", size: { px: SIDEBAR_EXPANDED_MIN_PX } }],
+      id: "root",
+    };
+
+    expect(findLayoutNode(foldedLayout, "sidebar")).toEqual({
+      id: "sidebar",
+      size: { px: 76 },
+    });
+    expect(findLayoutNode(foldedLayout, "missing")).toBeNull();
+    expect(isExpandedSidebarWidth(76)).toBe(false);
+    expect(isExpandedSidebarWidth(159)).toBe(false);
+    expect(isExpandedSidebarWidth(160)).toBe(true);
+    expect(isExpandedSidebarWidth(null)).toBe(false);
+
+    expect(resolveSidebarRailState(foldedLayout)).toEqual({
+      canExpand: true,
+      narrow: true,
+      sidebarWidth: 76,
+    });
+    expect(resolveSidebarRailState(expandedLayout)).toEqual({
+      canExpand: false,
+      narrow: false,
+      sidebarWidth: 268,
+    });
+    expect(resolveSidebarRailState(thresholdLayout)).toEqual({
+      canExpand: false,
+      narrow: false,
+      sidebarWidth: 160,
+    });
+
+    expect(
+      resolveSidebarRailState(foldedLayout, {
+        isOverlay: true,
+        isPreview: true,
+        measuredWidth: 280,
+      }),
+    ).toEqual({
+      canExpand: false,
+      narrow: false,
+      sidebarWidth: 280,
+    });
+    expect(
+      resolveSidebarRailState(foldedLayout, {
+        isPreview: true,
+        measuredWidth: 92,
+      }),
+    ).toEqual({
+      canExpand: false,
+      narrow: true,
+      sidebarWidth: 92,
+    });
+    expect(resolveSidebarRailState(null)).toEqual({
+      canExpand: false,
+      narrow: false,
+      sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
+    });
+  });
+
+  test("resolves expand sidebar commands using remembered layout width and falls back to 268px", () => {
+    const foldedLayout = {
+      children: [
+        { id: "sidebar", size: { px: 76 } },
+        { id: "sheet-left-margin", size: { px: 8 } },
+      ],
+      cloned_from: { name: "main" },
+      id: "root",
+    };
+
+    const sharedStore: Record<string, unknown> = {
+      layout: "cockpit-usage",
+      [sidebarWidthKey("cockpit-usage")]: 312,
+    };
+    expect(
+      resolveExpandSidebarCommands(foldedLayout, (key) => sharedStore[key]),
+    ).toEqual([{ args: { id: "sidebar", px: 312 }, command: "layout.resize" }]);
+
+    const clonedStore: Record<string, unknown> = {
+      layout: "cockpit-usage",
+      [sidebarWidthKey("main")]: 290,
+    };
+    expect(
+      resolveExpandSidebarCommands(foldedLayout, (key) => clonedStore[key]),
+    ).toEqual([{ args: { id: "sidebar", px: 290 }, command: "layout.resize" }]);
+
+    const legacyStore: Record<string, unknown> = {
+      layout: "cockpit-usage",
+      "sidebar.width": 240,
+    };
+    expect(
+      resolveExpandSidebarCommands(foldedLayout, (key) => legacyStore[key]),
+    ).toEqual([{ args: { id: "sidebar", px: 240 }, command: "layout.resize" }]);
+
+    expect(resolveExpandSidebarCommands(foldedLayout)).toEqual([
+      {
+        args: { id: "sidebar", px: DEFAULT_SIDEBAR_WIDTH },
+        command: "layout.resize",
+      },
+    ]);
+
+    const hiddenLayout = {
+      children: [
+        { hidden: true, id: "sidebar", size: { px: 268 } },
+        { id: "sheet-left-margin", size: { px: 8 } },
+      ],
+      id: "root",
+    };
+    expect(resolveExpandSidebarCommands(hiddenLayout)).toEqual([
+      { args: { id: "sidebar", px: 268 }, command: "layout.resize" },
+      { args: { id: "sidebar" }, command: "layout.show" },
+      { args: { id: "sheet-left-margin" }, command: "layout.hide" },
+    ]);
+
+    const expandedLayout = {
+      children: [{ id: "sidebar", size: { px: 268 } }],
+      id: "root",
+    };
+    expect(resolveExpandSidebarCommands(expandedLayout)).toEqual([]);
+    expect(resolveExpandSidebarCommands(null)).toEqual([]);
+  });
+
+  test("derives compact rail labels for issue keys, PR keys, tracker keys, and workspace names", () => {
+    expect(formatRailLabel({ key: "#42", title: "#42 Clarifier" })).toBe("#42");
+    expect(formatRailLabel({ key: "PR #88", title: "PR #88 Merge" })).toBe(
+      "#88",
+    );
+    expect(formatRailLabel({ key: "ENG-12", title: "ENG-12 Auth" })).toBe(
+      "E12",
+    );
+    expect(formatRailLabel({ title: "#308 Code-review" })).toBe("#308");
+    expect(formatRailLabel({ name: "herdr-cockpit" })).toBe("HC");
+    expect(formatRailLabel({ name: "dotfiles" })).toBe("DO");
+    expect(formatRailLabel({})).toBe("•");
+
+    const fixture = buildV21FixtureInput();
+    const vm = buildSidebarViewModel({
+      ...fixture,
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+    });
+    expect(vm.orderedRows.map((row) => row.railLabel)).toEqual([
+      "#42",
+      "#46",
+      "#12",
+      "#48",
+      "#7",
+    ]);
+    expect(vm.otherSpaces.rows.map((row) => row.railLabel)).toEqual(["DO"]);
   });
 });
