@@ -1,6 +1,13 @@
 import { View, div, svg } from "gpui-kit";
-import { ScrollHandle, TextareaState, h_flex, v_flex } from "gpui-base";
 import {
+  InputState,
+  ScrollHandle,
+  TextareaState,
+  h_flex,
+  v_flex,
+} from "gpui-base";
+import {
+  agents,
   checking,
   closeOverlay,
   exec,
@@ -8,10 +15,12 @@ import {
   home,
   layout,
   nextCommand,
+  openOverlay,
   props,
   readTextFile,
   run,
   settings,
+  spaces,
   terminals,
   theme,
   watchFolder,
@@ -63,6 +72,11 @@ import {
   renderPrsTab,
   renderTicketsTab,
 } from "./views.js";
+import {
+  buildSidebarViewModel,
+  isSidebarMode,
+} from "./unified-sidebar-model.js";
+import { renderUnifiedSidebar } from "./unified-sidebar.js";
 
 const FALLBACK_POLL_MS = 10_000;
 const WATCH_IDLE_RETRY_MS = 2_000;
@@ -80,7 +94,11 @@ export default class Cockpit extends View {
         ? normalizeLocale(modProps.locale)
         : null;
     this.locale = this.explicitLocale ?? detectRuntimeLocale();
-    this.replyInput = this.createReplyInput("");
+    this.sidebarMode = isSidebarMode(modProps);
+    this.sidebarPreview = Boolean(modProps?.preview || modProps?.overlay);
+    this.searchFocused = false;
+    this.searchInput = this.sidebarMode ? this.createSearchInput("") : null;
+    this.replyInput = this.sidebarMode ? null : this.createReplyInput("");
     this.activeTab = this.validTab(modProps?.tab) ?? "arbitrer";
     this.originFilter = "all";
     this.ticketsActionableOnly = true;
@@ -125,6 +143,24 @@ export default class Cockpit extends View {
     this.startPolling(cx);
   }
 
+  createSearchInput(value) {
+    const input = InputState.new({
+      placeholder: msg(this.locale, "sidebar.searchPlaceholder"),
+      value,
+    });
+    input.on("change", (_event, nextCx) => nextCx.notify());
+    input.on("focus", (_event, nextCx) => {
+      this.searchFocused = true;
+      nextCx.notify();
+    });
+    input.on("blur", (_event, nextCx) => {
+      this.searchFocused = false;
+      nextCx.notify();
+    });
+    input.on("submit", (_event, nextCx) => this.submitSidebarSearch(nextCx));
+    return input;
+  }
+
   createReplyInput(value) {
     const input = TextareaState.new({
       placeholder: msg(this.locale, "reply.placeholder"),
@@ -144,11 +180,20 @@ export default class Cockpit extends View {
         return;
       }
       this.locale = detected;
-      const currentValue = this.replyInput?.value?.() ?? "";
-      const refocus = Boolean(this.replyingFp || this.productConfirm);
-      this.replyInput?.release?.();
-      this.replyInput = this.createReplyInput(currentValue);
-      if (refocus) this.replyInput.focus();
+      if (this.searchInput) {
+        const searchValue = this.searchInput.value?.() ?? "";
+        const refocusSearch = Boolean(this.searchFocused);
+        this.searchInput.release?.();
+        this.searchInput = this.createSearchInput(searchValue);
+        if (refocusSearch) this.searchInput.focus();
+      }
+      if (this.replyInput) {
+        const currentValue = this.replyInput.value?.() ?? "";
+        const refocus = Boolean(this.replyingFp || this.productConfirm);
+        this.replyInput.release?.();
+        this.replyInput = this.createReplyInput(currentValue);
+        if (refocus) this.replyInput.focus();
+      }
       cx.notify();
     });
   }
@@ -170,6 +215,7 @@ export default class Cockpit extends View {
   async close() {
     this.closed = true;
     this.stopWatcher();
+    this.searchInput?.release?.();
     this.replyInput?.release?.();
     const pending = this.pendingUndo;
     this.pendingUndo = null;
@@ -248,7 +294,9 @@ export default class Cockpit extends View {
         if (this.closed) return;
         if (command === "focus") this.handle.focus();
         else if (command === "refresh") this.triggerReadOnlyRefresh(cx);
-        else if (command === "focus-next") this.focusNextUrgent(cx);
+        else if (command === "preview-sidebar") this.openSidebarPreview();
+        else if (command === "focus-next" && !this.sidebarMode)
+          this.focusNextUrgent(cx);
         cx.notify();
       }
     });
@@ -1239,6 +1287,100 @@ export default class Cockpit extends View {
     );
   }
 
+  openSidebarPreview() {
+    openOverlay({
+      height: 640,
+      keep: false,
+      key: "cockpit-sidebar-preview",
+      kind: "window",
+      mod: "cockpit",
+      props: { mode: "sidebar", preview: true },
+      width: 280,
+    });
+  }
+
+  currentSidebarViewModel(nowMs) {
+    return buildSidebarViewModel({
+      agents: agents(),
+      focused: focused(),
+      localDeliveries: this.localDeliveries,
+      locale: this.locale,
+      nowMs,
+      parseError: this.parsed.error,
+      parsedKind: this.parsed.kind,
+      pendingStops: [this.pendingUndo, ...this.finalizingStops],
+      query: this.searchInput?.value?.() ?? "",
+      spaces: spaces(),
+      state: this.effectiveState(),
+      terminals: terminals(),
+    });
+  }
+
+  activateWorkItem(row) {
+    if (!row?.clickAction) return;
+    run(row.clickAction.command, row.clickAction.args);
+  }
+
+  submitSidebarSearch(cx) {
+    const sidebarVm = this.currentSidebarViewModel(Date.now());
+    const first = sidebarVm.orderedRows.find((row) => row.clickable);
+    if (first) this.activateWorkItem(first);
+    cx.notify();
+  }
+
+  onSidebarKeyDown(event, cx) {
+    const key = event?.key ?? event?.keystroke ?? "";
+    if (key === "escape") {
+      if ((this.searchInput?.value?.() ?? "").length > 0) {
+        this.searchInput.set_value("");
+        cx.notify();
+      } else if (this.searchFocused) {
+        this.searchInput?.blur?.();
+        this.handle.focus();
+      }
+      cx.stop_propagation();
+      return;
+    }
+    if (this.searchFocused) return;
+    if (key === "/" || key === "f") {
+      this.searchInput?.focus?.();
+      cx.stop_propagation();
+    } else if (key === "r") {
+      this.triggerReadOnlyRefresh(cx);
+      cx.stop_propagation();
+    }
+  }
+
+  renderSidebar(t, nowMs) {
+    const overlay = props()?.overlay ?? null;
+    const sidebarVm = this.currentSidebarViewModel(nowMs);
+    return renderUnifiedSidebar(
+      t,
+      sidebarVm,
+      {
+        handle: this.handle,
+        overlay,
+        refreshing: this.refreshing,
+        scroll: this.scroll,
+        searchFocused: this.searchFocused,
+        searchInput: this.searchInput,
+        showHeader: this.sidebarPreview || Boolean(overlay),
+      },
+      {
+        activateWorkItem: (row) => this.activateWorkItem(row),
+        clearSearch: (nextCx) => {
+          this.searchInput?.set_value?.("");
+          nextCx.notify();
+        },
+        closeOverlay: () => {
+          if (overlay) closeOverlay(overlay);
+        },
+        onKeyDown: (event, nextCx) => this.onSidebarKeyDown(event, nextCx),
+        refresh: (nextCx) => this.triggerReadOnlyRefresh(nextCx),
+      },
+    );
+  }
+
   focusTerminal(terminalId) {
     if (!terminalId || this.isHcDown()) return;
     run("pane.focus", { terminal: terminalId });
@@ -1578,6 +1720,9 @@ export default class Cockpit extends View {
 
     const t = /** @type {Record<string, `#${string}`>} */ (theme());
     const nowMs = Date.now();
+    if (this.sidebarMode) {
+      return this.renderSidebar(t, nowMs);
+    }
     const compact = this.width < 360;
     const vm = buildViewModel(
       this.effectiveState(),
