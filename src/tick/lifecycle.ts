@@ -1,7 +1,10 @@
 import type {
+  Envelope,
   ObservedReview,
   PullRequestItem,
+  Repo,
   TicketItem,
+  WorkId,
 } from "../contracts.ts";
 import type { RunRow, TicketPullRequest } from "./types.ts";
 import { closeTerminal, getTerminal } from "./hc-actions.ts";
@@ -13,24 +16,87 @@ import { timestamp } from "../contracts.ts";
 import { updateRun } from "./run-store.ts";
 
 const DONE_STATUSES = new Set(["done", "idle"]);
+const REASON_NO_PR = "Terminé sans PR";
+const REASON_NO_CHANGE = "Sans changement (no_change)";
+const REASON_BLOCKED = "Bloqué (blocked)";
+
+interface CloseEvidenceSource {
+  readonly repos: readonly Readonly<{
+    readonly repo: Repo;
+    readonly reviews: Envelope<PullRequestItem>;
+    readonly tickets: Envelope<TicketItem>;
+  }>[];
+  readonly ticketPullRequests: ReadonlyMap<WorkId, TicketPullRequest>;
+  readonly closedTicketPullRequests?:
+    | ReadonlyMap<WorkId, TicketPullRequest>
+    | undefined;
+}
 
 interface CloseEvidence {
   readonly kind: "ticket" | "review" | "fix";
   readonly run: RunRow;
   readonly stateDirectory: string;
   readonly ticket?: TicketItem | undefined;
+  readonly ticketTrackerComplete?: boolean | undefined;
   readonly pr?: TicketPullRequest | PullRequestItem | undefined;
   readonly forgeReview?: ObservedReview | null | undefined;
 }
 
 type ClosureDecision =
   | { readonly action: "keep" }
-  | { readonly action: "close"; readonly verdict?: string | null | undefined }
+  | {
+      readonly action: "close";
+      readonly verdict?: string | null | undefined;
+      readonly finishWorktree?: boolean | undefined;
+    }
   | {
       readonly action: "arbitrate";
       readonly reason: string;
+      readonly summary?: string | undefined;
       readonly terminal?: TerminalDetails | undefined;
     };
+
+function buildCloseEvidence(
+  run: RunRow,
+  source: CloseEvidenceSource,
+  stateDirectory: string,
+): CloseEvidence | null {
+  if (run.kind === "arbitrate") {
+    return null;
+  }
+  const repoSnap = source.repos.find((entry) => entry.repo === run.repo);
+  if (run.kind === "review") {
+    const pr = repoSnap?.reviews.items.find(
+      (item) => item.work_id === run.work_id,
+    );
+    return {
+      forgeReview: pr?.my_review ?? null,
+      kind: "review",
+      pr,
+      run,
+      stateDirectory,
+    };
+  }
+  const pr =
+    source.ticketPullRequests.get(run.work_id) ??
+    source.closedTicketPullRequests?.get(run.work_id);
+  if (run.kind === "fix") {
+    return { kind: "fix", pr, run, stateDirectory };
+  }
+  return {
+    kind: "ticket",
+    pr,
+    run,
+    stateDirectory,
+    ticket: repoSnap?.tickets.items.find(
+      (item) => item.work_id === run.work_id,
+    ),
+    ticketTrackerComplete:
+      repoSnap !== undefined &&
+      repoSnap.tickets.complete &&
+      repoSnap.tickets.errors.length === 0,
+  };
+}
 
 function evaluateReview(evidence: CloseEvidence): ClosureDecision {
   const { run } = evidence;
@@ -53,20 +119,41 @@ function evaluateReview(evidence: CloseEvidence): ClosureDecision {
   return { action: "arbitrate", reason: "Review sans verdict" };
 }
 
+function isTicketNoLongerOpen(evidence: CloseEvidence): boolean {
+  return (
+    evidence.ticketTrackerComplete === true &&
+    (evidence.ticket === undefined || evidence.ticket.state === "closed")
+  );
+}
+
 function evaluateTicket(evidence: CloseEvidence): ClosureDecision {
   const { run } = evidence;
   if (evidence.pr !== undefined) {
     return { action: "close" };
   }
   const file = readRunResult(evidence.stateDirectory, run.run_id);
-  if (
-    file.kind === "valid" &&
-    file.value.outcome === "pr_opened" &&
-    file.value.pr !== null
-  ) {
-    return { action: "close" };
+  if (file.kind === "valid") {
+    if (file.value.outcome === "pr_opened" && file.value.pr !== null) {
+      return { action: "close" };
+    }
+    if (file.value.outcome === "no_change") {
+      return isTicketNoLongerOpen(evidence)
+        ? { action: "close", finishWorktree: true }
+        : {
+            action: "arbitrate",
+            reason: REASON_NO_CHANGE,
+            summary: file.value.summary,
+          };
+    }
+    if (file.value.outcome === "blocked") {
+      return {
+        action: "arbitrate",
+        reason: REASON_BLOCKED,
+        summary: file.value.summary,
+      };
+    }
   }
-  return { action: "arbitrate", reason: "Terminé sans PR" };
+  return { action: "arbitrate", reason: REASON_NO_PR };
 }
 
 function evaluateFix(evidence: CloseEvidence): ClosureDecision {
@@ -119,18 +206,19 @@ function markClosed(
   database: Database,
   input: Readonly<{
     evidence: CloseEvidence;
+    finishWorktree: boolean;
     verdict: string | null;
     now: ReturnType<typeof timestamp>;
   }>,
 ): void {
-  const { evidence, now, verdict } = input;
+  const { evidence, finishWorktree, now, verdict } = input;
   updateRun(database, {
     now,
     runId: evidence.run.run_id,
     state: "closed",
     verdict,
   });
-  if (evidence.kind === "review") {
+  if (evidence.kind === "review" || finishWorktree) {
     database
       .query(
         "UPDATE worktrees SET finished_at = ? WHERE work_key = ? AND finished_at IS NULL",
@@ -176,11 +264,12 @@ async function reconcileRun(
   }
   markClosed(database, {
     evidence,
+    finishWorktree: decision.finishWorktree === true,
     now: timestamp(io.now()),
     verdict: decision.verdict ?? null,
   });
   return decision;
 }
 
-export type { CloseEvidence, ClosureDecision };
-export { evaluateClosure, reconcileRun };
+export type { CloseEvidence, CloseEvidenceSource, ClosureDecision };
+export { buildCloseEvidence, evaluateClosure, reconcileRun };

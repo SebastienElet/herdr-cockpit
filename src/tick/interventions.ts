@@ -22,10 +22,10 @@ import {
   liveTerminalToDetails,
   resolveWork,
 } from "./intervention-format.ts";
+import { buildCloseEvidence, evaluateClosure } from "./lifecycle.ts";
 import type { DeliveryRow } from "./run-store.ts";
 import type { ProductDecision } from "../arbitrate/inbox.ts";
 import type { Snapshot } from "./collect.ts";
-import { evaluateClosure } from "./lifecycle.ts";
 import { loadProposals } from "../arbitrate/store.ts";
 
 const MAX_TITLE_LEN = 300;
@@ -34,6 +34,7 @@ const BLOCKED_STATUSES: ReadonlySet<string> = new Set(BLOCKED_STATUS_LIST);
 interface ArbitrationNote {
   readonly run: RunRow;
   readonly reason: string;
+  readonly summary?: string | undefined;
   readonly terminal?: TerminalDetails | undefined;
 }
 
@@ -118,6 +119,7 @@ function runIntervention(
       : liveTerminalToDetails(liveTerminal));
   const { body, title } = formatRunIntervention({
     reason,
+    ...(note.summary === undefined ? {} : { summary: note.summary }),
     terminal,
     work: resolveWork(run.work_id, context.workIndex),
   });
@@ -135,31 +137,31 @@ function runIntervention(
 }
 
 function inferActiveNote(
-  run: RunRow & { readonly kind: "ticket" | "review" | "fix" },
+  run: RunRow,
   term: LiveTerminal,
   input: Readonly<{ snapshot: Snapshot; stateDirectory: string }>,
 ): ArbitrationNote | null {
-  const { snapshot, stateDirectory } = input;
-  const review = snapshot.repos
-    .find((entry) => entry.repo === run.repo)
-    ?.reviews.items.find((item) => item.work_id === run.work_id);
-  const pr =
-    run.kind === "review"
-      ? review
-      : (snapshot.ticketPullRequests.get(run.work_id) ??
-        snapshot.closedTicketPullRequests?.get(run.work_id));
+  const evidence = buildCloseEvidence(
+    run,
+    input.snapshot,
+    input.stateDirectory,
+  );
+  if (evidence === null) {
+    return null;
+  }
   const decision = evaluateClosure(
     { state: term.state, status: term.status ?? null },
-    {
-      forgeReview: review?.my_review ?? null,
-      kind: run.kind,
-      pr,
-      run,
-      stateDirectory,
-    },
+    evidence,
   );
   return decision.action === "arbitrate"
-    ? { reason: decision.reason, run, terminal: liveTerminalToDetails(term) }
+    ? {
+        reason: decision.reason,
+        run,
+        ...(decision.summary === undefined
+          ? {}
+          : { summary: decision.summary }),
+        terminal: liveTerminalToDetails(term),
+      }
     : null;
 }
 

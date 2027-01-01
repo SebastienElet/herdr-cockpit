@@ -20,10 +20,12 @@ const LINEAR_RE = /^linear:(?<key>[A-Z][A-Z0-9]*-[1-9][0-9]*)$/u;
 const ARBITRATE_RE = /^arbitrate:(?<repo>[^/]+\/[^/]+)$/u;
 
 const RUN_REASON_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  "Bloqué (blocked)": "Résultat blocked déclaré par l'agent",
   "Fix sans push": "Correctif terminé sans nouveau commit poussé sur la PR",
   "Lancement incertain":
     "Lancement incertain : vérifier si le terminal tourne avant de relancer",
   "Review sans verdict": "Review terminée sans verdict sur le SHA courant",
+  "Sans changement (no_change)": "Résultat no_change déclaré par l'agent",
   "Terminal introuvable":
     "Terminal introuvable dans hc ; vérifier l'avancement avant de relancer ou fermer",
   "Terminé sans PR": "Terminal terminé sans PR liée ni fichier résultat",
@@ -69,10 +71,9 @@ function truncate(value: string, maxLength: number): string {
   if (value.length <= maxLength) {
     return value;
   }
-  if (maxLength <= 1) {
-    return value.slice(0, maxLength);
-  }
-  return `${value.slice(0, maxLength - 1).trimEnd()}…`;
+  return maxLength <= 1
+    ? value.slice(0, maxLength)
+    : `${value.slice(0, maxLength - 1).trimEnd()}…`;
 }
 
 function shortKeyFromWorkId(workId: WorkId): string {
@@ -167,12 +168,8 @@ function pickDetailText(
   skipTitle: string | null | undefined,
 ): string {
   const message = collapse(terminal.message ?? "");
-  if (message !== "") {
-    return message;
-  }
   const title = collapse(terminal.title ?? "");
-  const skip = collapse(skipTitle ?? "");
-  return title === "" || title === skip ? "" : title;
+  return message || (title === collapse(skipTitle ?? "") ? "" : title);
 }
 
 function formatTerminalContext(
@@ -245,16 +242,19 @@ function formatRunIntervention(
   input: Readonly<{
     reason: string;
     work: WorkSummary;
+    summary?: string | undefined;
     terminal?: TerminalDetails | undefined;
   }>,
 ): FormattedIntervention {
   const base =
     RUN_REASON_DESCRIPTIONS[input.reason] ??
     `Action manuelle requise : ${collapse(input.reason)}`;
-  const detail = formatTerminalContext(input.terminal, {
-    includeStatus: true,
-    skipTitle: input.work.title,
-  });
+  const detail =
+    collapse(input.summary ?? "") ||
+    formatTerminalContext(input.terminal, {
+      includeStatus: true,
+      skipTitle: input.work.title,
+    });
   return {
     body: appendContext(base, detail),
     title: formatTitle(input.work.key, input.work.title, input.reason),

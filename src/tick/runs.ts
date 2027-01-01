@@ -19,6 +19,7 @@ interface RunResult {
   readonly outcome: "pr_opened" | "pushed" | "no_change" | "blocked";
   readonly head_sha: string | null;
   readonly pr: { readonly number: number; readonly url: string } | null;
+  readonly summary: string;
 }
 
 interface VerdictFile {
