@@ -91,7 +91,11 @@ describe("Bitbucket review-requested pull requests (shape derived from bkt sourc
 
   test("look up a tracked pull request with bkt pr view", async () => {
     const declined = JSON.stringify({
-      pull_request: { ...listedPage.pull_requests[0], state: "DECLINED" },
+      pull_request: {
+        ...listedPage.pull_requests[0],
+        closed_on: "2026-12-31T21:10:00.000000+00:00",
+        state: "DECLINED",
+      },
       repo: "billing-api",
       workspace: "acme",
     });
@@ -104,8 +108,12 @@ describe("Bitbucket review-requested pull requests (shape derived from bkt sourc
       7,
       captureIo({ runTool: tool.runTool }),
     );
-    expect(result.items.map((pr) => [pr.state, pr.ci])).toEqual([
-      ["closed", "unknown"],
+    expect(result.items).toMatchObject([
+      {
+        ci: "unknown",
+        closed_at: "2026-12-31T21:10:00.000Z",
+        state: "closed",
+      },
     ]);
   });
 });

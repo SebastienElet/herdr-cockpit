@@ -24,6 +24,7 @@ const pullRequestSchema = z.looseObject({
     display_name: z.string(),
     nickname: z.string().optional(),
   }),
+  closed_on: z.string().nullish(),
   draft: z.boolean().optional(),
   id: z.int().positive(),
   links: z.looseObject({
@@ -108,11 +109,13 @@ async function toItem(
         : z.prettifyError(parsed.error);
     return fail(at.source, "schema", `bkt pull request: ${detail}`);
   }
+  const closedAt = parseTimestamp(pr.closed_on ?? "");
   return {
     ok: true,
     value: {
       author: pr.author.nickname ?? pr.author.display_name,
       ci: "unknown",
+      ...(closedAt === null ? {} : { closed_at: closedAt }),
       forge: "bitbucket",
       ...(pr.source.branch?.name === undefined
         ? {}

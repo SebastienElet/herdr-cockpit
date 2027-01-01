@@ -384,6 +384,130 @@ function writeWatchConfig(
   );
 }
 
+interface PruneEnvelope {
+  readonly items: readonly {
+    readonly action: string;
+    readonly reason: string;
+    readonly work_key: string;
+  }[];
+}
+
+function parsePruneItems(stdout: string): PruneEnvelope["items"] {
+  return (JSON.parse(stdout) as PruneEnvelope).items;
+}
+
+function readWorktreeFinishedAt(dbPath: string, wtPath: string): string | null {
+  const checkDb = openRegistry(dbPath);
+  try {
+    return (
+      checkDb
+        .query<{ finished_at: string | null }, [string]>(
+          "SELECT finished_at FROM worktrees WHERE canonical_path = ?",
+        )
+        .get(wtPath)?.finished_at ?? null
+    );
+  } finally {
+    checkDb.close();
+  }
+}
+
+async function seedTrackedTicketPr(
+  input: Readonly<{
+    branch: string;
+    runId: string;
+    prNumber: number;
+  }>,
+): Promise<{
+  readonly coreLock: string;
+  readonly dbPath: string;
+  readonly env: Readonly<Record<string, string>>;
+  readonly wtPath: string;
+  readonly wtSha: string;
+  readonly workKey: ReturnType<typeof workId.githubIssue>;
+}> {
+  const { coreLock, dbPath, env, repoDir, wtPath, wtSha } =
+    await seedRepoWithWorktree(input.branch);
+  const workKey = workId.githubIssue(REPO, 42);
+  const db = openRegistry(dbPath);
+  db.query(
+    "UPDATE worktrees SET finished_at = NULL WHERE canonical_path = ?",
+  ).run(wtPath);
+  db.query(
+    "INSERT INTO runs (work_key, attempt, kind, repo, sha, run_id, terminal_id, state, verdict, started_at, updated_at) VALUES (?, 1, 'ticket', ?, NULL, ?, NULL, 'closed', NULL, ?, ?)",
+  ).run(workKey, REPO, input.runId, TS_1, TS_1);
+  db.close();
+
+  const runsDir = join(env.XDG_STATE_HOME ?? "", "herdr-cockpit", "runs");
+  mkdirSync(runsDir, { recursive: true });
+  writeFileSync(
+    join(runsDir, `${input.runId}.json`),
+    JSON.stringify({
+      branch: input.branch,
+      finished_at: "2026-12-31T20:10:00.000Z",
+      head_sha: wtSha,
+      kind: "ticket",
+      outcome: "pr_opened",
+      pr: {
+        number: input.prNumber,
+        url: `https://github.com/acme/webapp/pull/${input.prNumber}`,
+      },
+      repo: REPO,
+      run_id: input.runId,
+      summary: "Opened PR",
+      v: 1,
+      work_id: workKey,
+    }),
+  );
+  const cfgDir = join(env.XDG_CONFIG_HOME ?? "", "herdr-cockpit");
+  mkdirSync(cfgDir, { recursive: true });
+  writeFileSync(
+    join(cfgDir, "config.toml"),
+    `[repos."acme/webapp"]\ncheckout = "${repoDir}"\nforge = "github"\ntracker = "github"\npublic = false\ntrusted = true\n`,
+  );
+  return { coreLock, dbPath, env, workKey, wtPath, wtSha };
+}
+
+function makeGhPrTool(
+  spec: Readonly<{
+    branch: string;
+    prNumber: number;
+    wtSha: string;
+    payload: Readonly<Record<string, unknown>>;
+  }>,
+): RunTool {
+  const hcTool = makeHcTool([]);
+  return (argv, options) => {
+    if (argv[0] === "gh" && argv[1] === "api" && argv[2] === "user") {
+      return Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({ login: "fixture-me" }),
+      });
+    }
+    if (argv[0] === "gh" && argv[1] === "pr" && argv[2] === "view") {
+      return Promise.resolve({
+        kind: "ok",
+        stderr: "",
+        stdout: JSON.stringify({
+          author: { login: "fixture-me" },
+          headRefName: spec.branch,
+          headRefOid: spec.wtSha,
+          isDraft: false,
+          number: spec.prNumber,
+          reviewDecision: "APPROVED",
+          reviews: [],
+          statusCheckRollup: [],
+          title: "Ticket PR",
+          updatedAt: "2026-12-31T22:20:00Z",
+          url: `https://github.com/acme/webapp/pull/${spec.prNumber}`,
+          ...spec.payload,
+        }),
+      });
+    }
+    return hcTool(argv, options);
+  };
+}
+
 function emptyEnvelope<Item>(source: string): Promise<Envelope<Item>> {
   return Promise.resolve({
     complete: true,
@@ -473,14 +597,18 @@ async function runPruneOnce(
           preserveIgnored: [".env.local"],
           repo: REPO,
         },
-        new Map([[workId.githubIssue(REPO, 42), input.wtSha]]),
+        new Map([
+          [
+            workId.githubIssue(REPO, 42),
+            { finishedAt: TS_1, headSha: input.wtSha },
+          ],
+        ]),
       ),
     );
   } finally {
     db.close();
   }
 }
-
 describe("corePidAlive (core.lock flock)", () => {
   test("returns false on orphan socket without locked core.lock and true while core.lock is held", async () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), "core-lock-")));
@@ -508,7 +636,9 @@ describe("wt prune --auto (real git)", () => {
     const db = openRegistry(dbPath);
     try {
       await withLock(coreLock, 1, async () => {
-        const confirmed = new Map([[workId.githubIssue(REPO, 42), wtSha]]);
+        const confirmed = new Map([
+          [workId.githubIssue(REPO, 42), { finishedAt: TS_1, headSha: wtSha }],
+        ]);
         const io = captureIo({ env, runTool: makeHcTool([]) });
         const dry = await pruneRepoWorktrees(
           {
@@ -553,7 +683,9 @@ describe("wt prune --auto (real git)", () => {
     const { coreLock, dbPath, env, repoDir, wtPath, wtSha } =
       await seedRepoWithWorktree("feat/protected");
     const db = openRegistry(dbPath);
-    const confirmed = new Map([[workId.githubIssue(REPO, 42), wtSha]]);
+    const confirmed = new Map([
+      [workId.githubIssue(REPO, 42), { finishedAt: TS_1, headSha: wtSha }],
+    ]);
     try {
       await withLock(coreLock, 1, async () => {
         const unpushed = await pruneRepoWorktrees(
@@ -646,6 +778,162 @@ describe("wt prune --auto (real git)", () => {
       expect(code).toBe(0);
     });
     expect(existsSync(wtPath)).toBe(true);
+  });
+
+  test("wt prune --auto --dry-run exposes merged/closed ticket worktrees before finished_at, enforces grace and stays strictly read-only", async () => {
+    const { coreLock, dbPath, env, workKey, wtPath, wtSha } =
+      await seedTrackedTicketPr({
+        branch: "issue-42",
+        prNumber: 1099,
+        runId: "20261231T200000Z-aaaa42",
+      });
+    const runPrune = async (
+      args: readonly string[],
+      atIso: string,
+      payload: Readonly<Record<string, unknown>>,
+    ): Promise<PruneEnvelope["items"]> => {
+      const io = captureIo({
+        env,
+        now: () => new Date(atIso),
+        runTool: makeGhPrTool({
+          branch: "issue-42",
+          payload,
+          prNumber: 1099,
+          wtSha,
+        }),
+      });
+      expect(await wtMain(args, io)).toBe(0);
+      return parsePruneItems(io.stdout());
+    };
+    const mergedPayload = {
+      closedAt: "2026-12-31T22:20:00Z",
+      mergedAt: "2026-12-31T22:20:00Z",
+      state: "MERGED",
+    };
+
+    await withLock(coreLock, 1, async () => {
+      const openItems = await runPrune(
+        ["prune", "--auto", "--dry-run", "--json"],
+        "2026-12-31T22:30:00Z",
+        { closedAt: null, mergedAt: null, state: "OPEN" },
+      );
+      expect(openItems).toEqual([]);
+      expect(readWorktreeFinishedAt(dbPath, wtPath)).toBeNull();
+
+      const recentItems = await runPrune(
+        ["prune", "--auto", "--dry-run", "--json"],
+        "2026-12-31T22:30:00Z",
+        mergedPayload,
+      );
+      expect(recentItems).toMatchObject([
+        { action: "kept", work_key: workKey },
+      ]);
+      expect(recentItems[0]?.reason).toContain("grace");
+      expect(readWorktreeFinishedAt(dbPath, wtPath)).toBeNull();
+
+      const dryItems = await runPrune(
+        ["prune", "--auto", "--dry-run", "--json"],
+        "2026-12-31T23:00:00Z",
+        mergedPayload,
+      );
+      expect(dryItems).toMatchObject([
+        { action: "would_remove", work_key: workKey },
+      ]);
+      expect(readWorktreeFinishedAt(dbPath, wtPath)).toBeNull();
+      expect(existsSync(wtPath)).toBe(true);
+
+      const liveItems = await runPrune(
+        ["prune", "--auto", "--json"],
+        "2026-12-31T23:00:00Z",
+        mergedPayload,
+      );
+      expect(liveItems).toMatchObject([
+        { action: "removed", work_key: workKey },
+      ]);
+      expect(existsSync(wtPath)).toBe(false);
+    });
+  });
+
+  test("wt prune --auto --dry-run does not create registry.sqlite when absent", async () => {
+    const emptyBase = realpathSync(
+      mkdtempSync(join(tmpdir(), "wt-dry-empty-")),
+    );
+    const emptyRepo = await initBaseRepo(emptyBase);
+    const emptyEnv = {
+      HOME: emptyBase,
+      XDG_CONFIG_HOME: join(emptyBase, "cfg"),
+      XDG_STATE_HOME: join(emptyBase, "state"),
+    };
+    mkdirSync(join(emptyBase, "cfg", "herdr-cockpit"), { recursive: true });
+    writeFileSync(
+      join(emptyBase, "cfg", "herdr-cockpit", "config.toml"),
+      `[repos."acme/webapp"]\ncheckout = "${emptyRepo}"\nforge = "github"\ntracker = "github"\npublic = false\ntrusted = true\n`,
+    );
+    const emptyIo = captureIo({ env: emptyEnv, runTool: makeHcTool([]) });
+    expect(
+      await wtMain(["prune", "--auto", "--dry-run", "--json"], emptyIo),
+    ).toBe(0);
+    expect(parsePruneItems(emptyIo.stdout())).toEqual([]);
+    expect(
+      existsSync(join(emptyBase, "state", "herdr-cockpit", "registry.sqlite")),
+    ).toBe(false);
+  });
+
+  test("wt prune --auto falls back to observation timestamp for closed PR without closedAt and honors grace", async () => {
+    const { coreLock, env, workKey, wtPath, wtSha } = await seedTrackedTicketPr(
+      {
+        branch: "issue-43",
+        prNumber: 1100,
+        runId: "20261231T200000Z-aaaa43",
+      },
+    );
+    const closedTool = makeGhPrTool({
+      branch: "issue-43",
+      payload: { closedAt: null, mergedAt: null, state: "CLOSED" },
+      prNumber: 1100,
+      wtSha,
+    });
+    const runAt = async (
+      args: readonly string[],
+      atIso: string,
+    ): Promise<PruneEnvelope["items"]> => {
+      const io = captureIo({
+        env,
+        now: () => new Date(atIso),
+        runTool: closedTool,
+      });
+      expect(await wtMain(args, io)).toBe(0);
+      return parsePruneItems(io.stdout());
+    };
+
+    await withLock(coreLock, 1, async () => {
+      expect(
+        await runAt(
+          ["prune", "--auto", "--dry-run", "--json"],
+          "2026-12-31T22:30:00Z",
+        ),
+      ).toMatchObject([
+        {
+          action: "kept",
+          reason: "grace period not elapsed (30m remaining)",
+          work_key: workKey,
+        },
+      ]);
+      expect(
+        await runAt(["prune", "--auto", "--json"], "2026-12-31T22:30:00Z"),
+      ).toMatchObject([
+        {
+          action: "kept",
+          reason: "grace period not elapsed (30m remaining)",
+          work_key: workKey,
+        },
+      ]);
+      expect(existsSync(wtPath)).toBe(true);
+      expect(
+        await runAt(["prune", "--auto", "--json"], "2026-12-31T23:05:00Z"),
+      ).toMatchObject([{ action: "removed", work_key: workKey }]);
+      expect(existsSync(wtPath)).toBe(false);
+    });
   });
 
   test("surfaces wt prune --auto failures in state.json:interventions with stable fingerprint and clears after removal", async () => {
