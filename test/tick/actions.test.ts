@@ -466,10 +466,112 @@ describe("cockpit-tick launch, fix, close, reply", () => {
     expect(argv).toContain(`work.id=${ticket.work_id}`);
     expect(argv).toContain("work.kind=ticket");
     expect(argv).toContain(`work.repo=${REPO}`);
+    const nameIndex = argv.indexOf("--name");
+    expect(argv[nameIndex + 1]).toBe("ticket-42");
+    const cwdIndex = argv.indexOf("--cwd");
+    expect(argv[cwdIndex + 1]?.endsWith("/issue-42")).toBe(true);
     expect(
       await run(["launch", "--kind", "ticket", "--id", ticket.work_id]),
     ).toBe(5);
     expect(await run(["fix", "--id", pr.work_id, "--if-sha", SHA_B])).toBe(5);
+  });
+
+  test("launches a Linear ticket using PRJ-NNN branch and worktree name", async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "tick-linear-")));
+    const gitRepo = await initGitRepo(base);
+    const cfgDir = join(base, "cfg", "herdr-cockpit");
+    mkdirSync(cfgDir, { recursive: true });
+    writeFileSync(
+      join(cfgDir, "config.toml"),
+      `max_active = 2
+[repos."acme/webapp"]
+checkout = "${gitRepo.path}"
+forge = "github"
+tracker = "linear"
+public = false
+trusted = true
+max_active = 1
+ticket_template = "agy"
+[repos."acme/webapp".linear]
+workspace = "acme"
+team = "PRJ"
+`,
+    );
+    const env = {
+      HOME: base,
+      XDG_CONFIG_HOME: join(base, "cfg"),
+      XDG_STATE_HOME: join(base, "state"),
+    };
+    const linearWorkId = workId.linear("PRJ-123");
+    if (linearWorkId === null) {
+      throw new Error("expected valid linear work id");
+    }
+    const linearTicket: TicketItem = {
+      blocked_by: [],
+      key: "PRJ-123",
+      priority: "P1",
+      repo: REPO,
+      state: "ready",
+      title: "Linear task",
+      tracker: "linear",
+      updated_at: TS_2,
+      url: "https://linear.app/acme/issue/PRJ-123",
+      work_id: linearWorkId,
+    };
+    const launchedArgvs: (readonly string[])[] = [];
+    const hybridTool: RunTool = (argv, options) => {
+      if (argv[0] === "git") {
+        return realRunTool(argv, options);
+      }
+      if (argv[0] === "hc" && argv[1] === "ls") {
+        return Promise.resolve({
+          kind: "ok",
+          stderr: "",
+          stdout: JSON.stringify({ terminals: [] }),
+        });
+      }
+      if (argv[0] === "hc" && argv[1] === "run") {
+        launchedArgvs.push(argv);
+        return Promise.resolve({
+          kind: "ok",
+          stderr: "",
+          stdout: JSON.stringify({
+            address: "t78",
+            first_message: { sent: true, started: true, turn: 0 },
+          }),
+        });
+      }
+      return Promise.resolve({
+        code: 1,
+        kind: "failed",
+        stderr: "unexpected",
+        stdout: "",
+      });
+    };
+    const tool = tick({
+      getPullRequest: () => Promise.reject(new Error("unused")),
+      listReviews: () => Promise.reject(new Error("unused")),
+      listTickets: () =>
+        Promise.resolve({
+          complete: true,
+          errors: [],
+          items: [linearTicket],
+          observed_at: TS_2,
+          source: `tracker:${REPO}`,
+          v: 1,
+        }),
+    });
+    expect(
+      await tool(
+        ["launch", "--kind", "ticket", "--id", linearTicket.work_id],
+        captureIo({ env, runTool: hybridTool }),
+      ),
+    ).toBe(0);
+    const argv = launchedArgvs[0] ?? [];
+    const nameIndex = argv.indexOf("--name");
+    expect(argv[nameIndex + 1]).toBe("ticket-prj-123");
+    const cwdIndex = argv.indexOf("--cwd");
+    expect(argv[cwdIndex + 1]?.endsWith("/PRJ-123")).toBe(true);
   });
 
   test("reply enforces #1075 invariants: recovers interrupted sending and never overwrites applied", async () => {
