@@ -1,8 +1,11 @@
 declare module "*/mods/cockpit/model.js" {
   type StateRecord = Readonly<Record<string, unknown>>;
 
+  const DEFAULT_FOLDED_SECTIONS: readonly string[];
   const SOURCE_ICONS: Readonly<Record<string, string>>;
   const STALE_MS: number;
+  const TRIAGE_OPTIMISTIC_TTL_MS: number;
+  const TRIAGE_SECTION_ID: string;
   const UNDO_WINDOW_MS: number;
 
   interface PendingStopEntry {
@@ -201,14 +204,63 @@ declare module "*/mods/cockpit/model.js" {
     item: StateRecord | null | undefined,
   ): string | null;
 
+  function triageActionArgs(
+    action: string,
+    item: StateRecord | null | undefined,
+  ): readonly string[] | null;
+
+  function triageActionBlockReason(
+    item: StateRecord | null | undefined,
+    busyAction: string | null | undefined,
+    locale?: string | null,
+  ): string | null;
+
+  interface TriageErrorInfo {
+    readonly level: "error" | "warn";
+    readonly message: string;
+  }
+
+  function formatTriageError(
+    result:
+      | Readonly<{
+          readonly code?: number | null | undefined;
+          readonly stderr?: string | null | undefined;
+          readonly stdout?: string | null | undefined;
+        }>
+      | null
+      | undefined,
+    locale?: string | null,
+  ): TriageErrorInfo;
+
+  function applyResolvedTriage(
+    state: StateRecord | null,
+    resolvedTriage: Readonly<Record<string, number>> | null | undefined,
+    nowMs: number,
+  ): StateRecord | null;
+
+  function pruneResolvedTriage(
+    state: StateRecord | null,
+    resolvedTriage: Readonly<Record<string, number>> | null | undefined,
+    nowMs: number,
+  ): Record<string, number>;
+
+  function pruneTriageErrors(
+    state: StateRecord | null,
+    triageErrors: Readonly<Record<string, TriageErrorInfo>> | null | undefined,
+  ): Record<string, TriageErrorInfo>;
+
   export {
+    DEFAULT_FOLDED_SECTIONS,
     SOURCE_ICONS,
     STALE_MS,
+    TRIAGE_OPTIMISTIC_TTL_MS,
+    TRIAGE_SECTION_ID,
     UNDO_WINDOW_MS,
     applyOptimisticConfig,
     applyPendingStops,
     applyPromptPreviewFallback,
     applyPromptPreviewResult,
+    applyResolvedTriage,
     arbitrateBlockReason,
     buildPendingStopEntry,
     buildPromptPreview,
@@ -216,6 +268,7 @@ declare module "*/mods/cockpit/model.js" {
     createLaunchDrawer,
     defaultProductConfirmNote,
     formatAge,
+    formatTriageError,
     formatUndoBannerMessage,
     interventionBadgeLabel,
     launchConfirmLabel,
@@ -227,8 +280,12 @@ declare module "*/mods/cockpit/model.js" {
     promptPreviewArgs,
     promptPreviewFallbackLabel,
     pruneFailureInfo,
+    pruneResolvedTriage,
+    pruneTriageErrors,
     resolveQueueLaunch,
     shouldRestoreOnUndo,
     templateDisplayName,
+    triageActionArgs,
+    triageActionBlockReason,
   };
 }

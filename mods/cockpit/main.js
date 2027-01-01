@@ -25,12 +25,14 @@ import {
   normalizeLocale,
 } from "./i18n.js";
 import {
+  DEFAULT_FOLDED_SECTIONS,
   TABS,
   UNDO_WINDOW_MS,
   applyOptimisticConfig,
   applyPendingStops,
   applyPromptPreviewFallback,
   applyPromptPreviewResult,
+  applyResolvedTriage,
   arbitrateBlockReason,
   buildPendingStopEntry,
   buildViewModel,
@@ -40,6 +42,7 @@ import {
   effectiveTicketPr,
   fixLaunchBlockReason,
   formatFixSummaryForPrompt,
+  formatTriageError,
   mergeDeliveryState,
   myPrFixLaunchBlockReason,
   oneLine,
@@ -48,10 +51,13 @@ import {
   pickNextFocusTarget,
   prWorkIdForTicket,
   promptPreviewArgs,
+  pruneResolvedTriage,
+  pruneTriageErrors,
   resolveQueueLaunch,
   reviewLaunchBlockReason,
   shouldRestoreOnUndo,
   ticketLaunchBlockReason,
+  triageActionArgs,
 } from "./model.js";
 import {
   actionButton,
@@ -85,7 +91,9 @@ export default class Cockpit extends View {
     this.originFilter = "all";
     this.ticketsActionableOnly = true;
     this.prsActionableOnly = true;
-    this.foldedSections = new Set(["external_wait"]);
+    this.foldedSections = new Set(DEFAULT_FOLDED_SECTIONS);
+    this.resolvedTriage = {};
+    this.triageErrors = {};
     this.width = 420;
     this.closed = false;
     this.watching = false;
@@ -254,15 +262,16 @@ export default class Cockpit extends View {
     });
   }
 
-  effectiveState() {
+  effectiveState(nowMs = Date.now()) {
     const withConfig = applyOptimisticConfig(
       this.parsed.state,
       this.pendingConfig,
     );
-    return applyPendingStops(withConfig, [
+    const withStops = applyPendingStops(withConfig, [
       this.pendingUndo,
       ...this.finalizingStops,
     ]);
+    return applyResolvedTriage(withStops, this.resolvedTriage, nowMs);
   }
 
   async readStateOnce() {
@@ -281,6 +290,17 @@ export default class Cockpit extends View {
             const text = await readTextFile(this.stateFile);
             if (this.closed) return;
             this.parsed = parseState(text, this.locale);
+            if (this.parsed.state) {
+              this.resolvedTriage = pruneResolvedTriage(
+                this.parsed.state,
+                this.resolvedTriage,
+                Date.now(),
+              );
+              this.triageErrors = pruneTriageErrors(
+                this.parsed.state,
+                this.triageErrors,
+              );
+            }
             for (const item of this.parsed.state?.interventions ?? []) {
               const local = this.localDeliveries[item.fingerprint];
               if (local) {
@@ -441,6 +461,56 @@ export default class Cockpit extends View {
       [pin ? "pin" : "unpin", workId],
       cx,
     );
+  }
+
+  triageIssue(action, item, cx) {
+    if (this.closed || checking() || this.busyAction) return;
+    const args = triageActionArgs(action, item);
+    if (!args || !item?.work_id) {
+      this.setNotice("error", msg(this.locale, "tickets.triageInvalidTarget"));
+      cx.notify();
+      return;
+    }
+    const workId = item.work_id;
+    this.busyAction = `triage:${action}:${workId}`;
+    delete this.triageErrors[workId];
+    this.actionNotice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const res = await exec("cockpit-tick", args, {
+          timeout: ACTION_TIMEOUT_MS,
+        });
+        if (res.code === 0) {
+          this.resolvedTriage[workId] = Date.now();
+          delete this.triageErrors[workId];
+          if (!this.closed) cx.notify();
+          await exec("cockpit-tick", ["once", "--read-only", "--json"], {
+            timeout: REFRESH_TIMEOUT_MS,
+          }).catch(() => null);
+        } else {
+          const formatted = formatTriageError(res, this.locale);
+          this.triageErrors[workId] = formatted;
+          this.setNotice(formatted.level, formatted.message);
+          if (res.code === 5 || res.code === 6) {
+            await exec("cockpit-tick", ["once", "--read-only", "--json"], {
+              timeout: REFRESH_TIMEOUT_MS,
+            }).catch(() => null);
+          }
+        }
+      } catch (err) {
+        const formatted = formatTriageError(
+          { stderr: err?.message ?? String(err) },
+          this.locale,
+        );
+        this.triageErrors[workId] = formatted;
+        this.setNotice(formatted.level, formatted.message);
+      } finally {
+        this.busyAction = null;
+        await this.readStateOnce();
+        if (!this.closed) cx.notify();
+      }
+    });
   }
 
   openLaunchDrawer(spec, cx) {
@@ -1580,7 +1650,7 @@ export default class Cockpit extends View {
     const nowMs = Date.now();
     const compact = this.width < 360;
     const vm = buildViewModel(
-      this.effectiveState(),
+      this.effectiveState(nowMs),
       terminals(),
       nowMs,
       this.localDeliveries,
@@ -1615,6 +1685,8 @@ export default class Cockpit extends View {
       },
       setConfig: (key, value, nextCx) => this.setConfig(key, value, nextCx),
       togglePin: (workId, pin, nextCx) => this.togglePin(workId, pin, nextCx),
+      triageIssue: (action, item, nextCx) =>
+        this.triageIssue(action, item, nextCx),
       openReply: (fp, nextCx, restoreDraft = false, prefill = "") =>
         this.openReplyComposer(fp, nextCx, restoreDraft, prefill),
       cancelReply: (nextCx) => this.closeReplyComposer(nextCx),
@@ -1797,6 +1869,7 @@ export default class Cockpit extends View {
           : this.prsActionableOnly,
       busyAction: this.busyAction,
       busyConfig: this.busyConfig,
+      triageErrors: this.triageErrors,
       replyingFp: this.replyingFp,
       productConfirm: this.productConfirm,
       arbitrateDrawerOpen: this.arbitrateDrawerOpen,

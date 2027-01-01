@@ -10,6 +10,9 @@ import {
 
 export const STALE_MS = 15 * 60 * 1000;
 export const UNDO_WINDOW_MS = 5000;
+export const TRIAGE_SECTION_ID = "tkt-triage";
+export const DEFAULT_FOLDED_SECTIONS = ["external_wait", TRIAGE_SECTION_ID];
+export const TRIAGE_OPTIMISTIC_TTL_MS = 60_000;
 
 export const TABS = getTabs(DEFAULT_LOCALE);
 
@@ -403,6 +406,104 @@ export function applyPendingStops(state, entries) {
     runs,
     queue,
   };
+}
+
+export function triageActionArgs(action, item) {
+  if (action !== "assign" && action !== "close") return null;
+  if (
+    !item ||
+    typeof item.work_id !== "string" ||
+    !GITHUB_ISSUE_RE.test(item.work_id)
+  ) {
+    return null;
+  }
+  return ["triage", "--action", action, "--id", item.work_id];
+}
+
+export function triageActionBlockReason(
+  item,
+  busyAction,
+  locale = DEFAULT_LOCALE,
+) {
+  if (busyAction) return msg(locale, "block.actionInProgress");
+  if (!triageActionArgs("assign", item)) {
+    return msg(locale, "tickets.triageInvalidTarget");
+  }
+  return null;
+}
+
+export function formatTriageError(result, locale = DEFAULT_LOCALE) {
+  const code = typeof result?.code === "number" ? result.code : null;
+  const level = code === 5 || code === 6 ? "warn" : "error";
+  const raw = String(result?.stderr || result?.stdout || "")
+    .replace(/^\s*cockpit-tick\s+triage:\s*/i, "")
+    .trim();
+  const message = raw
+    ? oneLine(raw, 160)
+    : code !== null
+      ? msg(locale, "notice.commandFailed", {
+          cmd: "cockpit-tick triage",
+          code,
+        })
+      : msg(locale, "tickets.triageUnknownError");
+  return { level, message };
+}
+
+export function applyResolvedTriage(state, resolvedTriage, nowMs) {
+  if (!state || !resolvedTriage) return state;
+  const items = state.triage;
+  if (!Array.isArray(items) || items.length === 0) return state;
+  const hidden = new Set();
+  for (const [workId, resolvedAt] of Object.entries(resolvedTriage)) {
+    if (
+      typeof resolvedAt === "number" &&
+      Number.isFinite(resolvedAt) &&
+      nowMs - resolvedAt < TRIAGE_OPTIMISTIC_TTL_MS
+    ) {
+      hidden.add(workId);
+    }
+  }
+  if (hidden.size === 0) return state;
+  const nextTriage = items.filter((item) => !item || !hidden.has(item.work_id));
+  if (nextTriage.length === items.length) return state;
+  return { ...state, triage: nextTriage };
+}
+
+export function pruneResolvedTriage(state, resolvedTriage, nowMs) {
+  if (!resolvedTriage) return {};
+  const present = new Set(
+    (Array.isArray(state?.triage) ? state.triage : [])
+      .map((item) => item?.work_id)
+      .filter(Boolean),
+  );
+  const next = {};
+  for (const [workId, resolvedAt] of Object.entries(resolvedTriage)) {
+    if (
+      present.has(workId) &&
+      typeof resolvedAt === "number" &&
+      Number.isFinite(resolvedAt) &&
+      nowMs - resolvedAt < TRIAGE_OPTIMISTIC_TTL_MS
+    ) {
+      next[workId] = resolvedAt;
+    }
+  }
+  return next;
+}
+
+export function pruneTriageErrors(state, triageErrors) {
+  if (!triageErrors) return {};
+  const present = new Set(
+    (Array.isArray(state?.triage) ? state.triage : [])
+      .map((item) => item?.work_id)
+      .filter(Boolean),
+  );
+  const next = {};
+  for (const [workId, err] of Object.entries(triageErrors)) {
+    if (present.has(workId) && err) {
+      next[workId] = err;
+    }
+  }
+  return next;
 }
 
 export function mergeDeliveryState(serverState, localRecord) {
@@ -1259,6 +1360,16 @@ export function buildViewModel(
         ...entry.tracker,
       });
     }
+    if (entry?.triage?.ok === false) {
+      failedSources.push({
+        id: `triage:${repo}`,
+        kind: "triage",
+        iconKey: "github",
+        repo,
+        label: `Triage · ${shortRepo(repo)}`,
+        ...entry.triage,
+      });
+    }
   }
 
   const arbitrator = {
@@ -1275,6 +1386,8 @@ export function buildViewModel(
     ]),
   ];
 
+  const triage = Array.isArray(state.triage) ? state.triage : [];
+
   return {
     locale: lang,
     state,
@@ -1289,6 +1402,7 @@ export function buildViewModel(
     lostRuns,
     liveIds,
     interventions,
+    triage,
     arbitrator,
     arbitratableRepos,
     counts: {
