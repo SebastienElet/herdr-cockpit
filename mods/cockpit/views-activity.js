@@ -4,8 +4,9 @@ import {
   activityRowKey,
   countActivityLast24h,
   filterActivityEntries,
+  formatActivityActionTitle,
   formatActivityDetailLine,
-  formatActivitySummaryText,
+  formatActivityMetaLine,
   formatActivityTime,
   resolveActivityOpenTarget,
 } from "./activity-model.js";
@@ -13,22 +14,23 @@ import { DEFAULT_LOCALE, formatActivityEvent, msg } from "./i18n.js";
 import { actionButton, chipButton } from "./views.js";
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { oneLine, shortKeyFromWorkId, shortRepo } from "./model.js";
+import { oneLine, shortRepo } from "./model.js";
+import { renderSecondaryBackBar } from "./views-header.js";
 
 function eventVisual(t, event) {
   if (event === "auto_closed" || event === "auto_merged") {
-    return { color: t.muted, glyph: "✓" };
+    return { color: t.foreground, glyph: "✓" };
   }
   if (event === "auto_launched") {
-    return { color: t.muted, glyph: "↗" };
+    return { color: t.foreground, glyph: "↗" };
   }
   if (event === "prune_failed") {
     return { color: t.blocked, glyph: "!" };
   }
   if (event === "auto_pruned") {
-    return { color: t.muted, glyph: "✕" };
+    return { color: t.foreground, glyph: "✕" };
   }
-  return { color: t.dim, glyph: "⊘" };
+  return { color: t.muted, glyph: "⊘" };
 }
 
 function renderFilterBar(t, vm, ui, handlers, counts) {
@@ -132,49 +134,45 @@ function renderActivityRow(t, entry, index, vm, ui, handlers) {
         .px(10)
         .py(7)
         .gap(8)
-        .items_center()
+        .items_start()
         .child(
           div()
             .flex_none()
             .w(36)
+            .pt(1)
             .text_size(11)
             .text_color(t.dim)
             .child(formatActivityTime(entry.at)),
         )
         .child(
-          div()
-            .flex_none()
-            .text_size(11)
-            .text_color(t.muted)
-            .child(shortRepo(entry.repo)),
-        )
-        .child(
-          h_flex()
-            .flex_none()
-            .gap(4)
-            .items_center()
-            .text_size(11)
-            .font_medium()
-            .text_color(visual.color)
-            .child(visual.glyph)
-            .child(formatActivityEvent(entry.event, locale)),
-        )
-        .child(
-          div()
-            .flex_none()
-            .text_size(11.5)
-            .font_medium()
-            .text_color(t.foreground)
-            .child(shortKeyFromWorkId(entry.work_id)),
-        )
-        .child(
-          div()
+          v_flex()
             .flex_1()
             .min_w(0)
-            .text_size(11)
-            .text_color(t.muted)
-            .truncate()
-            .child(oneLine(formatActivitySummaryText(entry, locale), 100)),
+            .gap(2)
+            .child(
+              h_flex()
+                .gap(5)
+                .min_w(0)
+                .items_center()
+                .text_size(11.5)
+                .font_medium()
+                .text_color(visual.color)
+                .child(div().flex_none().child(visual.glyph))
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .truncate()
+                    .child(formatActivityActionTitle(entry, locale)),
+                ),
+            )
+            .child(
+              div()
+                .text_size(11)
+                .text_color(t.muted)
+                .truncate()
+                .child(oneLine(formatActivityMetaLine(entry, locale), 140)),
+            ),
         )
         .when(Boolean(target), (row) =>
           row.child(
@@ -197,11 +195,12 @@ function renderActivityRow(t, entry, index, vm, ui, handlers) {
     .when(expanded, (container) =>
       container.child(
         div()
-          .px(10)
+          .id(`act-detail-${rowKey}`)
+          .pl(54)
+          .pr(10)
           .pb(7)
           .text_size(10.5)
           .text_color(t.dim)
-          .truncate()
           .child(formatActivityDetailLine(entry)),
       ),
     );
@@ -219,6 +218,13 @@ export function renderActivityView(t, vm, ui, handlers) {
   return v_flex()
     .id("activity-view")
     .gap(6)
+    .child(
+      renderSecondaryBackBar(t, {
+        locale,
+        onBack: (cx) => handlers.closeSecondary?.(cx),
+        title: msg(locale, "header.history"),
+      }),
+    )
     .child(renderFilterBar(t, vm, ui, handlers, { last24h }))
     .when(visible.length === 0, (el) =>
       el.child(

@@ -39,7 +39,17 @@ declare module "*/mods/cockpit/activity-model.js" {
     options?: Readonly<{ readonly utc?: boolean }>,
   ): string;
 
+  function formatActivityActionTitle(
+    entry: ActivityEntryLike,
+    locale?: string | null,
+  ): string;
+
   function formatActivityDetailLine(entry: ActivityEntryLike): string;
+
+  function formatActivityMetaLine(
+    entry: ActivityEntryLike,
+    locale?: string | null,
+  ): string;
 
   function formatActivitySummaryText(
     entry: ActivityEntryLike,

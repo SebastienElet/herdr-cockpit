@@ -1732,43 +1732,72 @@ export default class Cockpit extends View {
     cx.notify();
   }
 
-  selectTab(tabId, cx) {
-    this.nav = selectTab(this.nav, tabId, TABS);
+  applyNavigationChange(nextNav, cx) {
+    if (nextNav === this.nav) return;
+    const prevTab = this.nav.activeTab;
+    const prevSecondary = this.nav.secondaryView;
+    this.nav = nextNav;
     this.hoveredRow = null;
+    if (!prevSecondary && nextNav.secondaryView) {
+      this.replyInput?.blur?.();
+      this.feedbackTitleInput?.blur?.();
+      this.feedbackNoteInput?.blur?.();
+      this.handle?.focus?.();
+    } else if (
+      prevSecondary &&
+      !nextNav.secondaryView &&
+      nextNav.activeTab === prevTab &&
+      (nextNav.activeTab === "arbitrer" || nextNav.activeTab === "yours")
+    ) {
+      if (this.replyingFp || this.productConfirm) {
+        this.replyInput?.focus?.();
+      } else if (this.feedbackDraft) {
+        this.feedbackTitleInput?.focus?.();
+      }
+    }
     cx.notify();
+  }
+
+  selectTab(tabId, cx) {
+    this.applyNavigationChange(selectTab(this.nav, tabId, TABS), cx);
   }
 
   stepTab(delta, cx) {
-    this.nav = stepTab(this.nav, delta, TABS);
-    this.hoveredRow = null;
-    cx.notify();
+    this.applyNavigationChange(stepTab(this.nav, delta, TABS), cx);
   }
 
   openSecondaryView(viewId, cx) {
-    this.nav = openSecondaryView(this.nav, viewId, SECONDARY_VIEW_RENDERERS);
-    this.hoveredRow = null;
-    cx.notify();
+    this.applyNavigationChange(
+      openSecondaryView(this.nav, viewId, SECONDARY_VIEW_RENDERERS),
+      cx,
+    );
   }
 
   toggleSecondaryView(viewId, cx) {
-    this.nav = toggleSecondaryView(this.nav, viewId, SECONDARY_VIEW_RENDERERS);
-    this.hoveredRow = null;
-    cx.notify();
+    this.applyNavigationChange(
+      toggleSecondaryView(this.nav, viewId, SECONDARY_VIEW_RENDERERS),
+      cx,
+    );
   }
 
   closeSecondaryView(cx) {
-    this.nav = closeSecondaryView(this.nav);
-    this.hoveredRow = null;
-    cx.notify();
+    this.applyNavigationChange(closeSecondaryView(this.nav), cx);
   }
 
   onKeyDown(event, cx) {
-    if (this.replyingFp || this.productConfirm || this.feedbackDraft) return;
     const key = event?.key ?? event?.keystroke ?? "";
-    if (key === "escape" && this.nav.secondaryView) {
-      this.closeSecondaryView(cx);
-      cx.stop_propagation();
-    } else if (key === "right" || key === "l") {
+    if (this.nav.secondaryView) {
+      if (key === "escape") {
+        this.closeSecondaryView(cx);
+        cx.stop_propagation();
+      } else if (key === "r") {
+        this.triggerReadOnlyRefresh(cx);
+        cx.stop_propagation();
+      }
+      return;
+    }
+    if (this.replyingFp || this.productConfirm || this.feedbackDraft) return;
+    if (key === "right" || key === "l") {
       this.stepTab(1, cx);
       cx.stop_propagation();
     } else if (key === "left" || key === "h") {
@@ -2297,10 +2326,12 @@ export default class Cockpit extends View {
                       (nextCx) => this.undoPendingStop(nextCx),
                     ),
                   )
-                  .when(Boolean(activeDrawer), (panel) =>
-                    panel.child(
-                      renderLaunchDrawer(t, activeDrawer, ui, handlers),
-                    ),
+                  .when(
+                    activeView.kind === "tab" && Boolean(activeDrawer),
+                    (panel) =>
+                      panel.child(
+                        renderLaunchDrawer(t, activeDrawer, ui, handlers),
+                      ),
                   )
                   .when(Boolean(body), (panel) => panel.child(body));
               }),
