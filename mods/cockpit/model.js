@@ -14,12 +14,9 @@ import { buildFeedbackViewModel } from "./feedback-model.js";
 
 export const STALE_MS = 15 * 60 * 1000;
 export const UNDO_WINDOW_MS = 5000;
-export const TRIAGE_SECTION_ID = "tkt-triage";
 export const YOURS_TRIAGE_SECTION_ID = "yours-triage";
 export const YOURS_FEEDBACK_SECTION_ID = "yours-feedback";
 export const DEFAULT_FOLDED_SECTIONS = [
-  "external_wait",
-  TRIAGE_SECTION_ID,
   YOURS_TRIAGE_SECTION_ID,
   YOURS_FEEDBACK_SECTION_ID,
 ];
@@ -1871,44 +1868,6 @@ export function buildViewModel(
     (item) =>
       CATEGORY_META[item.category]?.actionable && item.delivery !== "applied",
   ).length;
-  const actionableTickets = (state.tickets ?? []).filter(
-    (ticket) =>
-      ticket.state === "ready" &&
-      !isSourceDown(state, ticket.repo, "tracker") &&
-      !isRunActive(
-        ticket.run_id ? runs.get(ticket.run_id) : null,
-        liveIds,
-        !hcDown,
-      ),
-  ).length;
-  const actionableReviews = (state.reviews ?? []).filter(
-    (review) =>
-      isReviewActionable(review) &&
-      !isSourceDown(state, review.repo, "forge") &&
-      !findActiveRunIn(
-        state,
-        runs,
-        liveIds,
-        !hcDown,
-        [review.work_id],
-        review.run_id,
-      ),
-  ).length;
-  const actionableFixes = (state.my_pull_requests ?? []).filter((pr) => {
-    if (!isPrFixable(pr) || isSourceDown(state, pr.repo, "forge")) return false;
-    const linkedTicket = findLinkedTicketForPr(state, pr.work_id);
-    return !findActiveRunIn(
-      state,
-      runs,
-      liveIds,
-      !hcDown,
-      [pr.work_id, linkedTicket?.work_id],
-      pr.run_id ?? linkedTicket?.run_id ?? null,
-    );
-  }).length;
-  const actionableQueue = (state.queue ?? []).filter(
-    (entry) => entry.launchable,
-  ).length;
   const launchWorkIds = new Set();
   for (const entry of state.queue ?? []) {
     if (!entry?.work_id || launchWorkIds.has(entry.work_id)) continue;
@@ -2161,11 +2120,7 @@ export function buildViewModel(
     arbitrator,
     arbitratableRepos,
     counts: {
-      arbitrer: actionableInterventions + lostRuns.length,
-      file: actionableQueue,
       launch: launchWorkIds.size,
-      tickets: actionableTickets,
-      prs: actionableFixes + actionableReviews,
       yours: actionableInterventions + lostRuns.length,
     },
   };
@@ -2187,9 +2142,12 @@ export function pickNextFocusTarget(vm) {
         return {
           kind: "terminal",
           terminal: match.terminal_id,
-          tab: "arbitrer",
+          tab: "yours",
         };
     }
+  }
+  if (vm.counts.yours > 0) return { kind: "tab", tab: "yours" };
+  if (!vm.hcDown) {
     const activeRun = (vm.state.runs ?? []).find(
       (r) =>
         r.terminal_id &&
@@ -2197,10 +2155,12 @@ export function pickNextFocusTarget(vm) {
         (r.state === "active" || r.state === "launching"),
     );
     if (activeRun)
-      return { kind: "terminal", terminal: activeRun.terminal_id, tab: "file" };
+      return {
+        kind: "terminal",
+        terminal: activeRun.terminal_id,
+        tab: "launch",
+      };
   }
-  if (vm.counts.arbitrer > 0) return { kind: "tab", tab: "arbitrer" };
-  if (vm.counts.prs > 0) return { kind: "tab", tab: "prs" };
-  if (vm.counts.tickets > 0) return { kind: "tab", tab: "tickets" };
-  return { kind: "tab", tab: "file" };
+  if (vm.counts.launch > 0) return { kind: "tab", tab: "launch" };
+  return { kind: "tab", tab: "yours" };
 }

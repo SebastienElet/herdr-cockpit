@@ -69,7 +69,13 @@ declare module "*/mods/cockpit/navigation.js" {
   }
 
   const COMPACT_HEADER_WIDTH: number;
+  const LEGACY_TAB_REDIRECTS: Readonly<Record<string, string>>;
   const SECONDARY_VIEW_IDS: readonly SecondaryViewId[];
+
+  function resolveTabId(
+    tabId: string | null | undefined,
+    tabs?: readonly NavigationTab[],
+  ): string | null;
 
   function isSecondaryViewRegistered(
     viewId: string | null | undefined,
@@ -134,6 +140,7 @@ declare module "*/mods/cockpit/navigation.js" {
 
   export {
     COMPACT_HEADER_WIDTH,
+    LEGACY_TAB_REDIRECTS,
     SECONDARY_VIEW_IDS,
     availableSecondaryViews,
     buildHeaderModel,
@@ -142,6 +149,7 @@ declare module "*/mods/cockpit/navigation.js" {
     isSecondaryViewRegistered,
     openSecondaryView,
     resolveActiveView,
+    resolveTabId,
     selectTab,
     stepTab,
     toggleSecondaryView,

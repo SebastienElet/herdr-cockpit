@@ -5,7 +5,6 @@ declare module "*/mods/cockpit/model.js" {
   const SOURCE_ICONS: Readonly<Record<string, string>>;
   const STALE_MS: number;
   const TRIAGE_OPTIMISTIC_TTL_MS: number;
-  const TRIAGE_SECTION_ID: string;
   const UNDO_WINDOW_MS: number;
 
   interface PendingStopEntry {
@@ -254,9 +253,17 @@ declare module "*/mods/cockpit/model.js" {
     ]
   ): QueueEntryDisplay;
 
-  function pickNextFocusTarget(
-    vm: StateRecord | null,
-  ): { readonly tab: string } | null;
+  function pickNextFocusTarget(vm: StateRecord | null):
+    | {
+        readonly kind: "tab";
+        readonly tab: string;
+      }
+    | {
+        readonly kind: "terminal";
+        readonly tab: string;
+        readonly terminal: string;
+      }
+    | null;
 
   function arbitrateBlockReason(
     vm: StateRecord | null,
@@ -396,7 +403,6 @@ declare module "*/mods/cockpit/model.js" {
     SOURCE_ICONS,
     STALE_MS,
     TRIAGE_OPTIMISTIC_TTL_MS,
-    TRIAGE_SECTION_ID,
     UNDO_WINDOW_MS,
     agentInterventionMeta,
     agentInterventionOptions,

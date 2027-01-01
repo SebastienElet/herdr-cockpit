@@ -219,7 +219,7 @@ await mock.module("herdr", () => ({
 }));
 
 const { buildViewModel } = await import("../../mods/cockpit/model.js");
-const { renderFileTab } = await import("../../mods/cockpit/views.js");
+const { renderLaunchTab } = await import("../../mods/cockpit/views-launch.js");
 
 function collectNodes(root: unknown): readonly ReadonlyFakeNode[] {
   const out: ReadonlyFakeNode[] = [];
@@ -412,24 +412,29 @@ function assertSoberPalette(tree: unknown): void {
   }
 }
 
-describe("cockpit File tab queue launch status rendering (#100)", () => {
+describe("cockpit To launch queue status rendering (#100)", () => {
   test("renders conflict fix vs Codex fix labels, effective mode, and manual reason tooltips in en and fr with sober palette", () => {
     const state = makeQueueTabState();
     const uiBase = {
       busyAction: null,
       busyConfig: null,
       drawer: null,
+      foldedSections: new Set(),
       hoveredRow: null,
       nowMs: NOW_MS,
+      openLaunchMenuId: null,
     };
     const handlers = {
-      openQueueLaunch: noop,
-      setConfig: noop,
+      openLaunchItem: noop,
+      openUrl: noop,
       setHoveredRow: noop,
+      toggleLaunchMenu: noop,
       togglePin: noop,
+      toggleSection: noop,
+      triageIssue: noop,
     };
 
-    const treeEn = renderFileTab(
+    const treeEn = renderLaunchTab(
       TEST_THEME,
       buildViewModel(state, [], NOW_MS, {}, "en"),
       { ...uiBase, locale: "en" },
@@ -437,27 +442,26 @@ describe("cockpit File tab queue launch status rendering (#100)", () => {
     );
     assertSoberPalette(treeEn);
 
-    const row1En = findById(treeEn, "q-1-github:acme/gh-manual/pull/21");
+    const row1En = findById(treeEn, "launch-fix-github:acme/gh-manual/pull/21");
     expect(collectTexts(row1En)).toContain("gh-manual · Conflict fix · Manual");
     expect(
-      findTooltipNode(row1En, "Conflict fix · Manual (auto-rebase OFF)")?.bg,
-    ).toBe(TEST_THEME.dim);
+      findTooltipNode(row1En, "Conflict fix · Manual (auto-rebase OFF)"),
+    ).not.toBeNull();
 
-    const row2En = findById(treeEn, "q-2-github:acme/gh-auto/pull/22");
-    expect(collectTexts(row2En)).toContain(
-      "gh-auto · Codex fix · Ready (auto)",
-    );
-    expect(findTooltipNode(row2En, "Codex fix · Ready (auto)")?.bg).toBe(
-      TEST_THEME.muted,
-    );
+    const row2En = findById(treeEn, "launch-fix-github:acme/gh-auto/pull/22");
+    expect(collectTexts(row2En)).toContain("gh-auto · Codex fix · Auto");
+    expect(findTooltipNode(row2En, "Codex fix · Ready (auto)")).not.toBeNull();
 
-    const treeFr = renderFileTab(
+    const treeFr = renderLaunchTab(
       TEST_THEME,
       buildViewModel(state, [], NOW_MS, {}, "fr"),
       { ...uiBase, locale: "fr" },
       handlers,
     );
-    const row3Fr = findById(treeFr, "q-3-github:acme/untrusted-repo/pull/23");
+    const row3Fr = findById(
+      treeFr,
+      "launch-fix-github:acme/untrusted-repo/pull/23",
+    );
     expect(collectTexts(row3Fr)).toContain(
       "untrusted-repo · Correction de conflit · Manuel",
     );

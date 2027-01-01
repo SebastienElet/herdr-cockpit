@@ -168,18 +168,10 @@ describe("cockpit UI i18n and locale detection", () => {
 
   test("localizes tabs, categories, ages, fix reasons, and model block reasons in en (default) and fr", () => {
     expect(getTabs("en").map((tab) => tab.label)).toEqual([
-      "Arbitrate",
-      "Queue",
-      "Tickets",
-      "PRs",
       "For you",
       "To launch",
     ]);
     expect(getTabs("fr").map((tab) => tab.label)).toEqual([
-      "Arbitrer",
-      "File",
-      "Tickets",
-      "PRs",
       "À toi",
       "À lancer",
     ]);

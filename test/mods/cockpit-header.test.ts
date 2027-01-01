@@ -74,24 +74,28 @@ function makeVm(
 }
 
 describe("cockpit header redesign and secondary view navigation (#78)", () => {
-  test("initializes tab navigation cleanly and preserves all existing tabs", () => {
+  test("initializes tab navigation cleanly, defaults to yours, and redirects legacy tab IDs", () => {
     expect(createNavigationState()).toEqual({
-      activeTab: "arbitrer",
+      activeTab: "yours",
       secondaryView: null,
     });
     expect(createNavigationState("tickets")).toEqual({
-      activeTab: "tickets",
+      activeTab: "launch",
+      secondaryView: null,
+    });
+    expect(createNavigationState("arbitrer")).toEqual({
+      activeTab: "yours",
       secondaryView: null,
     });
     expect(createNavigationState("unknown-tab")).toEqual({
-      activeTab: "arbitrer",
+      activeTab: "yours",
       secondaryView: null,
     });
 
-    const stepped = stepTab(createNavigationState("arbitrer"), 1);
-    expect(stepped).toEqual({ activeTab: "file", secondaryView: null });
+    const stepped = stepTab(createNavigationState("yours"), 1);
+    expect(stepped).toEqual({ activeTab: "launch", secondaryView: null });
 
-    const wrappedBack = stepTab(createNavigationState("arbitrer"), -1);
+    const wrappedBack = stepTab(createNavigationState("yours"), -1);
     expect(wrappedBack).toEqual({ activeTab: "launch", secondaryView: null });
 
     const invalidSelected = selectTab(stepped, "does-not-exist");
@@ -133,72 +137,74 @@ describe("cockpit header redesign and secondary view navigation (#78)", () => {
     const renderSettings = (): string => "settings-view";
     const registry = { history: renderHistory, settings: renderSettings };
 
-    const start = createNavigationState("file");
+    const start = createNavigationState("yours");
     const inSettings = openSecondaryView(start, "settings", registry);
     expect(inSettings).toEqual({
-      activeTab: "file",
+      activeTab: "yours",
       secondaryView: "settings",
     });
 
     const inHistory = toggleSecondaryView(inSettings, "history", registry);
     expect(inHistory).toEqual({
-      activeTab: "file",
+      activeTab: "yours",
       secondaryView: "history",
     });
 
     const toggledOff = toggleSecondaryView(inHistory, "history", registry);
     expect(toggledOff).toEqual({
-      activeTab: "file",
+      activeTab: "yours",
       secondaryView: null,
     });
 
     const closed = closeSecondaryView(inSettings);
     expect(closed).toEqual({
-      activeTab: "file",
+      activeTab: "yours",
       secondaryView: null,
     });
 
     const switchedToTab = selectTab(inSettings, "prs");
     expect(switchedToTab).toEqual({
-      activeTab: "prs",
+      activeTab: "launch",
       secondaryView: null,
     });
 
     const steppedFromSecondary = stepTab(inSettings, 1);
     expect(steppedFromSecondary).toEqual({
-      activeTab: "tickets",
+      activeTab: "launch",
       secondaryView: null,
     });
   });
 
-  test("dispatches active tab or secondary view renderer cleanly for current and future views", () => {
-    const renderArbitrer = (): string => "arbitrer";
-    const renderFile = (): string => "file";
-    const renderTickets = (): string => "tickets";
-    const renderPrs = (): string => "prs";
+  test("dispatches active tab or secondary view renderer cleanly for current and redirected tabs", () => {
+    const renderYours = (): string => "yours";
+    const renderLaunch = (): string => "launch";
     const renderSettings = (): string => "settings";
     const tabRenderers = {
-      arbitrer: renderArbitrer,
-      file: renderFile,
-      prs: renderPrs,
-      tickets: renderTickets,
+      launch: renderLaunch,
+      yours: renderYours,
     };
 
-    for (const [tabId, expected] of [
-      ["arbitrer", renderArbitrer],
-      ["file", renderFile],
-      ["tickets", renderTickets],
-      ["prs", renderPrs],
+    for (const [tabId, expectedId, expected] of [
+      ["yours", "yours", renderYours],
+      ["launch", "launch", renderLaunch],
+      ["arbitrer", "yours", renderYours],
+      ["file", "launch", renderLaunch],
+      ["tickets", "launch", renderLaunch],
+      ["prs", "launch", renderLaunch],
     ] as const) {
       const resolved = resolveActiveView(createNavigationState(tabId), {
         secondaryViews: {},
         tabRenderers,
       });
-      expect(resolved).toEqual({ id: tabId, kind: "tab", render: expected });
+      expect(resolved).toEqual({
+        id: expectedId,
+        kind: "tab",
+        render: expected,
+      });
     }
 
     const secondaryNav = openSecondaryView(
-      createNavigationState("tickets"),
+      createNavigationState("launch"),
       "settings",
       { settings: renderSettings },
     );
@@ -214,7 +220,7 @@ describe("cockpit header redesign and secondary view navigation (#78)", () => {
         secondaryViews: {},
         tabRenderers,
       }),
-    ).toEqual({ id: "tickets", kind: "tab", render: renderTickets });
+    ).toEqual({ id: "launch", kind: "tab", render: renderLaunch });
   });
 
   test("builds header model with Cockpit, global capacity, Auto toggle, sober palette, and no dead links", () => {

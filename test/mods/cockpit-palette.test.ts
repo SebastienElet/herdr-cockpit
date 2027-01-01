@@ -265,14 +265,10 @@ await mock.module("herdr", () => ({
 const { buildViewModel } = await import("../../mods/cockpit/model.js");
 const { buildSidebarViewModel } =
   await import("../../mods/cockpit/unified-sidebar-model.js");
-const {
-  renderArbitrerTab,
-  renderBanners,
-  renderFileTab,
-  renderLaunchDrawer,
-  renderPrsTab,
-  renderTicketsTab,
-} = await import("../../mods/cockpit/views.js");
+const { renderBanners, renderLaunchDrawer } =
+  await import("../../mods/cockpit/views.js");
+const { renderLaunchTab } = await import("../../mods/cockpit/views-launch.js");
+const { renderYoursTab } = await import("../../mods/cockpit/views-yours.js");
 const { renderActivityView } =
   await import("../../mods/cockpit/views-activity.js");
 const { renderFeedbackSection } =
@@ -497,7 +493,7 @@ function makeCockpitInstance(
   view.busyConfig = overrides.busyConfig ?? null;
   view.refreshing = overrides.refreshing ?? false;
   view.width = 420;
-  view.nav = { activeTab: "arbitrer", secondaryView: null };
+  view.nav = { activeTab: "yours", secondaryView: null };
   view.parsed = overrides.parsed ?? {
     error: null,
     kind: "missing",
@@ -887,7 +883,7 @@ describe("cockpit sober grey palette (#67)", () => {
     expect(findAttentionNodes(errAndFallbackDrawer)).toHaveLength(2);
   });
 
-  test("Arbitrer tab shows vivid dots for pending decisions, waiting sections, and lost runs, while graying Recommended, resolved items, and capacity-only arbitrator disablement", () => {
+  test("For you tab keeps decisions/feedback/capacity-blocked arbitrator grey and highlights questions, to-handle, and lost runs in t.blocked", () => {
     const state = makeBaseState({
       capacity: {
         active: 3,
@@ -930,24 +926,6 @@ describe("cockpit sober grey palette (#67)", () => {
           },
           repo: "acme/webapp",
           title: "D002 Choose approach",
-        },
-        {
-          body: "Resolved decision",
-          category: "decision",
-          delivery: "applied",
-          fingerprint: "fp-prod-done",
-          observed_at: "2026-12-31T22:10:00Z",
-          origin: "product",
-          product: {
-            affects: [],
-            id: "D001",
-            options: [],
-            project: "webapp",
-            revision: "rev-0",
-            unlocks: [],
-          },
-          repo: "acme/webapp",
-          title: "D001 Old choice",
         },
         {
           body: "Approve deploy?",
@@ -993,7 +971,7 @@ describe("cockpit sober grey palette (#67)", () => {
       {},
       "en",
     );
-    const tree = renderArbitrerTab(
+    const tree = renderYoursTab(
       TEST_THEME,
       viewModel,
       baseUi({
@@ -1009,26 +987,12 @@ describe("cockpit sober grey palette (#67)", () => {
     );
     assertSoberPaletteInvariants(tree);
 
+    expect(findById(tree, "yours-dec-fp-prod-pending")).not.toBeNull();
+    expect(findById(tree, "yours-handle-fp-val-wait")).not.toBeNull();
+    expect(findById(tree, "yours-lost-run-lost")).not.toBeNull();
     expect(
-      findAttentionNodes(findById(tree, "int-fp-prod-pending")),
-    ).toHaveLength(1);
-    expect(findAttentionNodes(findById(tree, "int-fp-prod-done"))).toHaveLength(
-      0,
-    );
-    expect(findAttentionNodes(findById(tree, "sec-validation"))).toHaveLength(
-      1,
-    );
-    expect(findAttentionNodes(findById(tree, "int-fp-val-wait"))).toHaveLength(
-      1,
-    );
-    expect(findAttentionNodes(findById(tree, "sec-human_action"))).toHaveLength(
-      0,
-    );
-    expect(findAttentionNodes(findById(tree, "int-fp-act-done"))).toHaveLength(
-      0,
-    );
-    expect(findAttentionNodes(findById(tree, "sec-lost"))).toHaveLength(1);
-    expect(findAttentionNodes(findById(tree, "lost-run-lost"))).toHaveLength(1);
+      findAttentionNodes(findById(tree, "yours-sec-handle")).length,
+    ).toBeGreaterThanOrEqual(1);
     expect(findAttentionNodes(findById(tree, "arbitrator-bar"))).toHaveLength(
       0,
     );
@@ -1037,74 +1001,7 @@ describe("cockpit sober grey palette (#67)", () => {
     ).toHaveLength(0);
   });
 
-  test("Arbitrer tab highlights missing-terminal actions and non-capacity arbitrator disablement, while keeping external_wait grey", () => {
-    const state = makeBaseState({
-      capacity: {
-        active: 3,
-        max_active: 3,
-        repos: {
-          "acme/webapp": {
-            active: 1,
-            auto_merge: false,
-            auto_review: false,
-            auto_tickets: false,
-            forge: "github",
-            max_active: 2,
-            public: false,
-          },
-        },
-      },
-      interventions: [
-        {
-          body: "Missing terminal",
-          category: "human_action",
-          delivery: "none",
-          fingerprint: "fp-missing-term",
-          observed_at: "2026-12-31T22:25:00Z",
-          origin: "agent",
-          repo: "acme/webapp",
-          terminal_id: "t-missing",
-          title: "Missing terminal action",
-        },
-        {
-          body: "Waiting on CI",
-          category: "external_wait",
-          delivery: "none",
-          fingerprint: "fp-ext-wait",
-          observed_at: "2026-12-31T22:25:00Z",
-          origin: "agent",
-          repo: "acme/webapp",
-          terminal_id: "t-live",
-          title: "External wait",
-        },
-      ],
-    });
-    const viewModel = buildViewModel(
-      state,
-      [{ address: "t-live", state: "running", status: "working" }],
-      NOW_MS,
-      {},
-      "en",
-    );
-    const tree = renderArbitrerTab(
-      TEST_THEME,
-      viewModel,
-      baseUi({ arbitrateDrawerOpen: true, arbitrateRepo: "acme/webapp" }),
-      noopHandlers(),
-    );
-    assertSoberPaletteInvariants(tree);
-    expect(findAttentionNodes(findById(tree, "arbitrator-bar"))).toHaveLength(
-      1,
-    );
-    expect(
-      findAttentionNodes(findById(tree, "int-fp-missing-term")).length,
-    ).toBeGreaterThanOrEqual(2);
-    expect(findAttentionNodes(findById(tree, "int-fp-ext-wait"))).toHaveLength(
-      0,
-    );
-  });
-
-  test("File tab keeps capacity counter, auto toggles, auto-ready rows, and capacity-blocked rows grey, while highlighting error-blocked rows", () => {
+  test("To launch tab and Settings view keep capacity-blocked items and toggles grey, while highlighting error-blocked and triage-error rows in t.blocked", () => {
     const atCapState = makeBaseState({
       capacity: {
         active: 2,
@@ -1170,118 +1067,6 @@ describe("cockpit sober grey palette (#67)", () => {
           work_id: "github:acme/webapp/issues/11",
         },
       ],
-    });
-    const viewModel = buildViewModel(atCapState, [], NOW_MS, {}, "en");
-    const tree = renderFileTab(
-      TEST_THEME,
-      viewModel,
-      baseUi({ busyConfig: "cfg:repo.acme/webapp.auto_tickets" }),
-      noopHandlers(),
-    );
-    assertSoberPaletteInvariants(tree);
-
-    expect(findById(tree, "sec-cap")).toBeNull();
-    expect(findById(tree, "cap-repo-acme/webapp")).toBeNull();
-    expect(
-      findAttentionNodes(findById(tree, "q-1-github:acme/webapp/issues/10")),
-    ).toHaveLength(0);
-    expect(
-      findAttentionNodes(findById(tree, "q-2-github:acme/webapp/issues/11"))
-        .length,
-    ).toBeGreaterThanOrEqual(2);
-
-    const settingsTree = renderSettingsView(
-      TEST_THEME,
-      viewModel,
-      baseUi({ busyConfig: "cfg:repo.acme/webapp.auto_tickets" }),
-      noopHandlers(),
-    );
-    assertSoberPaletteInvariants(settingsTree);
-    expect(findAttentionNodes(settingsTree)).toHaveLength(0);
-  });
-
-  test("Tickets tab keeps running, ready, and capacity-blocked tickets grey, and highlights lost and triage-error rows in t.blocked", () => {
-    const state = makeBaseState({
-      capacity: {
-        active: 1,
-        max_active: 1,
-        repos: {
-          "acme/webapp": {
-            active: 1,
-            auto_merge: false,
-            auto_review: false,
-            auto_tickets: true,
-            forge: "github",
-            max_active: 1,
-            public: false,
-          },
-        },
-      },
-      runs: [
-        {
-          attempt: 1,
-          kind: "ticket",
-          repo: "acme/webapp",
-          run_id: "run-active",
-          started_at: "2026-12-31T22:00:00Z",
-          state: "active",
-          terminal_id: "t-active",
-          updated_at: "2026-12-31T22:25:00Z",
-          work_id: "github:acme/webapp/issues/20",
-        },
-        {
-          attempt: 1,
-          kind: "ticket",
-          repo: "acme/webapp",
-          run_id: "run-lost-tkt",
-          started_at: "2026-12-31T22:00:00Z",
-          state: "lost",
-          terminal_id: "t-lost",
-          updated_at: "2026-12-31T22:20:00Z",
-          work_id: "github:acme/webapp/issues/22",
-        },
-      ],
-      tickets: [
-        {
-          blocked_by: [],
-          key: "#20",
-          pr: null,
-          priority: "medium",
-          repo: "acme/webapp",
-          run_id: "run-active",
-          state: "started",
-          title: "Currently running",
-          updated_at: "2026-12-31T22:25:00Z",
-          url: "https://github.com/acme/webapp/issues/20",
-          work_id: "github:acme/webapp/issues/20",
-        },
-        {
-          blocked_by: [],
-          key: "#21",
-          pr: null,
-          priority: "medium",
-          repo: "acme/webapp",
-          run_id: null,
-          state: "ready",
-          title: "Waiting for capacity",
-          updated_at: "2026-12-31T22:20:00Z",
-          url: "https://github.com/acme/webapp/issues/21",
-          work_id: "github:acme/webapp/issues/21",
-        },
-        {
-          blocked_by: [],
-          key: "#22",
-          pr: null,
-          priority: "medium",
-          repo: "acme/webapp",
-          run_id: "run-lost-tkt",
-          state: "started",
-          title: "Lost terminal ticket",
-          updated_at: "2026-12-31T22:20:00Z",
-          url: "https://github.com/acme/webapp/issues/22",
-          work_id: "github:acme/webapp/issues/22",
-        },
-      ],
       triage: [
         {
           author: "alice",
@@ -1296,17 +1081,12 @@ describe("cockpit sober grey palette (#67)", () => {
         },
       ],
     });
-    const viewModel = buildViewModel(
-      state,
-      [{ address: "t-active", state: "running", status: "working" }],
-      NOW_MS,
-      {},
-      "en",
-    );
-    const tree = renderTicketsTab(
+    const viewModel = buildViewModel(atCapState, [], NOW_MS, {}, "en");
+    const tree = renderLaunchTab(
       TEST_THEME,
       viewModel,
       baseUi({
+        busyConfig: "cfg:repo.acme/webapp.auto_tickets",
         triageErrors: {
           "github:acme/webapp/issues/30": {
             level: "warn",
@@ -1318,200 +1098,30 @@ describe("cockpit sober grey palette (#67)", () => {
     );
     assertSoberPaletteInvariants(tree);
 
-    expect(findAttentionNodes(findById(tree, "sec-tkt-running"))).toHaveLength(
-      0,
-    );
-    expect(
-      findAttentionNodes(findById(tree, "tkt-github:acme/webapp/issues/20")),
-    ).toHaveLength(0);
-    expect(
-      findAttentionNodes(findById(tree, "tkt-github:acme/webapp/issues/21")),
-    ).toHaveLength(0);
-    expect(
-      findAttentionNodes(findById(tree, "tkt-github:acme/webapp/issues/22"))
-        .length,
-    ).toBeGreaterThanOrEqual(2);
-    expect(
-      findAttentionNodes(findById(tree, "triage-github:acme/webapp/issues/30"))
-        .length,
-    ).toBeGreaterThanOrEqual(2);
-  });
-
-  test("PRs tab renders normal/running/approved/auto-merged items completely grey, and uses t.blocked for PRs awaiting fix or review", () => {
-    const normalState = makeBaseState({
-      auto_merged_pull_requests: [
-        {
-          merged_at: "2026-12-31T22:15:00Z",
-          number: 40,
-          repo: "acme/webapp",
-          title: "Auto merged PR",
-          url: "https://github.com/acme/webapp/pull/40",
-          work_id: "github:acme/webapp/pull/40",
-        },
-      ],
-      my_pull_requests: [
-        {
-          base_ref: "main",
-          ci: "pass",
-          codex_review: "clear",
-          forge: "github",
-          head_ref: "feat-clean",
-          head_sha: "aaaaaaa",
-          is_draft: false,
-          mergeable: "mergeable",
-          number: 41,
-          repo: "acme/webapp",
-          review: "approved",
-          run_id: null,
-          title: "Clean open PR",
-          unresolved_threads: 0,
-          updated_at: "2026-12-31T22:20:00Z",
-          url: "https://github.com/acme/webapp/pull/41",
-          work_id: "github:acme/webapp/pull/41",
-        },
-        {
-          base_ref: "main",
-          ci: "fail",
-          codex_review: "clear",
-          forge: "github",
-          head_ref: "feat-fixing",
-          head_sha: "bbbbbbb",
-          is_draft: false,
-          mergeable: "mergeable",
-          number: 42,
-          repo: "acme/webapp",
-          review: "pending",
-          run_id: "run-fixing",
-          title: "PR actively being fixed",
-          unresolved_threads: 0,
-          updated_at: "2026-12-31T22:25:00Z",
-          url: "https://github.com/acme/webapp/pull/42",
-          work_id: "github:acme/webapp/pull/42",
-        },
-      ],
-      reviews: [
-        {
-          author: "bob",
-          ci: "pass",
-          forge: "github",
-          head_sha: "ccccccc",
-          is_draft: false,
-          number: 43,
-          repo: "acme/webapp",
-          run_id: null,
-          title: "Approved PR",
-          updated_at: "2026-12-31T22:20:00Z",
-          url: "https://github.com/acme/webapp/pull/43",
-          verdict: { sha: "ccccccc", value: "approved" },
-          work_id: "github:acme/webapp/pull/43",
-        },
-        {
-          author: "carol",
-          ci: "pending",
-          forge: "github",
-          head_sha: "ddddddd",
-          is_draft: false,
-          number: 44,
-          repo: "acme/webapp",
-          run_id: null,
-          title: "Commented PR",
-          updated_at: "2026-12-31T22:20:00Z",
-          url: "https://github.com/acme/webapp/pull/44",
-          verdict: { sha: "ddddddd", value: "commented" },
-          work_id: "github:acme/webapp/pull/44",
-        },
-      ],
-      runs: [
-        {
-          attempt: 1,
-          kind: "fix",
-          repo: "acme/webapp",
-          run_id: "run-fixing",
-          started_at: "2026-12-31T22:20:00Z",
-          state: "active",
-          terminal_id: "t-fix",
-          updated_at: "2026-12-31T22:25:00Z",
-          work_id: "github:acme/webapp/pull/42",
-        },
-      ],
-    });
-    const normalVm = buildViewModel(
-      normalState,
-      [{ address: "t-fix", state: "running", status: "working" }],
-      NOW_MS,
-      {},
-      "en",
-    );
-    const normalTree = renderPrsTab(
-      TEST_THEME,
-      normalVm,
-      baseUi({ actionableOnly: false }),
-      noopHandlers(),
-    );
-    assertSoberPaletteInvariants(normalTree);
-    expect(findAttentionNodes(normalTree)).toHaveLength(0);
-
-    const attentionState = makeBaseState({
-      my_pull_requests: [
-        {
-          base_ref: "main",
-          ci: "fail",
-          codex_review: "clear",
-          forge: "github",
-          head_ref: "feat-broken",
-          head_sha: "eeeeeee",
-          is_draft: false,
-          mergeable: "mergeable",
-          number: 45,
-          repo: "acme/webapp",
-          review: "pending",
-          run_id: null,
-          title: "Broken PR awaiting fix",
-          unresolved_threads: 0,
-          updated_at: "2026-12-31T22:20:00Z",
-          url: "https://github.com/acme/webapp/pull/45",
-          work_id: "github:acme/webapp/pull/45",
-        },
-      ],
-      reviews: [
-        {
-          author: "dave",
-          ci: "pass",
-          forge: "github",
-          head_sha: "fffffff",
-          is_draft: false,
-          number: 46,
-          repo: "acme/webapp",
-          run_id: null,
-          title: "PR waiting for my review",
-          updated_at: "2026-12-31T22:20:00Z",
-          url: "https://github.com/acme/webapp/pull/46",
-          verdict: { sha: "oldsha0", value: "approved" },
-          work_id: "github:acme/webapp/pull/46",
-        },
-      ],
-    });
-    const attentionVm = buildViewModel(attentionState, [], NOW_MS, {}, "en");
-    const attentionTree = renderPrsTab(
-      TEST_THEME,
-      attentionVm,
-      baseUi(),
-      noopHandlers(),
-    );
-    assertSoberPaletteInvariants(attentionTree);
-    expect(
-      findAttentionNodes(findById(attentionTree, "sec-pr-fix")),
-    ).toHaveLength(1);
     expect(
       findAttentionNodes(
-        findById(attentionTree, "fix-pr-github:acme/webapp/pull/45"),
-      ).length,
-    ).toBeGreaterThanOrEqual(2);
+        findById(tree, "launch-ticket-github:acme/webapp/issues/10"),
+      ),
+    ).toHaveLength(0);
     expect(
       findAttentionNodes(
-        findById(attentionTree, "pr-github:acme/webapp/pull/46"),
+        findById(tree, "launch-ticket-github:acme/webapp/issues/11"),
       ).length,
-    ).toBeGreaterThanOrEqual(2);
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      findAttentionNodes(
+        findById(tree, "launch-triage-github:acme/webapp/issues/30"),
+      ).length,
+    ).toBeGreaterThanOrEqual(1);
+
+    const settingsTree = renderSettingsView(
+      TEST_THEME,
+      viewModel,
+      baseUi({ busyConfig: "cfg:repo.acme/webapp.auto_tickets" }),
+      noopHandlers(),
+    );
+    assertSoberPaletteInvariants(settingsTree);
+    expect(findAttentionNodes(settingsTree)).toHaveLength(0);
   });
 
   test("unified sidebar renders alerts with neutral backgrounds/borders and t.blocked text, and feedback banner stays grey", () => {
