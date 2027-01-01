@@ -74,6 +74,8 @@ interface PullRequestItem {
   readonly review_decision: ReviewDecision;
   readonly my_review: ObservedReview | null;
   readonly updated_at: Timestamp;
+  readonly merged_at?: Timestamp | undefined;
+  readonly closed_at?: Timestamp | undefined;
 }
 
 const EXIT = {
@@ -104,6 +106,19 @@ function timestamp(date: Readonly<Date>): Timestamp {
 function parseTimestamp(value: string): Timestamp | null {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : timestamp(date);
+}
+
+function pullRequestFinishedAt(
+  pr: PullRequestItem,
+  now: Readonly<Date>,
+): Timestamp | null {
+  if (pr.state === "merged") {
+    return pr.merged_at ?? pr.closed_at ?? timestamp(now);
+  }
+  if (pr.state === "closed") {
+    return pr.closed_at ?? timestamp(now);
+  }
+  return null;
 }
 
 const workId = {
@@ -138,4 +153,12 @@ export type {
   Verdict,
   WorkId,
 };
-export { EXIT, parseRepo, parseSha, parseTimestamp, timestamp, workId };
+export {
+  EXIT,
+  parseRepo,
+  parseSha,
+  parseTimestamp,
+  pullRequestFinishedAt,
+  timestamp,
+  workId,
+};

@@ -35,10 +35,11 @@ async function runOnce(
     { config, io, sources, stateDirectory: paths.stateDirectory },
     registry.runs,
   );
-  const reconciled = await reconcileOpenRuns(snapshot, paths, {
-    io,
-    readOnly: options.readOnly,
-  });
+  const reconciled = await reconcileOpenRuns(
+    snapshot,
+    { ...paths, openWorktrees: registry.openWorktrees },
+    { io, readOnly: options.readOnly },
+  );
   const state = project(
     {
       ...snapshot,

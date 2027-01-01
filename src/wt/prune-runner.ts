@@ -1,14 +1,14 @@
+import type { ConfirmedPr, PruneEntry } from "./prune.ts";
+import { openRegistry, openRegistryReadOnly } from "../registry.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
-import type { PruneEntry } from "./prune.ts";
 import type { Repo } from "../contracts.ts";
 import type { RepoConfig } from "../config.ts";
 import type { WorktreeRow } from "./prune-checks.ts";
 import { getPullRequest } from "../reviews/index.ts";
-import { openRegistry } from "../registry.ts";
 import { pruneRepoWorktrees } from "./prune.ts";
+import { pullRequestFinishedAt } from "../contracts.ts";
 import { readRunResult } from "../tick/runs.ts";
-import { timestamp } from "../contracts.ts";
 
 const PR_NUM_RE = /\/(?:pull|pull-requests)\/(?<num>[1-9][0-9]*)$/u;
 
@@ -43,7 +43,7 @@ function prNumberFor(
   return null;
 }
 
-async function resolveConfirmedPrShas(
+async function resolveConfirmedPrs(
   input: Readonly<{
     database: Database;
     repo: Repo;
@@ -52,30 +52,29 @@ async function resolveConfirmedPrShas(
     dryRun: boolean;
   }>,
   io: Io,
-): Promise<Map<string, string>> {
+): Promise<Map<string, ConfirmedPr>> {
   const { config, database, dryRun, repo, stateDirectory } = input;
   const rows = database
     .query<WorktreeRow, [string]>(
       "SELECT canonical_path, repo, work_key, branch_or_sha, created_at, finished_at FROM worktrees WHERE repo = ?",
     )
     .all(repo);
-  const confirmed = new Map<string, string>();
+  const confirmed = new Map<string, ConfirmedPr>();
   for (const row of rows) {
     const number = prNumberFor(database, row.work_key, stateDirectory);
     if (number !== null) {
       const env = await getPullRequest({ config, number, repo }, io);
       const [pr] = env.items;
-      if (
-        pr !== undefined &&
-        (pr.state === "merged" || pr.state === "closed")
-      ) {
-        confirmed.set(row.work_key, pr.head_sha);
+      const finishedAt =
+        pr === undefined ? null : pullRequestFinishedAt(pr, io.now());
+      if (pr !== undefined && finishedAt !== null) {
+        confirmed.set(row.work_key, { finishedAt, headSha: pr.head_sha });
         if (row.finished_at === null && !dryRun) {
           database
             .query(
               "UPDATE worktrees SET finished_at = ? WHERE canonical_path = ? AND finished_at IS NULL",
             )
-            .run(timestamp(io.now()), row.canonical_path);
+            .run(finishedAt, row.canonical_path);
         }
       }
     }
@@ -89,7 +88,7 @@ async function pruneSingleRepo(
   context: Readonly<{ database: Database; options: PruneRunOptions }>,
 ): Promise<readonly PruneEntry[]> {
   const { database, options } = context;
-  const confirmed = await resolveConfirmedPrShas(
+  const confirmed = await resolveConfirmedPrs(
     {
       config,
       database,
@@ -124,7 +123,12 @@ async function runPruneForTargets(
     readonly source: string;
   }[];
 }> {
-  const database = openRegistry(options.registryPath);
+  const database = options.dryRun
+    ? openRegistryReadOnly(options.registryPath)
+    : openRegistry(options.registryPath);
+  if (database === null) {
+    return { errors: [], items: [] };
+  }
   const items: PruneEntry[] = [];
   const errors: { code: string; message: string; source: string }[] = [];
   try {
@@ -150,4 +154,4 @@ async function runPruneForTargets(
   return { errors, items };
 }
 
-export { resolveConfirmedPrShas, runPruneForTargets };
+export { resolveConfirmedPrs, runPruneForTargets };

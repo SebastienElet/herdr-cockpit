@@ -77,5 +77,29 @@ async function defaultBaseRef(repo: RepoInfo, io: Io): Promise<string> {
   return "HEAD";
 }
 
+async function defaultBranchName(
+  repo: RepoInfo,
+  io: Io,
+): Promise<string | null> {
+  const ref = await git(
+    {
+      args: ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
+      cwd: repo.main,
+    },
+    io,
+  );
+  if (ref.ok && ref.out.startsWith("refs/remotes/origin/")) {
+    return ref.out.slice("refs/remotes/origin/".length);
+  }
+  return null;
+}
+
 export type { GitCall, GitResult };
-export { defaultBaseRef, git, GIT_TIMEOUT_MS, listCheckouts, resolveRepo };
+export {
+  defaultBaseRef,
+  defaultBranchName,
+  git,
+  GIT_TIMEOUT_MS,
+  listCheckouts,
+  resolveRepo,
+};
