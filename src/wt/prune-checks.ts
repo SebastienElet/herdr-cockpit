@@ -88,10 +88,36 @@ function parseJson(text: string): unknown {
   }
 }
 
-function extractFgCwd(stdout: string): string | null {
-  const got = getSchema.safeParse(parseJson(stdout));
-  const fg = got.success ? got.data.foreground?.cwd : null;
-  return typeof fg === "string" && fg !== "" ? fg : null;
+function collectLivePaths(
+  live: readonly {
+    readonly address: string;
+    readonly cwd?: string | undefined;
+  }[],
+  details: readonly Awaited<ReturnType<Io["runTool"]>>[],
+): TerminalPaths {
+  const paths: string[] = [];
+  for (const [index, term] of live.entries()) {
+    const detail = details[index];
+    if (detail?.kind !== "ok") {
+      return { error: `hc get ${term.address} failed`, ok: false, paths: [] };
+    }
+    const got = getSchema.safeParse(parseJson(detail.stdout));
+    if (!got.success) {
+      return {
+        error: `hc get ${term.address} invalid JSON`,
+        ok: false,
+        paths: [],
+      };
+    }
+    if (term.cwd !== undefined && term.cwd !== "") {
+      paths.push(term.cwd);
+    }
+    const fg = got.data.foreground?.cwd;
+    if (typeof fg === "string" && fg !== "") {
+      paths.push(fg);
+    }
+  }
+  return { ok: true, paths };
 }
 
 async function liveTerminalPaths(io: Io): Promise<TerminalPaths> {
@@ -116,16 +142,7 @@ async function liveTerminalPaths(io: Io): Promise<TerminalPaths> {
       }),
     ),
   );
-  const paths = live.flatMap((term, index) => {
-    const fg =
-      details[index]?.kind === "ok"
-        ? extractFgCwd(details[index].stdout)
-        : null;
-    return [term.cwd, fg].filter(
-      (dir): dir is string => typeof dir === "string" && dir !== "",
-    );
-  });
-  return { ok: true, paths };
+  return collectLivePaths(live, details);
 }
 
 async function isCommitPublished(
@@ -180,20 +197,33 @@ async function isGitOpInProgress(
   return markers.some((marker) => existsSync(join(gitDir.out, marker)));
 }
 
-function listSafeCaches(
+async function listSafeCaches(
   worktreePath: string,
   preserveIgnored: readonly string[],
-): string[] {
+  io: Io,
+): Promise<string[]> {
   const preserved = new Set(
     preserveIgnored.map((item) => item.replace(/\/+$/u, "")),
   );
+  let names: string[] = [];
   try {
-    return readdirSync(worktreePath).filter(
+    names = readdirSync(worktreePath).filter(
       (name) => SAFE_CACHES.has(name) && !preserved.has(name),
     );
   } catch {
     return [];
   }
+  const ignored: string[] = [];
+  for (const name of names) {
+    const checked = await git(
+      { args: ["check-ignore", "--quiet", "--", name], cwd: worktreePath },
+      io,
+    );
+    if (checked.ok) {
+      ignored.push(name);
+    }
+  }
+  return ignored;
 }
 
 function checkStaticGuards(input: SafetyInput): string | null {

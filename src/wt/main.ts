@@ -6,7 +6,7 @@ import type { EnsureRequest } from "./ensure.ts";
 import { ensureWorktree } from "./ensure.ts";
 import { loadConfig } from "../config.ts";
 import { resolvePaths } from "../paths.ts";
-import { runPruneForTargets } from "./prune.ts";
+import { runPruneForTargets } from "./prune-runner.ts";
 
 const USAGE = `Usage: wt list --repo <owner/name> --json
        wt ensure --repo <owner/name> --branch <branch> --json
@@ -233,7 +233,9 @@ async function runPrune(
   const { errors, items } = await runPruneForTargets(targets, {
     dryRun: parsed.dryRun,
     io,
+    lockPath: paths.lock,
     registryPath: paths.registry,
+    stateDirectory: paths.stateDirectory,
   });
   writeEnvelope(io, {
     complete: errors.length === 0,

@@ -145,6 +145,13 @@ async function reconcileRun(
     state: "closed",
     verdict: decision.verdict ?? null,
   });
+  if (evidence.kind === "review") {
+    database
+      .query(
+        "UPDATE worktrees SET finished_at = ? WHERE work_key = ? AND finished_at IS NULL",
+      )
+      .run(timestamp(io.now()), run.work_id);
+  }
   return decision;
 }
 

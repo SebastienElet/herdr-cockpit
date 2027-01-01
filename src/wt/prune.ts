@@ -12,11 +12,12 @@ import type { Io } from "../tool.ts";
 import type { Repo } from "../contracts.ts";
 import type { WorktreeRow } from "./prune-checks.ts";
 import { join } from "node:path";
-import { openRegistry } from "../registry.ts";
 import { rmSync } from "node:fs";
+import { withLock } from "../lock.ts";
 
 const GRACE_MS = 1_800_000;
 const GIT_REMOVE_TIMEOUT_MS = 30_000;
+const LOCK_TIMEOUT_SECONDS = 10;
 
 interface PruneContext {
   readonly database: Database;
@@ -25,6 +26,7 @@ interface PruneContext {
   readonly preserveIgnored: readonly string[];
   readonly dryRun: boolean;
   readonly graceMs?: number | undefined;
+  readonly lockPath?: string | undefined;
   readonly io: Io;
 }
 
@@ -81,7 +83,7 @@ function makeEntry(
   };
 }
 
-async function removeWorktree(
+async function performRemoval(
   row: WorktreeRow,
   caches: readonly string[],
   env: RepoPruneEnv,
@@ -116,6 +118,19 @@ async function removeWorktree(
   return makeEntry(row, "removed", { caches, reason: "pruned" });
 }
 
+function removeWorktree(
+  row: WorktreeRow,
+  caches: readonly string[],
+  env: RepoPruneEnv,
+): Promise<PruneEntry> {
+  const { lockPath } = env.context;
+  return lockPath === undefined
+    ? performRemoval(row, caches, env)
+    : withLock(lockPath, LOCK_TIMEOUT_SECONDS, () =>
+        performRemoval(row, caches, env),
+      );
+}
+
 async function pruneOne(
   candidate: PruneCandidate,
   env: RepoPruneEnv,
@@ -138,7 +153,11 @@ async function pruneOne(
   if (unsafe !== null) {
     return makeEntry(row, "kept", { reason: unsafe });
   }
-  const caches = listSafeCaches(row.canonical_path, context.preserveIgnored);
+  const caches = await listSafeCaches(
+    row.canonical_path,
+    context.preserveIgnored,
+    context.io,
+  );
   if (context.dryRun) {
     return makeEntry(row, "would_remove", {
       caches,
@@ -210,60 +229,5 @@ async function pruneRepoWorktrees(
   return results;
 }
 
-interface PruneTargetConfig {
-  readonly checkout: string;
-  readonly preserve_ignored: readonly string[];
-}
-
-interface PruneRunOptions {
-  readonly registryPath: string;
-  readonly dryRun: boolean;
-  readonly io: Io;
-}
-
-async function runPruneForTargets(
-  targets: readonly (readonly [Repo, PruneTargetConfig])[],
-  options: PruneRunOptions,
-): Promise<{
-  readonly items: readonly PruneEntry[];
-  readonly errors: readonly {
-    readonly code: string;
-    readonly message: string;
-    readonly source: string;
-  }[];
-}> {
-  const database = openRegistry(options.registryPath);
-  const items: PruneEntry[] = [];
-  const errors: { code: string; message: string; source: string }[] = [];
-  try {
-    for (const [repo, repoConfig] of targets) {
-      const entries = await pruneRepoWorktrees(
-        {
-          checkout: repoConfig.checkout,
-          database,
-          dryRun: options.dryRun,
-          io: options.io,
-          preserveIgnored: repoConfig.preserve_ignored,
-          repo,
-        },
-        new Map(),
-      );
-      items.push(...entries);
-      for (const entry of entries) {
-        if (entry.action === "failed") {
-          errors.push({
-            code: "source",
-            message: `${entry.path}: ${entry.reason}`,
-            source: `wt:${repo}`,
-          });
-        }
-      }
-    }
-  } finally {
-    database.close();
-  }
-  return { errors, items };
-}
-
 export type { PruneContext, PruneEntry };
-export { GRACE_MS, pruneRepoWorktrees, runPruneForTargets };
+export { GRACE_MS, pruneRepoWorktrees };

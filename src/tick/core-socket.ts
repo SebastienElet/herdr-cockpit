@@ -1,11 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { Environment } from "../paths.ts";
+import { existsSync } from "node:fs";
 import { expandHome } from "../paths.ts";
-import { join } from "node:path";
-import { z } from "zod";
 
 const DEFAULT_SESSION = "default";
-const coreMetaSchema = z.object({ pid: z.int().positive() });
+const LOCKF = "/usr/bin/lockf";
+const EX_TEMPFAIL = 75;
 
 function coreSocketPath(environment: Environment): string {
   if (environment.HC_SOCKET !== undefined && environment.HC_SOCKET !== "") {
@@ -28,19 +28,17 @@ function corePidAlive(environment: Environment): boolean {
   if (!existsSync(socket)) {
     return false;
   }
-  const coreJson = join(socket, "..", "core.json");
-  try {
-    const parsed = coreMetaSchema.safeParse(
-      JSON.parse(readFileSync(coreJson, "utf8")),
-    );
-    if (parsed.success) {
-      process.kill(parsed.data.pid, 0);
-      return true;
-    }
-  } catch {
-    return existsSync(socket);
+  const coreLock = join(dirname(socket), "core.lock");
+  if (!existsSync(coreLock)) {
+    return false;
   }
-  return true;
+  const probe = Bun.spawnSync(
+    [LOCKF, "-s", "-t", "0", coreLock, "/usr/bin/true"],
+    {
+      stdio: ["ignore", "ignore", "ignore"],
+    },
+  );
+  return probe.exitCode === EX_TEMPFAIL;
 }
 
 export { corePidAlive, coreSocketPath };
