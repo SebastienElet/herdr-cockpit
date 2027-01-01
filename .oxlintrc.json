@@ -194,6 +194,14 @@
       "rules": {
         "typescript/no-unsafe-type-assertion": "off"
       }
+    },
+    {
+      "files": [
+        "**/*.d.ts"
+      ],
+      "rules": {
+        "import/unambiguous": "off"
+      }
     }
   ]
 }

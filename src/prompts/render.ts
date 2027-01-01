@@ -1,7 +1,10 @@
 import type { Environment } from "../paths.ts";
 import { expandHome } from "../paths.ts";
+import fixDefault from "../../prompts/default/fix.md" with { type: "text" };
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
+import reviewDefault from "../../prompts/default/review.md" with { type: "text" };
+import ticketDefault from "../../prompts/default/ticket.md" with { type: "text" };
 
 type PromptKind = "ticket" | "review" | "fix";
 
@@ -29,22 +32,9 @@ const PREVIOUS_PR_PLACEHOLDER = /\{\{\s*previous_pr\.(?:number|url)\s*\}\}/u;
 const UNRESOLVED_BRACES = /\{\{|\}\}/u;
 
 const BUILTIN_DEFAULTS: Readonly<Record<PromptKind, string>> = {
-  fix: [
-    "Fix pull request #{{pr.number}} in {{repo}} on branch {{branch}} (head {{pr.head_sha}}, base {{pr.base_ref}}).",
-    "Detected issues: {{fix.reasons}}.",
-    "CI: {{ci.failing_checks}} | Mergeable: {{pr.mergeable}} | Review: {{pr.review_decision}} | Unresolved threads: {{pr.unresolved_threads}}.",
-    "Push a new commit to the PR branch, then write {{result_path}}.",
-  ].join("\n"),
-  review: [
-    "Review pull request #{{pr.number}} in {{repo}} at commit {{pr.head_sha}}.",
-    "PR: {{pr.title}} ({{pr.url}}).",
-    "Write the verdict JSON to {{verdict_path}} and submit the forge review.",
-  ].join("\n"),
-  ticket: [
-    "Implement {{ticket.key}} in {{repo}} on branch {{branch}}.",
-    "Title: {{ticket.title}} ({{ticket.url}}).",
-    "Open a pull request and write {{result_path}} when done.",
-  ].join("\n"),
+  fix: fixDefault.trimEnd(),
+  review: reviewDefault.trimEnd(),
+  ticket: ticketDefault.trimEnd(),
 };
 
 function promptsDirectory(environment: Environment): string {
