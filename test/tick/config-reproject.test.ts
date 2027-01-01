@@ -358,6 +358,47 @@ describe("cockpit-config instant state.json re-projection", () => {
     expect(readState().capacity.repos[WEBAPP]?.auto_tickets).toBe(false);
   });
 
+  test("preserves kind=fix queue entries and updates auto_rebase during re-projection", async () => {
+    const conflictingPr: PullRequestItem = {
+      ...makeReview(WEBAPP, 301, SHA),
+      author: "fixture-me",
+      mergeable: "conflicting",
+      review_decision: "none",
+    };
+    const sources = healthySources({
+      listMyPullRequests: (repo) =>
+        Promise.resolve(
+          envelope(`forge:${repo}`, repo === WEBAPP ? [conflictingPr] : []),
+        ),
+    });
+    const tickIo = captureIo({
+      env: env(),
+      now: () => TICK_NOW,
+      runTool: hcOneActive,
+    });
+    expect(await tick(sources)(["once", "--read-only"], tickIo)).toBe(0);
+    expect(
+      readState().queue.some(
+        (entry) =>
+          entry.kind === "fix" &&
+          entry.work_id === workId.githubPullRequest(WEBAPP, 301),
+      ),
+    ).toBe(true);
+
+    expect(await runConfig("set", "repo.acme/webapp.auto_rebase", "true")).toBe(
+      0,
+    );
+    const updated = readState();
+    expect(updated.capacity.repos[WEBAPP]?.auto_rebase).toBe(true);
+    expect(
+      updated.queue.some(
+        (entry) =>
+          entry.kind === "fix" &&
+          entry.work_id === workId.githubPullRequest(WEBAPP, 301),
+      ),
+    ).toBe(true);
+  });
+
   test("re-projects pin and unpin queue ordering immediately while preserving generated_at", async () => {
     await seedPublishedState();
     const initialGeneratedAt = readState().generated_at;

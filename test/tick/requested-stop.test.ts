@@ -699,7 +699,7 @@ describe("requested stop: close --state abandoned and interrupt (#23)", () => {
     });
   });
 
-  test("cockpit-tick watch never auto-launches fix or rebase for conflicting/failing my_pull_requests (#31)", async () => {
+  test("cockpit-tick watch never auto-launches fix or rebase when auto_rebase=false (default) even though conflicting PR is queued (#31, #38)", async () => {
     const fixture = await setupAutoRepo({
       autoReview: true,
       autoTickets: true,
@@ -754,6 +754,13 @@ describe("requested stop: close --state abandoned and interrupt (#23)", () => {
         unresolved_threads: 3,
       },
     ]);
-    expect(state.queue).toEqual([]);
+    expect(state.queue).toMatchObject([
+      {
+        kind: "fix",
+        launchable: true,
+        wait_reason: null,
+        work_id: myConflictingPr.work_id,
+      },
+    ]);
   });
 });

@@ -5,6 +5,7 @@ import { FULL_AUTO_BLOCKERS } from "../arbitrate/store.ts";
 import type { RepoProjection } from "./repos.ts";
 import type { Snapshot } from "./collect.ts";
 import { buildInterventions } from "./interventions.ts";
+import { fixCandidates } from "./fix-candidates.ts";
 import { latestRuns } from "./collect.ts";
 import { plan } from "./plan.ts";
 import { timestamp } from "../contracts.ts";
@@ -22,6 +23,7 @@ function capacities(snapshot: Snapshot): Map<Repo, RepoCapacity> {
       repo,
       {
         active: snapshot.agents.byRepo.get(repo) ?? 0,
+        auto_rebase: config.auto_rebase,
         auto_review: config.auto_review,
         auto_tickets: config.auto_tickets,
         max_active: config.max_active,
@@ -132,11 +134,29 @@ function buildQueue(
   }>,
 ): State["queue"] {
   const { projections, repoCapacities, runs, snapshot } = input;
+  const fixRuns = new Map(
+    latestRuns(snapshot.runs.filter((run) => run.kind === "fix")).map((run) => [
+      run.work_id,
+      run,
+    ]),
+  );
+  const repoForges = new Map(
+    [...snapshot.config.repos].map(([repo, config]) => [repo, config.forge]),
+  );
   return plan(
-    candidates(projections, runs, {
-      closedPullRequests: snapshot.closedTicketPullRequests,
-      unverifiedPullRequests: snapshot.unverifiedTicketPullRequests,
-    }),
+    [
+      ...candidates(projections, runs, {
+        closedPullRequests: snapshot.closedTicketPullRequests,
+        unverifiedPullRequests: snapshot.unverifiedTicketPullRequests,
+      }),
+      ...fixCandidates(projections, runs, {
+        closedPullRequests: snapshot.closedTicketPullRequests,
+        fixRuns,
+        openTicketPullRequests: snapshot.openTicketPullRequests,
+        repoForges,
+        ticketPullRequests: snapshot.ticketPullRequests,
+      }),
+    ],
     {
       active: snapshot.agents.active,
       max_active: snapshot.config.max_active,

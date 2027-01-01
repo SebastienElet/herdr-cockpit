@@ -3,7 +3,7 @@ import type { QueueEntry } from "./types.ts";
 
 const MAX_QUEUE = 100;
 const RANK_PINNED = 0;
-const RANK_REVIEW = 1.5;
+const RANK_REVIEW_OR_FIX = 1.5;
 const PRIORITY_RANK: Readonly<Record<string, number>> = {
   P0: 1,
   P1: 2,
@@ -14,7 +14,7 @@ const RANK_NONE = 5;
 
 interface Candidate {
   readonly work_id: WorkId;
-  readonly kind: "ticket" | "review";
+  readonly kind: "ticket" | "review" | "fix";
   readonly repo: Repo;
   readonly title: string;
   readonly priority: Priority;
@@ -37,8 +37,8 @@ function rankOf(candidate: Candidate, pinned: readonly string[]): number {
   if (pinned.includes(candidate.work_id)) {
     return RANK_PINNED;
   }
-  if (candidate.kind === "review") {
-    return RANK_REVIEW;
+  if (candidate.kind === "review" || candidate.kind === "fix") {
+    return RANK_REVIEW_OR_FIX;
   }
   return PRIORITY_RANK[candidate.priority ?? ""] ?? RANK_NONE;
 }

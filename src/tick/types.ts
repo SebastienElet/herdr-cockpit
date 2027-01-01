@@ -129,6 +129,7 @@ interface RepoCapacity {
   readonly public: boolean;
   readonly auto_tickets: boolean;
   readonly auto_review: boolean;
+  readonly auto_rebase?: boolean | undefined;
 }
 
 type InterventionCategory =

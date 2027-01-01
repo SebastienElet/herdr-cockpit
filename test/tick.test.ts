@@ -290,7 +290,7 @@ describe("cockpit-tick once --read-only", () => {
     });
   });
 
-  test("projects author:@me PRs separately from reviews with mergeable and unresolved_threads and never queues them", async () => {
+  test("projects author:@me PRs separately from reviews with mergeable and unresolved_threads and queues only conflicting PRs", async () => {
     const conflictingPr: PullRequestItem = {
       ...pullRequest(WEBAPP, 301, PR_SHA),
       author: "fixture-me",
@@ -380,8 +380,9 @@ describe("cockpit-tick once --read-only", () => {
         work_id: workId.githubPullRequest(WEBAPP, 302),
       },
     ]);
-    expect(state.queue.map((entry) => entry.work_id)).toEqual([
-      workId.githubPullRequest(WEBAPP, 101),
+    expect(state.queue.map((entry) => [entry.work_id, entry.kind])).toEqual([
+      [workId.githubPullRequest(WEBAPP, 101), "review"],
+      [workId.githubPullRequest(WEBAPP, 301), "fix"],
     ]);
 
     const mineFailing = healthySources({

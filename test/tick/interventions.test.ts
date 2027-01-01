@@ -67,6 +67,7 @@ function makeConfig(): EffectiveConfig {
       [
         REPO,
         {
+          auto_rebase: false,
           auto_review: false,
           auto_tickets: false,
           checkout: "/tmp/webapp",

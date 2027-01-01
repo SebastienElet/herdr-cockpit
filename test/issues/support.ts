@@ -14,6 +14,7 @@ const repo = (name: string): Repo => {
 const WEBAPP = repo("acme/webapp");
 
 const BASE = {
+  auto_rebase: false,
   auto_review: false,
   auto_tickets: false,
   checkout: "~/Code/webapp",
