@@ -52,6 +52,7 @@ export const SOURCE_ICONS = {
   hc: "mods/cockpit/icons/hc.svg",
   inbox: "mods/cockpit/icons/inbox.svg",
   refresh: "mods/cockpit/icons/refresh.svg",
+  settings: "mods/cockpit/icons/settings.svg",
 };
 
 const GITHUB_ISSUE_RE = /^github:[^/]+\/[^/]+\/issues\/([1-9][0-9]*)$/;
