@@ -1026,12 +1026,12 @@ function assembleTrackedItem(ctx, tracker, spec) {
   for (const run of runs) tracker.consumedRunIds.add(run.run_id);
   for (const agent of linkedAgents) {
     tracker.consumedAgentAddresses.add(agent.address);
-    if (agent.space) tracker.claimedSpaceIds.add(agent.space);
   }
   for (const item of interventions) {
     tracker.consumedInterventionFps.add(item.fingerprint);
   }
-  if (space?.id) tracker.claimedSpaceIds.add(space.id);
+  const resolvedSpaceId = space?.id ?? classified.primaryAgent?.space ?? null;
+  if (resolvedSpaceId) tracker.claimedSpaceIds.add(resolvedSpaceId);
 
   return finalizeItem(ctx, {
     id,
@@ -1044,7 +1044,7 @@ function assembleTrackedItem(ctx, tracker, spec) {
     project: repo ? shortRepo(repo) : null,
     repo: nonEmpty(repo),
     worktree,
-    spaceId: space?.id ?? classified.primaryAgent?.space ?? null,
+    spaceId: resolvedSpaceId,
     space,
     agent: classified.primaryAgent,
     terminalId: classified.terminalId,
@@ -1294,8 +1294,8 @@ export function buildUnifiedWorkModel(input = {}) {
     for (const item of interventions) {
       tracker.consumedInterventionFps.add(item.fingerprint);
     }
-    if (space?.id) tracker.claimedSpaceIds.add(space.id);
-    if (agent.space) tracker.claimedSpaceIds.add(agent.space);
+    const resolvedSpaceId = space?.id ?? agent.space ?? null;
+    if (resolvedSpaceId) tracker.claimedSpaceIds.add(resolvedSpaceId);
 
     items.push(
       finalizeItem(ctx, {
@@ -1309,7 +1309,7 @@ export function buildUnifiedWorkModel(input = {}) {
         project,
         repo,
         worktree,
-        spaceId: space?.id ?? agent.space ?? null,
+        spaceId: resolvedSpaceId,
         space,
         agent,
         terminalId: suppressed ? null : agent.address,
@@ -1349,7 +1349,15 @@ export function buildUnifiedWorkModel(input = {}) {
     const rawTitle = cleanText(formatInterventionTitle(item, key));
     const title = key ? formatTitledWork(key, rawTitle) : rawTitle;
     const prunePath = normalizePath(item.pruneFailure?.path);
-    const space = prunePath ? (ctx.spaceByFolder.get(prunePath) ?? null) : null;
+    const term = nonEmpty(item.terminal_id)
+      ? (ctx.terminalByAddress.get(item.terminal_id) ?? null)
+      : null;
+    const termSpaceId = nonEmpty(term?.labels?.["herdr.space"]);
+    const termPath = normalizePath(term?.cwd ?? term?.where);
+    const space =
+      (termSpaceId ? (ctx.spaceById.get(termSpaceId) ?? null) : null) ??
+      (prunePath ? (ctx.spaceByFolder.get(prunePath) ?? null) : null) ??
+      (termPath ? (ctx.spaceByFolder.get(termPath) ?? null) : null);
     if (space?.id) tracker.claimedSpaceIds.add(space.id);
     const statusCode =
       item.category === "decision"
@@ -1387,6 +1395,73 @@ export function buildUnifiedWorkModel(input = {}) {
         runs: [],
         activeRun: null,
         interventions: [item],
+      }),
+    );
+  }
+
+  for (const space of ctx.spaceList) {
+    if (tracker.claimedSpaceIds.has(space.id)) continue;
+    let blockedTerminal = null;
+    for (const term of ctx.terminalByAddress.values()) {
+      if (term.state === "finished") continue;
+      if (ctx.suppressedTerminals.has(term.address)) continue;
+      const termStatus = normalizeTerminalStatus(term.status);
+      if (!termStatus || !BLOCKED_TERMINAL_STATUSES.has(termStatus)) continue;
+      const termSpaceId = nonEmpty(term.labels?.["herdr.space"]);
+      const termPath = normalizePath(term.cwd ?? term.where);
+      if (
+        termSpaceId === space.id ||
+        (space.folder && termPath === space.folder)
+      ) {
+        blockedTerminal = term;
+        break;
+      }
+    }
+    const rawSpace = ctx.rawSpaceById.get(space.id) ?? null;
+    const blockedTab = Array.isArray(rawSpace?.tabs)
+      ? (rawSpace.tabs.find((tab) => {
+          const tabStatus = normalizeTerminalStatus(tab?.status);
+          return tabStatus && BLOCKED_TERMINAL_STATUSES.has(tabStatus);
+        }) ?? null)
+      : null;
+    const spaceStatus = normalizeTerminalStatus(space.status);
+    const isSpaceBlocked = Boolean(
+      blockedTerminal ||
+      blockedTab ||
+      (spaceStatus && BLOCKED_TERMINAL_STATUSES.has(spaceStatus)),
+    );
+    if (!isSpaceBlocked) continue;
+
+    tracker.claimedSpaceIds.add(space.id);
+    const sinceMs =
+      finiteMs(blockedTab?.changed_at) ??
+      finiteMs(blockedTab?.working_since) ??
+      null;
+    items.push(
+      finalizeItem(ctx, {
+        id: `space:${space.id}`,
+        workIds: [`space:${space.id}`],
+        kind: "manual",
+        tracked: false,
+        key: null,
+        title: space.name,
+        rawTitle: space.name,
+        project: space.name,
+        repo: null,
+        worktree: space.folder,
+        spaceId: space.id,
+        space,
+        agent: null,
+        terminalId: blockedTerminal?.address ?? null,
+        sinceMs,
+        group: "waiting",
+        statusCode: "waiting",
+        isFixing: false,
+        ticket: null,
+        pr: null,
+        runs: [],
+        activeRun: null,
+        interventions: [],
       }),
     );
   }

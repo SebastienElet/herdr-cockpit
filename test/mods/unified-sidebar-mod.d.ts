@@ -72,12 +72,47 @@ declare module "*/mods/cockpit/unified-sidebar-model.js" {
     readonly rows: readonly SidebarWorkRow[];
   }
 
+  interface SidebarOtherSpaceRow {
+    readonly id: string;
+    readonly spaceId: string;
+    readonly name: string;
+    readonly folder: string | null;
+    readonly branch: string | null;
+    readonly machine: string | null;
+    readonly detailText: string | null;
+    readonly active: boolean;
+    readonly colorToken: "muted";
+    readonly backgroundToken: SidebarBackgroundToken;
+    readonly clickAction: Readonly<{
+      readonly command: "space.select";
+      readonly args: Readonly<{ readonly id: string }>;
+    }>;
+    readonly clickable: true;
+    readonly tooltip: string;
+  }
+
+  interface SidebarOtherSpacesSection {
+    readonly label: string;
+    readonly heading: string;
+    readonly count: number;
+    readonly totalCount: number;
+    readonly visible: boolean;
+    readonly expanded: boolean;
+    readonly toggleable: boolean;
+    readonly arrow: "▸" | "▾";
+    readonly colorToken: "muted";
+    readonly summary: string;
+    readonly items: UnifiedWorkModel["otherSpaces"]["items"];
+    readonly rows: readonly SidebarOtherSpaceRow[];
+  }
+
   interface SidebarViewModelInput extends UnifiedModelInput {
     readonly unifiedModel?: UnifiedWorkModel | null;
     readonly query?: string | null;
     readonly focused?: SidebarFocusedContext | null;
     readonly parsedKind?: "loading" | "missing" | "invalid" | "ready" | null;
     readonly parseError?: string | null;
+    readonly otherSpacesExpanded?: boolean;
   }
 
   interface SidebarViewModel {
@@ -95,7 +130,7 @@ declare module "*/mods/cockpit/unified-sidebar-model.js" {
     readonly orderedRows: readonly SidebarWorkRow[];
     readonly activeItemId: string | null;
     readonly emptyKind: SidebarEmptyKind;
-    readonly otherSpaces: UnifiedWorkModel["otherSpaces"];
+    readonly otherSpaces: SidebarOtherSpacesSection;
   }
 
   function isSidebarMode(
@@ -109,6 +144,11 @@ declare module "*/mods/cockpit/unified-sidebar-model.js" {
     query?: string | null,
   ): boolean;
 
+  function matchesOtherSpaceQuery(
+    space: Readonly<Record<string, unknown>>,
+    query?: string | null,
+  ): boolean;
+
   function resolveWorkItemClickAction(
     item: Readonly<{
       readonly terminalId?: string | null;
@@ -117,6 +157,13 @@ declare module "*/mods/cockpit/unified-sidebar-model.js" {
     options?: Readonly<{ readonly hcDown?: boolean }>,
   ): SidebarClickAction | null;
 
+  function resolveOtherSpaceClickAction(
+    space: Readonly<{ readonly id?: string | null }>,
+  ): Readonly<{
+    readonly command: "space.select";
+    readonly args: Readonly<{ readonly id: string }>;
+  }> | null;
+
   function buildSidebarViewModel(
     input?: SidebarViewModelInput,
   ): SidebarViewModel;
@@ -124,8 +171,10 @@ declare module "*/mods/cockpit/unified-sidebar-model.js" {
   export {
     buildSidebarViewModel,
     isSidebarMode,
+    matchesOtherSpaceQuery,
     matchesSidebarQuery,
     normalizeSearchText,
+    resolveOtherSpaceClickAction,
     resolveWorkItemClickAction,
   };
   export type {
@@ -136,6 +185,8 @@ declare module "*/mods/cockpit/unified-sidebar-model.js" {
     SidebarEmptyKind,
     SidebarFocusedContext,
     SidebarGroup,
+    SidebarOtherSpaceRow,
+    SidebarOtherSpacesSection,
     SidebarTone,
     SidebarViewModel,
     SidebarViewModelInput,

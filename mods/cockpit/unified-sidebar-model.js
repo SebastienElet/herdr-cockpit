@@ -1,5 +1,9 @@
 import { DEFAULT_LOCALE, msg, normalizeLocale } from "./i18n.js";
-import { UNIFIED_GROUP_ORDER, buildUnifiedWorkModel } from "./unified-model.js";
+import {
+  UNIFIED_GROUP_ORDER,
+  buildUnifiedWorkModel,
+  formatOtherSpacesSummary,
+} from "./unified-model.js";
 
 const COMBINING_MARKS_RE = /[\u0300-\u036f]/g;
 const WHITESPACE_RE = /\s+/g;
@@ -37,11 +41,37 @@ function searchableHaystack(item) {
   return normalizeSearchText(parts.filter(Boolean).join(" "));
 }
 
+function folderBasename(folder) {
+  const text = nonEmpty(folder);
+  if (!text) return null;
+  const trimmed = text.length > 1 ? text.replace(/\/+$/, "") : text;
+  const slash = trimmed.lastIndexOf("/");
+  return slash >= 0 ? nonEmpty(trimmed.slice(slash + 1)) : trimmed;
+}
+
+function otherSpaceHaystack(space) {
+  const parts = [
+    space?.name,
+    folderBasename(space?.folder),
+    space?.branch,
+    space?.machine,
+  ];
+  return normalizeSearchText(parts.filter(Boolean).join(" "));
+}
+
 export function matchesSidebarQuery(item, query) {
   const normalized = normalizeSearchText(query);
   if (!normalized) return true;
   const tokens = normalized.split(" ");
   const haystack = searchableHaystack(item);
+  return tokens.every((token) => haystack.includes(token));
+}
+
+export function matchesOtherSpaceQuery(space, query) {
+  const normalized = normalizeSearchText(query);
+  if (!normalized) return true;
+  const tokens = normalized.split(" ");
+  const haystack = otherSpaceHaystack(space);
   return tokens.every((token) => haystack.includes(token));
 }
 
@@ -62,6 +92,15 @@ export function resolveWorkItemClickAction(item, options = {}) {
     };
   }
   return null;
+}
+
+export function resolveOtherSpaceClickAction(space) {
+  const spaceId = nonEmpty(space?.id);
+  if (!spaceId) return null;
+  return {
+    args: { id: spaceId },
+    command: "space.select",
+  };
 }
 
 function itemMatchesFocusedTerminal(item, focused) {
@@ -97,20 +136,101 @@ function itemMatchesFocusedTerminal(item, focused) {
   return false;
 }
 
+function resolveActiveSpaceId(focused, spaces) {
+  return (
+    nonEmpty(focused?.space) ??
+    (Array.isArray(spaces)
+      ? nonEmpty(spaces.find((space) => space && space.active)?.id)
+      : null)
+  );
+}
+
 function resolveActiveWorkItemId(items, focused, spaces) {
   for (const item of items) {
     if (itemMatchesFocusedTerminal(item, focused)) {
       return item.id;
     }
   }
-  const activeSpaceId =
-    nonEmpty(focused?.space) ??
-    (Array.isArray(spaces)
-      ? nonEmpty(spaces.find((space) => space && space.active)?.id)
-      : null);
+  const activeSpaceId = resolveActiveSpaceId(focused, spaces);
   if (!activeSpaceId) return null;
   const inActiveSpace = items.filter((item) => item.spaceId === activeSpaceId);
   return inActiveSpace.length === 1 ? inActiveSpace[0].id : null;
+}
+
+function buildOtherSpaceRow(space, options) {
+  const { activeSpaceId, hasActiveWorkItem } = options;
+  const name = nonEmpty(space?.name) ?? space.id;
+  const folder = nonEmpty(space?.folder);
+  const branch = nonEmpty(space?.branch);
+  const machine = nonEmpty(space?.machine);
+  const detailParts = [machine, branch].filter(Boolean);
+  const detailText = detailParts.length > 0 ? detailParts.join(" · ") : null;
+  const active =
+    !hasActiveWorkItem &&
+    (activeSpaceId !== null
+      ? space.id === activeSpaceId
+      : Boolean(space.active));
+  const clickAction = resolveOtherSpaceClickAction(space);
+  const tooltip = [name, detailText, folder].filter(Boolean).join(" · ");
+  return {
+    active,
+    backgroundToken: active ? "selected" : null,
+    branch,
+    clickAction,
+    clickable: clickAction !== null,
+    colorToken: "muted",
+    detailText,
+    folder,
+    id: space.id,
+    machine,
+    name,
+    spaceId: space.id,
+    tooltip,
+  };
+}
+
+function buildOtherSpacesSection(unified, options) {
+  const {
+    activeItemId,
+    activeSpaceId,
+    isFiltered,
+    locale,
+    otherSpacesExpanded,
+    rawQuery,
+  } = options;
+  const sourceItems = Array.isArray(unified?.otherSpaces?.items)
+    ? unified.otherSpaces.items
+    : [];
+  const filteredItems = isFiltered
+    ? sourceItems.filter((space) => matchesOtherSpaceQuery(space, rawQuery))
+    : sourceItems;
+  const rows = filteredItems
+    .map((space) =>
+      buildOtherSpaceRow(space, {
+        activeSpaceId,
+        hasActiveWorkItem: activeItemId !== null,
+      }),
+    )
+    .filter((row) => row.clickable);
+  const label =
+    nonEmpty(unified?.otherSpaces?.label) ?? msg(locale, "sidebar.otherSpaces");
+  const count = rows.length;
+  const visible = count > 0;
+  const expanded = isFiltered ? visible : Boolean(otherSpacesExpanded);
+  return {
+    arrow: expanded ? "▾" : "▸",
+    colorToken: "muted",
+    count,
+    expanded,
+    heading: `${label} (${count})`,
+    items: filteredItems,
+    label,
+    rows,
+    summary: formatOtherSpacesSummary(filteredItems),
+    toggleable: !isFiltered,
+    totalCount: sourceItems.length,
+    visible,
+  };
 }
 
 function buildRowTooltip(row, locale, hcDown) {
@@ -206,6 +326,10 @@ export function buildSidebarViewModel(input = {}) {
   const parsedKind = input?.parsedKind ?? (input?.state ? "ready" : "missing");
   const rawQuery = typeof input?.query === "string" ? input.query.trim() : "";
   const isFiltered = normalizeSearchText(rawQuery).length > 0;
+  const activeSpaceId = resolveActiveSpaceId(
+    input?.focused ?? null,
+    input?.spaces ?? [],
+  );
   const activeItemId = resolveActiveWorkItemId(
     unified.items,
     input?.focused ?? null,
@@ -245,8 +369,22 @@ export function buildSidebarViewModel(input = {}) {
   const orderedRows = visibleGroups.flatMap((group) => group.rows);
   const visibleCount = orderedRows.length;
   const totalCount = unified.counts.total;
+  const otherSpaces = buildOtherSpacesSection(unified, {
+    activeItemId,
+    activeSpaceId,
+    isFiltered,
+    locale,
+    otherSpacesExpanded: Boolean(input?.otherSpacesExpanded),
+    rawQuery,
+  });
   const emptyKind =
-    visibleCount > 0 ? "none" : isFiltered ? "no_matches" : "empty";
+    visibleCount > 0
+      ? "none"
+      : isFiltered
+        ? otherSpaces.visible
+          ? "none"
+          : "no_matches"
+        : "empty";
 
   return {
     activeItemId,
@@ -263,7 +401,7 @@ export function buildSidebarViewModel(input = {}) {
     isFiltered,
     locale,
     orderedRows,
-    otherSpaces: unified.otherSpaces,
+    otherSpaces,
     parsedKind,
     query: rawQuery,
     stale: unified.stale,

@@ -244,6 +244,127 @@ function renderWorkRow(t, row, handlers) {
     );
 }
 
+function renderOtherSpaceRow(t, row, handlers) {
+  let el = h_flex()
+    .id(`sidebar-space-${row.id}`)
+    .px(8)
+    .py(5)
+    .gap(8)
+    .rounded(7)
+    .flex_none()
+    .items_center()
+    .justify_between()
+    .overflow_hidden()
+    .tooltip(row.tooltip)
+    .role("button")
+    .cursor_pointer()
+    .hover((s) => s.bg(row.active ? t.selected : t.hover))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => handlers.activateOtherSpace(row, cx));
+
+  if (row.active) {
+    el = el.bg(t.selected);
+  }
+
+  return el
+    .child(
+      div()
+        .flex_1()
+        .min_w(0)
+        .truncate()
+        .text_size(12.5)
+        .font_medium()
+        .text_color(t.foreground)
+        .child(row.name),
+    )
+    .when(Boolean(row.detailText), (meta) =>
+      meta.child(
+        div()
+          .flex_none()
+          .text_size(11)
+          .text_color(t.muted)
+          .child(row.detailText),
+      ),
+    );
+}
+
+function renderOtherSpacesSection(t, vm, handlers) {
+  const { otherSpaces } = vm;
+  let header = v_flex()
+    .id("sidebar-other-spaces-toggle")
+    .px(8)
+    .py(5)
+    .gap(2)
+    .rounded(7)
+    .flex_none()
+    .overflow_hidden();
+
+  if (otherSpaces.toggleable) {
+    header = header
+      .role("button")
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .tooltip(
+        msg(
+          vm.locale,
+          otherSpaces.expanded
+            ? "sidebar.otherSpacesCollapseTip"
+            : "sidebar.otherSpacesExpandTip",
+        ),
+      )
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => handlers.toggleOtherSpaces(cx));
+  }
+
+  header = header
+    .child(
+      h_flex()
+        .min_w(0)
+        .items_center()
+        .gap(5)
+        .child(
+          div()
+            .flex_none()
+            .text_size(11)
+            .text_color(t.muted)
+            .child(otherSpaces.arrow),
+        )
+        .child(
+          div()
+            .min_w(0)
+            .truncate()
+            .text_size(11.5)
+            .font_medium()
+            .text_color(t.muted)
+            .child(otherSpaces.heading),
+        ),
+    )
+    .when(!otherSpaces.expanded && Boolean(otherSpaces.summary), (el) =>
+      el.child(
+        div()
+          .id("sidebar-other-spaces-summary")
+          .min_w(0)
+          .pl(14)
+          .truncate()
+          .text_size(11.5)
+          .text_color(t.muted)
+          .child(otherSpaces.summary),
+      ),
+    );
+
+  return v_flex()
+    .id("sidebar-other-spaces")
+    .pt(6)
+    .gap(2)
+    .flex_none()
+    .child(header)
+    .when(otherSpaces.expanded, (sec) =>
+      sec.children(
+        otherSpaces.rows.map((row) => renderOtherSpaceRow(t, row, handlers)),
+      ),
+    );
+}
+
 function renderEmptyState(t, vm, ui, handlers) {
   if (vm.emptyKind === "no_matches") {
     return v_flex()
@@ -359,13 +480,16 @@ export function renderUnifiedSidebar(t, vm, ui, handlers) {
         .when(vm.emptyKind !== "none", (list) =>
           list.child(renderEmptyState(t, vm, ui, handlers)),
         )
-        .when(vm.emptyKind === "none", (list) =>
+        .when(vm.visibleGroups.length > 0, (list) =>
           list.children(
             vm.visibleGroups.flatMap((group) => [
               renderGroupHeader(t, group),
               ...group.rows.map((row) => renderWorkRow(t, row, handlers)),
             ]),
           ),
+        )
+        .when(vm.otherSpaces.visible, (list) =>
+          list.child(renderOtherSpacesSection(t, vm, handlers)),
         ),
     );
 }
