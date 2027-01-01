@@ -25,6 +25,11 @@ const pullRequestSchema = z.looseObject({
     nickname: z.string().optional(),
   }),
   closed_on: z.string().nullish(),
+  destination: z
+    .looseObject({
+      branch: z.looseObject({ name: z.string().min(1) }).optional(),
+    })
+    .optional(),
   draft: z.boolean().optional(),
   id: z.int().positive(),
   links: z.looseObject({
@@ -114,6 +119,9 @@ async function toItem(
     ok: true,
     value: {
       author: pr.author.nickname ?? pr.author.display_name,
+      ...(pr.destination?.branch?.name === undefined
+        ? {}
+        : { base_ref: pr.destination.branch.name }),
       ci: "unknown",
       ...(closedAt === null ? {} : { closed_at: closedAt }),
       forge: "bitbucket",
@@ -122,12 +130,14 @@ async function toItem(
         : { head_ref: pr.source.branch.name }),
       head_sha: headSha,
       is_draft: pr.draft ?? false,
+      mergeable: "unknown",
       my_review: null,
       number: pr.id,
       repo: at.repo,
       review_decision: reviewDecision(pr.participants ?? []),
       state: STATES[pr.state],
       title: pr.title,
+      unresolved_threads: 0,
       updated_at: updatedAt,
       url: pr.links.html.href,
       work_id: workId.bitbucketPullRequest(at.repo, pr.id),
@@ -166,6 +176,13 @@ function listBitbucket(repo: Repo, io: Io): Promise<Envelope<PullRequestItem>> {
   return fetchPullRequests(repo, io, `list --reviewer --limit ${LIST_CAP + 1}`);
 }
 
+function listMineBitbucket(
+  repo: Repo,
+  io: Io,
+): Promise<Envelope<PullRequestItem>> {
+  return fetchPullRequests(repo, io, `list --mine --limit ${LIST_CAP + 1}`);
+}
+
 function getBitbucket(
   repo: Repo,
   number: number,
@@ -174,4 +191,4 @@ function getBitbucket(
   return fetchPullRequests(repo, io, `view ${number}`);
 }
 
-export { getBitbucket, listBitbucket };
+export { getBitbucket, listBitbucket, listMineBitbucket };

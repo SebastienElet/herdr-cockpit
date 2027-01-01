@@ -1,24 +1,30 @@
 import { EXIT, parseRepo, timestamp } from "../contracts.ts";
 import type { Envelope, PullRequestItem, Repo } from "../contracts.ts";
 import type { Io, Tool } from "../tool.ts";
-import { getPullRequest, listReviews } from "./index.ts";
+import { getPullRequest, listMyPullRequests, listReviews } from "./index.ts";
 import type { RepoConfig } from "../config.ts";
 import { loadConfig } from "../config.ts";
 import { parseArgs } from "node:util";
 import { resolvePaths } from "../paths.ts";
 
-const USAGE = `Usage: reviews-cli list (--repo <owner/name> | --all) --json
+const USAGE = `Usage: reviews-cli list (--repo <owner/name> | --all) [--mine] --json
        reviews-cli get --repo <owner/name> --number <n> --json
 `;
 const UNREACHABLE = new Set(["auth", "source", "timeout"]);
 const OPTIONS = {
   all: { type: "boolean" },
   json: { type: "boolean" },
+  mine: { type: "boolean" },
   number: { type: "string" },
   repo: { type: "string" },
 } as const;
 
-type Command = Readonly<{ verb: string; repo: Repo | null; number: number }>;
+type Command = Readonly<{
+  verb: string;
+  repo: Repo | null;
+  number: number;
+  mine: boolean;
+}>;
 type Repos = readonly (readonly [Repo, RepoConfig])[];
 
 function parseCommand(argv: readonly string[]): Command | null {
@@ -32,6 +38,7 @@ function parseCommand(argv: readonly string[]): Command | null {
     const [verb = "", ...extra] = positionals;
     const repo = parseRepo(values.repo ?? "");
     const number = Number(values.number ?? Number.NaN);
+    const mine = values.mine === true;
     const list =
       verb === "list" &&
       (values.all === true) !== (repo !== null) &&
@@ -41,8 +48,11 @@ function parseCommand(argv: readonly string[]): Command | null {
       repo !== null &&
       Number.isSafeInteger(number) &&
       number > 0 &&
-      values.all !== true;
-    return extra.length === 0 && (list || get) ? { number, repo, verb } : null;
+      values.all !== true &&
+      !mine;
+    return extra.length === 0 && (list || get)
+      ? { mine, number, repo, verb }
+      : null;
   } catch {
     return null;
   }
@@ -57,11 +67,14 @@ async function collect(
     ([repo]) => command.repo === null || repo === command.repo,
   );
   const envelopes = await Promise.all(
-    selected.map(([repo, config]) =>
-      command.verb === "get"
-        ? getPullRequest({ config, number: command.number, repo }, io)
-        : listReviews(repo, config, io),
-    ),
+    selected.map(([repo, config]) => {
+      if (command.verb === "get") {
+        return getPullRequest({ config, number: command.number, repo }, io);
+      }
+      return command.mine
+        ? listMyPullRequests(repo, config, io)
+        : listReviews(repo, config, io);
+    }),
   );
   const [only] = envelopes;
   return command.repo !== null && only !== undefined

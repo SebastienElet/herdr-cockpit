@@ -2,6 +2,7 @@ import type {
   Ci,
   Envelope,
   Forge,
+  Mergeable,
   ObservedReview,
   PullRequestItem,
   Repo,
@@ -57,6 +58,8 @@ interface TicketPullRequest {
   readonly head_sha: Sha;
   readonly ci: Ci;
   readonly review: ReviewDecision;
+  readonly mergeable?: Mergeable | undefined;
+  readonly unresolved_threads?: number | undefined;
 }
 
 interface ClosedTicketPullRequest extends TicketPullRequest {
@@ -80,9 +83,30 @@ interface StateReview {
   readonly head_sha: Sha;
   readonly is_draft: boolean;
   readonly ci: Ci;
+  readonly mergeable?: Mergeable | undefined;
+  readonly unresolved_threads?: number | undefined;
   readonly updated_at: Timestamp;
   readonly run_id: string | null;
   readonly verdict: ObservedReview | null;
+}
+
+interface StateMyPullRequest {
+  readonly work_id: WorkId;
+  readonly forge: Forge;
+  readonly repo: Repo;
+  readonly number: number;
+  readonly title: string;
+  readonly url: string;
+  readonly head_ref: string | null;
+  readonly base_ref: string | null;
+  readonly head_sha: Sha;
+  readonly is_draft: boolean;
+  readonly ci: Ci;
+  readonly review: ReviewDecision;
+  readonly mergeable: Mergeable;
+  readonly unresolved_threads: number;
+  readonly updated_at: Timestamp;
+  readonly run_id: string | null;
 }
 
 interface QueueEntry {
@@ -169,6 +193,7 @@ interface State {
   readonly queue: readonly QueueEntry[];
   readonly tickets: readonly StateTicket[];
   readonly reviews: readonly StateReview[];
+  readonly my_pull_requests?: readonly StateMyPullRequest[];
   readonly runs: readonly RunRow[];
   readonly arbitrator?: ArbitratorStatus;
   readonly interventions: readonly StateIntervention[];
@@ -177,6 +202,11 @@ interface State {
 
 interface Sources {
   readonly listReviews: (
+    repo: Repo,
+    config: EffectiveRepo,
+    io: Io,
+  ) => Promise<Envelope<PullRequestItem>>;
+  readonly listMyPullRequests?: (
     repo: Repo,
     config: EffectiveRepo,
     io: Io,
@@ -211,6 +241,7 @@ export type {
   SourceStatus,
   State,
   StateIntervention,
+  StateMyPullRequest,
   StateReview,
   StateTicket,
   TicketPullRequest,

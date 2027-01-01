@@ -30,8 +30,9 @@ const UNRESOLVED_BRACES = /\{\{|\}\}/u;
 
 const BUILTIN_DEFAULTS: Readonly<Record<PromptKind, string>> = {
   fix: [
-    "Fix pull request #{{pr.number}} in {{repo}} on branch {{branch}} (head {{pr.head_sha}}).",
-    "Failing checks: {{ci.failing_checks}}.",
+    "Fix pull request #{{pr.number}} in {{repo}} on branch {{branch}} (head {{pr.head_sha}}, base {{pr.base_ref}}).",
+    "Detected issues: {{fix.reasons}}.",
+    "CI: {{ci.failing_checks}} | Mergeable: {{pr.mergeable}} | Review: {{pr.review_decision}} | Unresolved threads: {{pr.unresolved_threads}}.",
     "Push a new commit to the PR branch, then write {{result_path}}.",
   ].join("\n"),
   review: [

@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { failed, fakeTool, fixture, ok, repoOf, when } from "./support.ts";
-import { getBitbucket, listBitbucket } from "../../src/reviews/bitbucket.ts";
+import {
+  getBitbucket,
+  listBitbucket,
+  listMineBitbucket,
+} from "../../src/reviews/bitbucket.ts";
 import { captureIo } from "../support.ts";
 import listedPage from "../../fixtures/bkt/pr-list-reviewer.json" with { type: "json" };
 
@@ -30,16 +34,19 @@ describe("Bitbucket review-requested pull requests (shape derived from bkt sourc
     expect(result.items).toMatchObject([
       {
         author: "Alice Example",
+        base_ref: "main",
         ci: "unknown",
         forge: "bitbucket",
         head_sha: FULL,
         is_draft: false,
+        mergeable: "unknown",
         my_review: null,
         number: 7,
         repo: REPO,
         review_decision: "pending",
         state: "open",
         title: "Add the invoice PDF renderer",
+        unresolved_threads: 0,
         updated_at: "2026-12-31T08:03:10.004Z",
         url: "https://bitbucket.org/acme/billing-api/pull-requests/7",
         work_id: "bitbucket:acme/billing-api/pull-requests/7",
@@ -112,8 +119,40 @@ describe("Bitbucket review-requested pull requests (shape derived from bkt sourc
       {
         ci: "unknown",
         closed_at: "2026-12-31T21:10:00.000Z",
+        mergeable: "unknown",
         state: "closed",
+        unresolved_threads: 0,
       },
+    ]);
+  });
+
+  test("lists authored Bitbucket PRs via bkt pr list --mine with safe fallbacks", async () => {
+    const tool = fakeTool([when(["bkt", "pr", "list"], ok(listed)), commit]);
+    const result = await listMineBitbucket(
+      REPO,
+      captureIo({ runTool: tool.runTool }),
+    );
+    expect(result.complete).toBe(true);
+    expect(result.items).toMatchObject([
+      {
+        base_ref: "main",
+        mergeable: "unknown",
+        number: 7,
+        unresolved_threads: 0,
+      },
+    ]);
+    expect(tool.calls[0]).toEqual([
+      "bkt",
+      "pr",
+      "list",
+      "--mine",
+      "--limit",
+      "501",
+      "--workspace",
+      "acme",
+      "--repo",
+      "billing-api",
+      "--json",
     ]);
   });
 });
