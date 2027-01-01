@@ -1,3 +1,4 @@
+import { LockBusyError, withLock } from "../lock.ts";
 import {
   closeSync,
   fsyncSync,
@@ -15,6 +16,7 @@ import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
 const MAX_STATE_BYTES = 786_432;
 const PRIVATE_FILE = 0o600;
 const PRIVATE_DIRECTORY = 0o700;
+const STATE_LOCK_TIMEOUT_SECONDS = 5;
 
 const ajv = new Ajv2020({
   allErrors: false,
@@ -68,5 +70,26 @@ function publish(path: string, state: State): Publication {
   return { bytes, ok: true };
 }
 
-export type { Publication };
-export { publish, readPreviousState };
+type StateLockResult<Value> =
+  | { readonly ok: true; readonly value: Value }
+  | { readonly ok: false; readonly error: string };
+
+async function withStateLock<Value>(
+  lockPath: string,
+  critical: () => Promise<Value> | Value,
+): Promise<StateLockResult<Value>> {
+  try {
+    return {
+      ok: true,
+      value: await withLock(lockPath, STATE_LOCK_TIMEOUT_SECONDS, critical),
+    };
+  } catch (error) {
+    if (error instanceof LockBusyError) {
+      return { error: error.message, ok: false };
+    }
+    throw error;
+  }
+}
+
+export type { Publication, StateLockResult };
+export { publish, readPreviousState, withStateLock };

@@ -5,6 +5,7 @@ interface Paths {
   readonly config: string;
   readonly stateDirectory: string;
   readonly state: string;
+  readonly stateLock: string;
   readonly registry: string;
   readonly lock: string;
 }
@@ -22,6 +23,7 @@ function resolvePaths(environment: Environment = process.env): Paths {
     registry: join(stateDirectory, "registry.sqlite"),
     state: join(stateDirectory, "state.json"),
     stateDirectory,
+    stateLock: join(stateDirectory, "state.lock"),
   };
 }
 

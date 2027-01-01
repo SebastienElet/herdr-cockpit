@@ -1,10 +1,13 @@
 import { EXIT, timestamp } from "../contracts.ts";
 import type { Io, Tool } from "../tool.ts";
 import { checkKey, effectiveConfig, readOverrides } from "./store.ts";
+import { publish, readPreviousState, withStateLock } from "../tick/publish.ts";
 import type { Config } from "../config.ts";
 import type { Database } from "bun:sqlite";
+import type { Paths } from "../paths.ts";
 import { loadConfig } from "../config.ts";
 import { openRegistry } from "../registry.ts";
+import { reprojectOverrides } from "../tick/reproject.ts";
 import { resolvePaths } from "../paths.ts";
 
 const USAGE = `Usage: cockpit-config set <key> <json>
@@ -97,19 +100,53 @@ function dispatch(context: Context, argv: readonly string[]): number {
   }
 }
 
-const main: Tool = (argv, io) => {
+async function reprojectPublishedState(
+  context: Context,
+  paths: Paths,
+): Promise<number> {
+  const locked = await withStateLock(paths.stateLock, () => {
+    const previous = readPreviousState(paths.state);
+    if (previous === null) {
+      return EXIT.ok;
+    }
+    const effective = effectiveConfig(
+      context.config,
+      readOverrides(context.database),
+    );
+    const publication = publish(
+      paths.state,
+      reprojectOverrides(previous, effective),
+    );
+    if (!publication.ok) {
+      context.io.err(`cockpit-config: ${publication.error}\n`);
+      return EXIT.partial;
+    }
+    return EXIT.ok;
+  });
+  if (!locked.ok) {
+    context.io.err(`cockpit-config: ${locked.error}\n`);
+    return EXIT.conflict;
+  }
+  return locked.value;
+}
+
+const main: Tool = async (argv, io) => {
   const paths = resolvePaths(io.env);
   const loaded = loadConfig(paths.config);
   if (!loaded.ok) {
     io.err(`cockpit-config: ${loaded.error}\n`);
-    return Promise.resolve(EXIT.usage);
+    return EXIT.usage;
   }
   const database = openRegistry(paths.registry);
   try {
     const context = { config: loaded.config, database, io };
-    return Promise.resolve(
-      database.transaction(() => dispatch(context, argv)).immediate(),
-    );
+    const code = database
+      .transaction(() => dispatch(context, argv))
+      .immediate();
+    if (code !== EXIT.ok) {
+      return code;
+    }
+    return await reprojectPublishedState(context, paths);
   } finally {
     database.close();
   }
