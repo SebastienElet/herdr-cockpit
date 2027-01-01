@@ -77,11 +77,12 @@ type StateLockResult<Value> =
 async function withStateLock<Value>(
   lockPath: string,
   critical: () => Promise<Value> | Value,
+  timeoutSeconds = STATE_LOCK_TIMEOUT_SECONDS,
 ): Promise<StateLockResult<Value>> {
   try {
     return {
       ok: true,
-      value: await withLock(lockPath, STATE_LOCK_TIMEOUT_SECONDS, critical),
+      value: await withLock(lockPath, timeoutSeconds, critical),
     };
   } catch (error) {
     if (error instanceof LockBusyError) {

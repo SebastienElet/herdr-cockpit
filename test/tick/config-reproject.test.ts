@@ -28,12 +28,14 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { autoDispatch } from "../../src/tick/watch.ts";
 import { captureIo } from "../support.ts";
 import { join } from "node:path";
+import { readOverridesFromRegistry } from "../../src/overrides/store.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
 import { run } from "../../src/cli.ts";
 import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
 import { tick } from "../../src/tick/main.ts";
 import { tmpdir } from "node:os";
 import { withLock } from "../../src/lock.ts";
+import { withStateLock } from "../../src/tick/publish.ts";
 
 const must = <Value>(value: Value | null): Value => {
   if (value === null) {
@@ -473,6 +475,74 @@ describe("cockpit-config instant state.json re-projection", () => {
     });
   });
 
+  test("preserves review launchability when listMyPullRequests failed while listReviews succeeded", async () => {
+    const partialForgeSources = healthySources({
+      listMyPullRequests: (repo) =>
+        Promise.resolve({
+          ...envelope<PullRequestItem>(`forge:${repo}`, []),
+          complete: false,
+          errors: [
+            {
+              code: "source",
+              message: "own PRs failed",
+              source: `forge:${repo}`,
+            },
+          ],
+        }),
+      listTickets: (repo) => Promise.resolve(envelope(`tracker:${repo}`, [])),
+    });
+    const tickIo = captureIo({
+      env: env(),
+      now: () => TICK_NOW,
+      runTool: hcOneActive,
+    });
+    expect(
+      await tick(partialForgeSources)(["once", "--read-only"], tickIo),
+    ).toBe(4);
+    const before = readState();
+    expect(before.sources.repos[WEBAPP]?.forge.ok).toBe(false);
+    expect(before.queue[0]).toMatchObject({
+      kind: "review",
+      launchable: true,
+      wait_reason: null,
+      work_id: workId.githubPullRequest(WEBAPP, 101),
+    });
+
+    expect(await runConfig("set", "repo.acme/webapp.auto_review", "true")).toBe(
+      0,
+    );
+    const after = readState();
+    expect(after.capacity.repos[WEBAPP]?.auto_review).toBe(true);
+    expect(after.queue[0]).toMatchObject({
+      kind: "review",
+      launchable: true,
+      wait_reason: null,
+      work_id: workId.githubPullRequest(WEBAPP, 101),
+    });
+  });
+
+  test("leaves SQLite and state.json untouched when state.lock times out and fails fast on invalid args", async () => {
+    await seedPublishedState();
+    const stateLock = join(stateDir(), "state.lock");
+    const registryPath = join(stateDir(), "registry.sqlite");
+
+    await withLock(stateLock, 10, async () => {
+      const invalidStart = Date.now();
+      expect(await runConfig("set", "repo.acme/webapp.public", "true")).toBe(2);
+      expect(Date.now() - invalidStart).toBeLessThan(1500);
+
+      const immediateBusy = await withStateLock(stateLock, () => "never", 0);
+      expect(immediateBusy.ok).toBe(false);
+
+      expect(await runConfig("set", "paused", "true")).toBe(5);
+    });
+
+    expect(
+      readOverridesFromRegistry(registryPath).get("paused"),
+    ).toBeUndefined();
+    expect(readState().paused).toBe(false);
+  }, 15_000);
+
   test("skips re-projection cleanly when state.json is absent and leaves state.json untouched on invalid args", async () => {
     expect(await runConfig("set", "paused", "true")).toBe(0);
     expect(existsSync(statePath())).toBe(false);
@@ -704,5 +774,68 @@ describe("autoDispatch re-checks live overrides between launches", () => {
       await autoDispatch(sources, captureIo({ env: env(), runTool })),
     ).toBe(1);
     expect(launched).toEqual([workId.githubIssue(WEBAPP, 18)]);
+  });
+
+  test("skips remaining conflicting PR fixes when auto_rebase is disabled mid-loop", async () => {
+    const repo = await initGitRepo(join(home, "webapp"));
+    writeBasicConfig(repo.path);
+    expect(await runConfig("set", "max_active", "4")).toBe(0);
+    expect(await runConfig("set", "repo.acme/webapp.max_active", "4")).toBe(0);
+    expect(await runConfig("set", "repo.acme/webapp.auto_rebase", "true")).toBe(
+      0,
+    );
+
+    const makeConflictingPr = (num: number): PullRequestItem => ({
+      ...makeReview(WEBAPP, num, repo.sha),
+      author: "fixture-me",
+      mergeable: "conflicting",
+      review_decision: "none",
+    });
+    const conflictingPrs: readonly PullRequestItem[] = [
+      makeConflictingPr(301),
+      makeConflictingPr(302),
+    ];
+    const sources: Sources = {
+      getPullRequest: ({ number: prNumber, repo: targetRepo }) =>
+        Promise.resolve(
+          envelope(
+            `forge:${targetRepo}`,
+            conflictingPrs.filter((pr) => pr.number === prNumber),
+          ),
+        ),
+      listMyPullRequests: (targetRepo) =>
+        Promise.resolve(
+          envelope(
+            `forge:${targetRepo}`,
+            targetRepo === WEBAPP ? conflictingPrs : [],
+          ),
+        ),
+      listReviews: (targetRepo) =>
+        Promise.resolve(envelope(`forge:${targetRepo}`, [])),
+      listTickets: (targetRepo) =>
+        Promise.resolve(envelope(`tracker:${targetRepo}`, [])),
+    };
+
+    const { launched, runTool } = makeLaunchTool(
+      repo.path,
+      async (_id, seq) => {
+        if (seq === 1) {
+          expect(
+            await runConfig("set", "repo.acme/webapp.auto_rebase", "false"),
+          ).toBe(0);
+        }
+      },
+    );
+    expect(
+      await tick(sources)(
+        ["once", "--read-only"],
+        captureIo({ env: env(), now: () => TICK_NOW, runTool }),
+      ),
+    ).toBe(0);
+
+    expect(
+      await autoDispatch(sources, captureIo({ env: env(), runTool })),
+    ).toBe(1);
+    expect(launched).toEqual([workId.githubPullRequest(WEBAPP, 301)]);
   });
 });

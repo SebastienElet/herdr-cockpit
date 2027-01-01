@@ -59,11 +59,22 @@ function fixSinceFor(
   return previous.generated_at;
 }
 
+function sourceOkForEntry(entry: QueueEntry, previous: State): boolean {
+  if (!previous.paused) {
+    return entry.wait_reason !== "Source indisponible";
+  }
+  const repoSources = previous.sources.repos[entry.repo];
+  return entry.kind === "ticket"
+    ? (repoSources?.tracker.ok ?? false)
+    : (repoSources?.forge.ok ?? false);
+}
+
 function candidateForEntry(
   entry: QueueEntry,
   previous: State,
   index: StateIndex,
 ): Candidate {
+  const sourceOk = sourceOkForEntry(entry, previous);
   if (entry.kind === "ticket") {
     const ticket = index.tickets.get(entry.work_id);
     return {
@@ -71,7 +82,7 @@ function candidateForEntry(
       priority: ticket?.priority ?? null,
       repo: entry.repo,
       since: ticket?.updated_at ?? previous.generated_at,
-      source_ok: previous.sources.repos[entry.repo]?.tracker.ok ?? false,
+      source_ok: sourceOk,
       title: entry.title,
       work_id: entry.work_id,
     };
@@ -83,7 +94,7 @@ function candidateForEntry(
       priority: null,
       repo: entry.repo,
       since: review?.updated_at ?? previous.generated_at,
-      source_ok: previous.sources.repos[entry.repo]?.forge.ok ?? false,
+      source_ok: sourceOk,
       title: entry.title,
       work_id: entry.work_id,
     };
@@ -93,7 +104,7 @@ function candidateForEntry(
     priority: null,
     repo: entry.repo,
     since: fixSinceFor(entry, previous, index),
-    source_ok: previous.sources.repos[entry.repo]?.forge.ok ?? false,
+    source_ok: sourceOk,
     title: entry.title,
     work_id: entry.work_id,
   };
