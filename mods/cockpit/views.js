@@ -17,6 +17,7 @@ import {
   formatBodyText,
   formatInterventionTitle,
   hasDatedSource,
+  interventionBadgeLabel,
   isLostRun,
   isPrFixable,
   isRedundantRunBody,
@@ -961,7 +962,139 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
     );
 }
 
+function renderPruneFailureRow(t, item, ui, handlers) {
+  const rowId = `int-${item.fingerprint}`;
+  const prune = item.pruneFailure;
+  const canOpen = Boolean(item.canOpenFolder);
+  const isDismissing = ui.busyAction === `dismiss:${item.fingerprint}`;
+  const hovered = ui.hoveredRow === rowId;
+  const anyBusy = Boolean(ui.busyAction);
+  const actionBusyReason = anyBusy ? "Action en cours" : null;
+  const titleText = formatInterventionTitle(item, null);
+  const rowBg = isDismissing ? t.selected : hovered ? t.hover : t.surface;
+
+  const headerRow = h_flex()
+    .px(12)
+    .pt(9)
+    .pb(6)
+    .gap(10)
+    .items_center()
+    .when(canOpen, (row) =>
+      row
+        .cursor_pointer()
+        .on_click((_e, cx) => handlers.openFolder(prune.path, cx)),
+    )
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(3)
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .text_size(12.5)
+            .font_medium()
+            .text_color(t.foreground)
+            .child(titleText),
+        )
+        .when(Boolean(item.repo), (el) =>
+          el.child(
+            div()
+              .text_size(11.5)
+              .text_color(t.dim)
+              .truncate()
+              .child(shortRepo(item.repo)),
+          ),
+        ),
+    )
+    .child(
+      h_flex()
+        .gap(8)
+        .flex_none()
+        .items_center()
+        .child(
+          div()
+            .text_size(11)
+            .text_color(t.dim)
+            .child(formatAge(item.observed_at, ui.nowMs)),
+        )
+        .child(statusDot(t.blocked)),
+    );
+
+  let openButton = actionButton(
+    t,
+    `open-wt-${item.fingerprint}`,
+    "Ouvrir le dossier",
+    !canOpen,
+    (cx) => handlers.openFolder(prune.path, cx),
+    true,
+    canOpen ? null : "Chemin du worktree indisponible",
+  );
+  if (canOpen) {
+    openButton = openButton.tooltip(`Ouvrir ${prune.path}`);
+  }
+
+  let dismissButton = actionButton(
+    t,
+    `dismiss-${item.fingerprint}`,
+    isDismissing ? "Masquage…" : "Masquer",
+    anyBusy,
+    (cx) => handlers.dismissPruneFailure(item, cx),
+    false,
+    actionBusyReason,
+  );
+  if (!anyBusy) {
+    dismissButton = dismissButton.tooltip(
+      "Masquer cette alerte sans supprimer le worktree",
+    );
+  }
+
+  return v_flex()
+    .id(rowId)
+    .bg(rowBg)
+    .on_hover((on, cx) => handlers.setHoveredRow(rowId, on, cx))
+    .child(headerRow)
+    .child(
+      v_flex()
+        .id(`body-${item.fingerprint}`)
+        .w_full()
+        .min_w(0)
+        .px(12)
+        .pb(8)
+        .gap(4)
+        .child(
+          div()
+            .text_size(11.5)
+            .line_height(1.42)
+            .text_color(t.foreground)
+            .child(prune.reason),
+        )
+        .child(
+          div()
+            .text_size(11)
+            .line_height(1.35)
+            .text_color(t.dim)
+            .child(prune.path),
+        ),
+    )
+    .child(
+      h_flex()
+        .px(12)
+        .pb(10)
+        .gap(5)
+        .flex_wrap()
+        .items_center()
+        .child(openButton)
+        .child(dismissButton),
+    );
+}
+
 function renderAgentInterventionRow(t, vm, item, ui, handlers) {
+  if (item.pruneFailure) {
+    return renderPruneFailureRow(t, item, ui, handlers);
+  }
   const rowId = `int-${item.fingerprint}`;
   const canFocus = Boolean(
     item.terminal_id && !vm.hcDown && !item.terminalMissing,
@@ -975,7 +1108,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
   const actionBusyReason = anyBusy ? "Action en cours" : null;
   const closeReason = closeActionBlockReason(vm, ui.busyAction);
   const draftEmpty = ui.replyDraft.trim().length === 0;
-  const keyText = item.terminal_id ?? "hc";
+  const keyText = interventionBadgeLabel(item);
   const titleText = formatInterventionTitle(item, keyText);
   const bodyText = isRedundantRunBody(item) ? "" : formatBodyText(item.body);
   const showBody = bodyText.length > 0;
@@ -1065,7 +1198,9 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
             .gap(7)
             .items_center()
             .min_w(0)
-            .child(pill(t, keyText, t.muted, t.raised))
+            .when(Boolean(keyText), (row) =>
+              row.child(pill(t, keyText, t.muted, t.raised)),
+            )
             .child(
               div()
                 .flex_1()

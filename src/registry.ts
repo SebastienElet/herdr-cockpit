@@ -2,7 +2,7 @@ import { Database, SQLiteError } from "bun:sqlite";
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 const BUSY_TIMEOUT_MS = 5000;
 const PRIVATE_FILE = 0o600;
 const PRIVATE_DIRECTORY = 0o700;
@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS prune_failures (
   repo TEXT NOT NULL,
   work_key TEXT NOT NULL,
   reason TEXT NOT NULL,
-  failed_at TEXT NOT NULL
+  failed_at TEXT NOT NULL,
+  dismissed_fingerprint TEXT
 ) STRICT;
 CREATE TABLE IF NOT EXISTS auto_merges (
   work_key TEXT PRIMARY KEY,
@@ -112,6 +113,14 @@ function migrate(database: Database): void {
   database
     .transaction(() => {
       database.run(SCHEMA);
+      const columns = database
+        .query<{ name: string }, []>("PRAGMA table_info(prune_failures)")
+        .all();
+      if (!columns.some((column) => column.name === "dismissed_fingerprint")) {
+        database.run(
+          "ALTER TABLE prune_failures ADD COLUMN dismissed_fingerprint TEXT",
+        );
+      }
       database.run(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     })
     .immediate();

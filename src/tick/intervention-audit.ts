@@ -32,7 +32,7 @@ interface InterventionAuditBase {
   readonly fingerprint: string;
   readonly repo: Repo | null;
   readonly runId: string | null;
-  readonly terminalId: string;
+  readonly terminalId: string | null;
   readonly workId: WorkId | null;
 }
 
@@ -44,6 +44,10 @@ type InterventionAuditInput =
   | (InterventionAuditBase & {
       readonly event: "intervention_closed";
       readonly state: "abandoned" | "to_resume";
+    })
+  | (InterventionAuditBase & {
+      readonly event: "intervention_dismissed";
+      readonly state: "dismissed";
     })
   | (InterventionAuditBase & {
       readonly event: "intervention_interrupted";
@@ -84,10 +88,9 @@ interface DetectResumedInput {
 }
 
 function resolveHome(environment: Environment): string | null {
-  if (environment.HOME !== undefined) {
-    return environment.HOME === "" ? null : environment.HOME;
-  }
-  return expandHome("~", environment);
+  return environment.HOME === undefined
+    ? expandHome("~", environment)
+    : environment.HOME || null;
 }
 
 function hashFile(path: string): string | null {
@@ -167,14 +170,10 @@ function appendInterventionAudit(
   target: AuditTarget,
   input: InterventionAuditInput,
 ): void {
-  const harnessFingerprint = readHarnessFingerprint(target.environment);
+  const detail = buildDetail(input, readHarnessFingerprint(target.environment));
   appendAudit(
     target.stateDirectory,
-    {
-      detail: buildDetail(input, harnessFingerprint),
-      event: input.event,
-      repo: input.repo,
-    },
+    { detail, event: input.event, repo: input.repo },
     target.now,
   );
 }

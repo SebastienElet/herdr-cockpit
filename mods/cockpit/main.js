@@ -460,6 +460,71 @@ export default class Cockpit extends View {
     exec("open", [promptPath], { timeout: 5_000 }).catch(() => null);
   }
 
+  openFolder(folderPath, cx) {
+    if (
+      this.closed ||
+      checking() ||
+      typeof folderPath !== "string" ||
+      !folderPath.startsWith("/")
+    ) {
+      return;
+    }
+    this.actionNotice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const res = await exec("open", [folderPath], { timeout: 5_000 });
+        if (res.code !== 0 && !this.closed) {
+          this.setNotice(
+            "error",
+            res.stderr || res.stdout || `Impossible d'ouvrir ${folderPath}`,
+          );
+          cx.notify();
+        }
+      } catch (err) {
+        if (!this.closed) {
+          this.setNotice("error", err?.message ?? String(err));
+          cx.notify();
+        }
+      }
+    });
+  }
+
+  dismissPruneFailure(item, cx) {
+    if (this.closed || checking() || this.busyAction || !item?.fingerprint) {
+      return;
+    }
+    this.busyAction = `dismiss:${item.fingerprint}`;
+    this.actionNotice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const res = await exec(
+          "cockpit-tick",
+          ["dismiss", "--fingerprint", item.fingerprint],
+          { timeout: ACTION_TIMEOUT_MS },
+        );
+        if (res.code !== 0) {
+          this.setNotice(
+            res.code === 5 || res.code === 6 ? "warn" : "error",
+            res.stderr || res.stdout || `cockpit-tick dismiss code ${res.code}`,
+          );
+          if (res.code === 5) {
+            await exec("cockpit-tick", ["once", "--read-only", "--json"], {
+              timeout: REFRESH_TIMEOUT_MS,
+            }).catch(() => null);
+          }
+        }
+      } catch (err) {
+        this.setNotice("error", err?.message ?? String(err));
+      } finally {
+        this.busyAction = null;
+        await this.readStateOnce();
+        if (!this.closed) cx.notify();
+      }
+    });
+  }
+
   openReplyComposer(fp, cx, restoreDraft = false, prefill = "") {
     if (this.replyingFp === fp) return;
     const vm = buildViewModel(
@@ -1141,6 +1206,9 @@ export default class Cockpit extends View {
       submitReply: (item, retry, nextCx) =>
         this.submitReply(item, retry, nextCx),
       interruptTerminal: (item, nextCx) => this.interruptTerminal(item, nextCx),
+      openFolder: (folderPath, nextCx) => this.openFolder(folderPath, nextCx),
+      dismissPruneFailure: (item, nextCx) =>
+        this.dismissPruneFailure(item, nextCx),
       closeRun: (terminalId, fp, nextCx, state = "abandoned") =>
         this.closeRun(terminalId, fp, nextCx, state),
       closeDrawer: (nextCx) => {

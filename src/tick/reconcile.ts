@@ -6,6 +6,11 @@ import {
 } from "../wt/prune-store.ts";
 import type { Timestamp, WorkId } from "../contracts.ts";
 import { buildCloseEvidence, reconcileRun } from "./lifecycle.ts";
+import {
+  isPruneFailureDismissed,
+  pruneFailureFingerprint,
+  readDismissedPruneFingerprints,
+} from "../wt/prune-dismiss.ts";
 import type { ArbitrationNote } from "./interventions.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
@@ -110,7 +115,7 @@ async function reconcilePruneFailures(
   if (!options.readOnly && stale.length > 0) {
     await purgeStalePruneFailures(paths, stale);
   }
-  return active;
+  return active.filter((row) => !isPruneFailureDismissed(row));
 }
 
 async function reconcileLocked(
@@ -188,7 +193,26 @@ async function reconcileOpenRuns(
   return { ...locked, pruneFailures };
 }
 
+function filterUndismissedPruneFailures(
+  failures: readonly PruneFailureRow[],
+  registryPath: string,
+): readonly PruneFailureRow[] {
+  if (failures.length === 0) {
+    return failures;
+  }
+  const dismissed = readDismissedPruneFingerprints(registryPath);
+  if (dismissed.size === 0) {
+    return failures;
+  }
+  return failures.filter(
+    (failure) =>
+      !dismissed.has(
+        pruneFailureFingerprint(failure.canonical_path, failure.reason),
+      ),
+  );
+}
+
 export type { ReconcileOutcome };
 export { readRegistry } from "./runs.ts";
 export { recordResumedInterventions } from "./intervention-audit.ts";
-export { reconcileOpenRuns };
+export { filterUndismissedPruneFailures, reconcileOpenRuns };

@@ -10,6 +10,7 @@ import {
   readOverridesFromRegistry,
 } from "../overrides/store.ts";
 import {
+  filterUndismissedPruneFailures,
   readRegistry,
   reconcileOpenRuns,
   recordResumedInterventions,
@@ -130,6 +131,10 @@ function projectAndPublishLocked(
       input.config,
       readOverridesFromRegistry(input.paths.registry),
     );
+    const visiblePruneFailures = filterUndismissedPruneFailures(
+      input.reconciled.pruneFailures,
+      input.paths.registry,
+    );
     const previous = readPreviousState(input.paths.state);
     const now = input.io.now();
     const state = projectTickState({
@@ -137,7 +142,7 @@ function projectAndPublishLocked(
       deliveries: input.registry.deliveries,
       now,
       previous,
-      reconciled: input.reconciled,
+      reconciled: { ...input.reconciled, pruneFailures: visiblePruneFailures },
       snapshot: { ...input.snapshot, config: latestConfig },
       stateDirectory: input.paths.stateDirectory,
     });

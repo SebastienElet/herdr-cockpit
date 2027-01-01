@@ -1,6 +1,6 @@
 import { EXIT, parseRepo, parseSha, workId } from "../contracts.ts";
 import type { Sha, WorkId } from "../contracts.ts";
-import { runClose, runInterrupt, runReply } from "./actions.ts";
+import { runClose, runDismiss, runInterrupt, runReply } from "./actions.ts";
 import type { Io } from "../tool.ts";
 import type { Sources } from "./types.ts";
 import { dispatchArbitrate } from "../arbitrate/dispatch.ts";
@@ -12,6 +12,7 @@ const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
        cockpit-tick launch --kind <ticket|review> --id <work_id> [--template <name>] [--if-updated-at <ts> | --if-sha <sha>] [--space <id>] [--tab <id>] [--branch <b>]
        cockpit-tick fix --id <pr_work_id> --if-sha <sha> [--template <name>] [--space <id>] [--tab <id>] [--branch <b>]
        cockpit-tick close --terminal <t> --fingerprint <fp> [--state <abandoned|to_resume>]
+       cockpit-tick dismiss --fingerprint <fp>
        cockpit-tick reply --id <item_id> --terminal <t> --fingerprint <fp> --answer <text> [--confirm-retry]
        cockpit-tick interrupt --terminal <t> --fingerprint <fp>
        cockpit-tick arbitrate --repo <owner/name> --mode <prepare|full_auto> [--template <name>] [--space <id>] [--tab <id>]
@@ -43,6 +44,7 @@ const FIX_VALUE_FLAGS = new Set([
   "--branch",
 ]);
 const CLOSE_VALUE_FLAGS = new Set(["--terminal", "--fingerprint", "--state"]);
+const DISMISS_VALUE_FLAGS = new Set(["--fingerprint"]);
 const REPLY_VALUE_FLAGS = new Set([
   "--id",
   "--terminal",
@@ -185,6 +187,16 @@ function dispatchClose(flags: readonly string[], io: Io): Promise<number> {
   return runClose({ fingerprint, state: rawState, terminal }, io);
 }
 
+function dispatchDismiss(flags: readonly string[], io: Io): Promise<number> {
+  const parsed = parseFlags(flags, DISMISS_VALUE_FLAGS);
+  const fingerprint = parsed?.get("--fingerprint") ?? "";
+  if (parsed === null || fingerprint === "") {
+    io.err(ACTIONS_USAGE);
+    return Promise.resolve(EXIT.usage);
+  }
+  return runDismiss({ fingerprint }, io);
+}
+
 function dispatchReply(flags: readonly string[], io: Io): Promise<number> {
   const parsed = parseFlags(flags, REPLY_VALUE_FLAGS, REPLY_BOOL_FLAGS);
   const itemId = parsed?.get("--id") ?? "";
@@ -256,6 +268,9 @@ function dispatchTickAction(
   }
   if (verb === "close") {
     return dispatchClose(flags, io);
+  }
+  if (verb === "dismiss") {
+    return dispatchDismiss(flags, io);
   }
   if (verb === "reply") {
     return dispatchReply(flags, io);

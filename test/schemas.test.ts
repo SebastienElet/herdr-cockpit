@@ -425,6 +425,59 @@ describe("state.json schema", () => {
       }),
     ).toBe(false);
   });
+
+  test("accepts optional interventions[].prune_failure object or null and rejects malformed payloads", () => {
+    const [baseIntervention] = stateFixture.interventions;
+    const withPruneFailure = {
+      ...stateFixture,
+      interventions: [
+        {
+          ...baseIntervention,
+          prune_failure: {
+            path: "/Users/tester/.herdr/worktrees/webapp/issue-47",
+            reason: "fatal: Directory not empty",
+          },
+          terminal_id: null,
+        },
+        {
+          ...baseIntervention,
+          fingerprint: "1111111111111111",
+          prune_failure: null,
+        },
+      ],
+    };
+    expect(
+      validateState(withPruneFailure),
+      JSON.stringify(validateState.errors),
+    ).toBe(true);
+
+    expect(
+      validateState({
+        ...stateFixture,
+        interventions: [
+          {
+            ...baseIntervention,
+            prune_failure: { path: "", reason: "fatal: failed" },
+          },
+        ],
+      }),
+    ).toBe(false);
+
+    expect(
+      validateState({
+        ...stateFixture,
+        interventions: [
+          {
+            ...baseIntervention,
+            prune_failure: {
+              path: "/tmp/wt",
+              reason: "x".repeat(2001),
+            },
+          },
+        ],
+      }),
+    ).toBe(false);
+  });
 });
 
 describe("verdicts/<run_id>.json schema", () => {
