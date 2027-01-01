@@ -178,15 +178,81 @@ declare module "*/mods/cockpit/model.js" {
     ]
   ): StateRecord | null;
 
+  interface QueueEntryDisplay {
+    readonly autoReady: boolean;
+    readonly blocked: boolean;
+    readonly blockedAttention: boolean;
+    readonly kindLabel: string;
+    readonly manualReason: string | null;
+    readonly modeLabel: string;
+    readonly subtitle: string;
+    readonly tooltip: string;
+  }
+
   function resolveQueueLaunch(
     vm: StateRecord | null,
     entry: StateRecord,
     locale?: string | null,
   ): {
-    readonly kind: string;
+    readonly kind: string | null;
     readonly target: StateRecord | null;
+    readonly blockAttention?: boolean;
+    readonly blockCode?: string | null;
     readonly blockReason: string | null;
   };
+
+  function queueFixHasCodexFindings(
+    state: StateRecord | null | undefined,
+    entry: StateRecord | null | undefined,
+  ): boolean;
+
+  function isCodexOnlyFix(
+    state: StateRecord | null | undefined,
+    entry: StateRecord | null | undefined,
+  ): boolean;
+
+  function queueEntryKindLabel(
+    state: StateRecord | null | undefined,
+    entry: StateRecord | null | undefined,
+    locale?: string | null,
+  ): string;
+
+  function isQueueEntryAutoAllowed(
+    state: StateRecord | null | undefined,
+    entry: StateRecord | null | undefined,
+  ): boolean;
+
+  function launchManualReason(
+    state: StateRecord | null | undefined,
+    spec: Readonly<{
+      readonly kind: string | null | undefined;
+      readonly repo: string | null | undefined;
+      readonly typeCode?: string | null | undefined;
+    }>,
+    locale?: string | null,
+  ): string | null;
+
+  function queueManualReason(
+    state: StateRecord | null | undefined,
+    entry: StateRecord | null | undefined,
+    locale?: string | null,
+  ): string | null;
+
+  function describeQueueEntry(
+    ...args: readonly [
+      vm: StateRecord | null | undefined,
+      entry: StateRecord | null | undefined,
+      resolved:
+        | Readonly<{
+            readonly blockAttention?: boolean | undefined;
+            readonly blockReason?: string | null | undefined;
+          }>
+        | null
+        | undefined,
+      busyConfig?: string | null,
+      locale?: string | null,
+    ]
+  ): QueueEntryDisplay;
 
   function pickNextFocusTarget(
     vm: StateRecord | null,
@@ -348,6 +414,7 @@ declare module "*/mods/cockpit/model.js" {
     clearInterventionDraft,
     createLaunchDrawer,
     defaultProductConfirmNote,
+    describeQueueEntry,
     formatAge,
     formatAgentInterventionTitle,
     formatTriageError,
@@ -355,7 +422,10 @@ declare module "*/mods/cockpit/model.js" {
     hasInterventionDraft,
     interventionBadgeLabel,
     isActiveInterventionFingerprint,
+    isCodexOnlyFix,
+    isQueueEntryAutoAllowed,
     launchConfirmLabel,
+    launchManualReason,
     mergeDeliveryState,
     parsePromptPreviewOutput,
     parseState,
@@ -367,6 +437,9 @@ declare module "*/mods/cockpit/model.js" {
     pruneInterventionDrafts,
     pruneResolvedTriage,
     pruneTriageErrors,
+    queueEntryKindLabel,
+    queueFixHasCodexFindings,
+    queueManualReason,
     resolveInterventionDraft,
     resolveQueueLaunch,
     setInterventionDraft,

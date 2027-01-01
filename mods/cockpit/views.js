@@ -4,12 +4,7 @@ import {
   renderFeedbackInlineForm,
   renderFeedbackSection,
 } from "./views-feedback.js";
-import {
-  DEFAULT_LOCALE,
-  formatQueueWait,
-  getCategoryMeta,
-  msg,
-} from "./i18n.js";
+import { DEFAULT_LOCALE, getCategoryMeta, msg } from "./i18n.js";
 import {
   CATEGORY_META,
   CATEGORY_ORDER,
@@ -22,6 +17,7 @@ import {
   arbitrateBlockDetail,
   cleanText,
   closeActionBlockReason,
+  describeQueueEntry,
   effectiveTicketPr,
   extractProductContext,
   findActiveRun,
@@ -2025,7 +2021,7 @@ export function renderArbitrerTab(t, vm, ui, handlers) {
 
 export function renderFileTab(t, vm, ui, handlers) {
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
-  const { capacity, queue } = vm.state;
+  const { queue } = vm.state;
   const busyCfg = Boolean(ui.busyConfig);
 
   return v_flex()
@@ -2051,37 +2047,14 @@ export function renderFileTab(t, vm, ui, handlers) {
                 const rowId = `q-${entry.rank}-${entry.work_id}`;
                 const resolved = resolveQueueLaunch(vm, entry, locale);
                 const manualBlock = resolved.blockReason;
-                const manualBlockAttention =
-                  Boolean(manualBlock) && Boolean(resolved.blockAttention);
-                const repoCap = capacity?.repos?.[entry.repo];
-                const autoOff =
-                  entry.kind === "review"
-                    ? repoCap?.public
-                      ? msg(locale, "queue.autoReviewLocked")
-                      : !repoCap?.auto_review
-                        ? msg(locale, "queue.autoReviewOff")
-                        : null
-                    : entry.kind === "ticket" && !repoCap?.auto_tickets
-                      ? msg(locale, "queue.autoTicketsOff")
-                      : null;
+                const display = describeQueueEntry(
+                  vm,
+                  entry,
+                  resolved,
+                  ui.busyConfig,
+                  locale,
+                );
                 const pendingPin = ui.busyConfig === `cfg:pin:${entry.work_id}`;
-                const statusText = manualBlock
-                  ? msg(locale, "queue.launchDisabled", { reason: manualBlock })
-                  : vm.state.paused
-                    ? msg(locale, "queue.autoPaused")
-                    : autoOff
-                      ? autoOff
-                      : !entry.launchable
-                        ? entry.wait?.code === "paused" &&
-                          ui.busyConfig === "cfg:paused"
-                          ? msg(locale, "header.confirming")
-                          : formatQueueWait(entry, locale)
-                        : msg(locale, "queue.readyAuto");
-                const autoReady =
-                  !manualBlock &&
-                  !vm.state.paused &&
-                  !autoOff &&
-                  entry.launchable;
                 const hovered = ui.hoveredRow === rowId;
                 const expanded =
                   ui.drawer?.workId === entry.work_id ||
@@ -2127,10 +2100,10 @@ export function renderFileTab(t, vm, ui, handlers) {
                         div()
                           .text_size(11.5)
                           .text_color(
-                            manualBlockAttention ? t.blocked : t.muted,
+                            display.blockedAttention ? t.blocked : t.muted,
                           )
                           .truncate()
-                          .child(`${shortRepo(entry.repo)} · ${statusText}`),
+                          .child(display.subtitle),
                       ),
                   )
                   .child(
@@ -2140,12 +2113,12 @@ export function renderFileTab(t, vm, ui, handlers) {
                       .when(showActions, (el) => el.opacity(0))
                       .child(
                         statusDot(
-                          manualBlockAttention
+                          display.blockedAttention
                             ? t.blocked
-                            : autoReady
+                            : display.autoReady
                               ? t.muted
                               : t.dim,
-                          statusText,
+                          display.tooltip,
                         ),
                       ),
                   )
