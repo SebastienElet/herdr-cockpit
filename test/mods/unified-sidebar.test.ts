@@ -1,0 +1,824 @@
+import {
+  buildSidebarViewModel,
+  isSidebarMode,
+  normalizeSearchText,
+  resolveWorkItemClickAction,
+} from "../../mods/cockpit/unified-sidebar-model.js";
+import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { readFileSync } from "node:fs";
+
+const REPO_ROOT = join(import.meta.dir, "..", "..");
+const NOW_MS = Date.parse("2026-12-31T22:31:00Z");
+
+type ReadonlyDict = Readonly<Record<string, unknown>>;
+
+function makeSpace(overrides: ReadonlyDict = {}): ReadonlyDict {
+  return {
+    active: false,
+    branch: "main",
+    folder: "/Users/tester/Code/herdr-cockpit",
+    id: "sp-1",
+    index: 0,
+    machine: null,
+    name: "herdr-cockpit",
+    named: true,
+    status: null,
+    tabs: [],
+    ...overrides,
+  };
+}
+
+function makeAgent(overrides: ReadonlyDict = {}): ReadonlyDict {
+  return {
+    address: "t1",
+    app: "claude-code",
+    focused: false,
+    pane: "p1",
+    pane_name: null,
+    pinned: false,
+    program: { agent: true, key: "claude", name: "Claude Code" },
+    seq: 1,
+    since: NOW_MS - 60 * 60 * 1000,
+    space: "sp-1",
+    space_name: "herdr-cockpit",
+    status: "working",
+    tab: "tab-1",
+    tab_index: 1,
+    tab_name: "1",
+    title: "Working",
+    ...overrides,
+  };
+}
+
+function makeBaseState(overrides: ReadonlyDict = {}): ReadonlyDict {
+  return {
+    capacity: { active: 3, max_active: 3, repos: {} },
+    errors: [],
+    generated_at: "2026-12-31T22:30:00Z",
+    interventions: [],
+    my_pull_requests: [],
+    paused: false,
+    queue: [],
+    reviews: [],
+    runs: [],
+    sources: {
+      hc: {
+        complete: true,
+        error: null,
+        observed_at: "2026-12-31T22:29:58Z",
+        ok: true,
+      },
+      inbox: {
+        complete: true,
+        error: null,
+        observed_at: "2026-12-31T22:29:58Z",
+        ok: true,
+      },
+      repos: {},
+    },
+    tickets: [],
+    v: 1,
+    ...overrides,
+  };
+}
+
+function buildV21FixtureInput(): Readonly<{
+  readonly state: ReadonlyDict;
+  readonly spaces: readonly ReadonlyDict[];
+  readonly agents: readonly ReadonlyDict[];
+  readonly terminals: readonly ReadonlyDict[];
+}> {
+  const state = makeBaseState({
+    interventions: [
+      {
+        body: "Should we keep the legacy keybinding?",
+        category: "human_action",
+        delivery: "pending",
+        fingerprint: "fp-wait-1",
+        observed_at: "2026-12-31T22:16:00Z",
+        origin: "agent",
+        repo: "SebastienElet/herdr-cockpit",
+        terminal_id: "t-wait",
+        title: "#42 Confirm fallback keybinding",
+      },
+    ],
+    my_pull_requests: [
+      {
+        base_ref: "main",
+        ci: "fail",
+        codex_review: "findings",
+        forge: "github",
+        head_ref: "issue-48",
+        head_sha: "abc1234",
+        is_draft: false,
+        mergeable: "mergeable",
+        number: 88,
+        repo: "SebastienElet/herdr-cockpit",
+        review: "changes-needed",
+        run_id: "run-fix-48",
+        title: "Merge ticket and fix entries",
+        unresolved_threads: 1,
+        updated_at: "2026-12-31T22:20:00Z",
+        url: "https://github.com/SebastienElet/herdr-cockpit/pull/88",
+        work_id: "github:SebastienElet/herdr-cockpit/pull/88",
+      },
+    ],
+    runs: [
+      {
+        attempt: 1,
+        kind: "ticket",
+        repo: "SebastienElet/herdr-cockpit",
+        run_id: "run-wait-42",
+        started_at: "2026-12-31T21:50:00Z",
+        state: "active",
+        terminal_id: "t-wait",
+        updated_at: "2026-12-31T22:16:00Z",
+        work_id: "github:SebastienElet/herdr-cockpit/issues/42",
+      },
+      {
+        attempt: 1,
+        kind: "ticket",
+        repo: "SebastienElet/herdr-cockpit",
+        run_id: "run-46",
+        started_at: "2026-12-31T21:31:00Z",
+        state: "active",
+        terminal_id: "t-46",
+        updated_at: "2026-12-31T22:29:00Z",
+        work_id: "github:SebastienElet/herdr-cockpit/issues/46",
+      },
+      {
+        attempt: 1,
+        kind: "ticket",
+        repo: "SebastienElet/herdr-cockpit",
+        run_id: "run-48-initial",
+        started_at: "2026-12-31T20:30:00Z",
+        state: "finished",
+        terminal_id: "t-48-old",
+        updated_at: "2026-12-31T21:00:00Z",
+        work_id: "github:SebastienElet/herdr-cockpit/issues/48",
+      },
+      {
+        attempt: 2,
+        kind: "fix",
+        repo: "SebastienElet/herdr-cockpit",
+        run_id: "run-fix-48",
+        started_at: "2026-12-31T22:11:00Z",
+        state: "active",
+        terminal_id: "t-fix-48",
+        updated_at: "2026-12-31T22:28:00Z",
+        work_id: "github:SebastienElet/herdr-cockpit/pull/88",
+      },
+      {
+        attempt: 1,
+        kind: "ticket",
+        repo: "SebastienElet/pollen",
+        run_id: "run-pollen-12",
+        started_at: "2026-12-31T22:01:00Z",
+        state: "active",
+        terminal_id: "t-pollen",
+        updated_at: "2026-12-31T22:29:00Z",
+        work_id: "github:SebastienElet/pollen/issues/12",
+      },
+      {
+        attempt: 1,
+        kind: "ticket",
+        repo: "SebastienElet/dotfiles",
+        run_id: "run-done-7",
+        started_at: "2026-12-31T19:00:00Z",
+        state: "finished",
+        terminal_id: "t-done",
+        updated_at: "2026-12-31T21:01:00Z",
+        work_id: "github:SebastienElet/dotfiles/issues/7",
+      },
+    ],
+    tickets: [
+      {
+        key: "#42",
+        pr: null,
+        priority: "high",
+        repo: "SebastienElet/herdr-cockpit",
+        run_id: "run-wait-42",
+        state: "started",
+        title: "Clarifier les raccourcis",
+        updated_at: "2026-12-31T22:16:00Z",
+        url: "https://github.com/SebastienElet/herdr-cockpit/issues/42",
+        work_id: "github:SebastienElet/herdr-cockpit/issues/42",
+      },
+      {
+        key: "#46",
+        pr: null,
+        priority: "medium",
+        repo: "SebastienElet/herdr-cockpit",
+        run_id: "run-46",
+        state: "started",
+        title: "Statut des corrections",
+        updated_at: "2026-12-31T22:29:00Z",
+        url: "https://github.com/SebastienElet/herdr-cockpit/issues/46",
+        work_id: "github:SebastienElet/herdr-cockpit/issues/46",
+      },
+      {
+        key: "#48",
+        pr: {
+          ci: "fail",
+          head_sha: "abc1234",
+          mergeable: "mergeable",
+          number: 88,
+          review: "changes-needed",
+          state: "open",
+          unresolved_threads: 1,
+          url: "https://github.com/SebastienElet/herdr-cockpit/pull/88",
+        },
+        priority: "medium",
+        repo: "SebastienElet/herdr-cockpit",
+        run_id: "run-48-initial",
+        state: "started",
+        title: "Regrouper ticket et correctif",
+        updated_at: "2026-12-31T22:28:00Z",
+        url: "https://github.com/SebastienElet/herdr-cockpit/issues/48",
+        work_id: "github:SebastienElet/herdr-cockpit/issues/48",
+      },
+      {
+        key: "#12",
+        pr: null,
+        priority: "low",
+        repo: "SebastienElet/pollen",
+        run_id: "run-pollen-12",
+        state: "started",
+        title: "Indexer les notes",
+        updated_at: "2026-12-31T22:29:00Z",
+        url: "https://github.com/SebastienElet/pollen/issues/12",
+        work_id: "github:SebastienElet/pollen/issues/12",
+      },
+      {
+        key: "#7",
+        pr: {
+          ci: "pass",
+          head_sha: "def5678",
+          mergeable: "mergeable",
+          number: 19,
+          review: "approved",
+          state: "open",
+          unresolved_threads: 0,
+          url: "https://github.com/SebastienElet/dotfiles/pull/19",
+        },
+        priority: "low",
+        repo: "SebastienElet/dotfiles",
+        run_id: "run-done-7",
+        state: "started",
+        title: "Ajuster le thème clair",
+        updated_at: "2026-12-31T21:01:00Z",
+        url: "https://github.com/SebastienElet/dotfiles/issues/7",
+        work_id: "github:SebastienElet/dotfiles/issues/7",
+      },
+    ],
+  });
+
+  const spaces = [
+    makeSpace({
+      folder: "/Users/tester/Code/herdr-cockpit-wt-42",
+      id: "sp-42",
+      index: 0,
+      name: "#42",
+    }),
+    makeSpace({
+      active: true,
+      folder: "/Users/tester/Code/herdr-cockpit-wt-46",
+      id: "sp-46",
+      index: 1,
+      name: "#46",
+    }),
+    makeSpace({
+      folder: "/Users/tester/Code/herdr-cockpit-wt-48",
+      id: "sp-48",
+      index: 2,
+      name: "#48",
+    }),
+    makeSpace({
+      folder: "/Users/tester/Code/pollen-wt-12",
+      id: "sp-12",
+      index: 3,
+      name: "#12",
+    }),
+    makeSpace({
+      folder: "/Users/tester/Code/dotfiles-wt-7",
+      id: "sp-7",
+      index: 4,
+      name: "#7",
+    }),
+    makeSpace({
+      folder: "/Users/tester/Code/dotfiles",
+      id: "sp-dotfiles-main",
+      index: 5,
+      name: "dotfiles",
+    }),
+  ];
+
+  const agents = [
+    makeAgent({
+      address: "t-wait",
+      pane: "p-wait",
+      since: NOW_MS - 15 * 60 * 1000,
+      space: "sp-42",
+      space_name: "#42",
+      status: "blocked",
+    }),
+    makeAgent({
+      address: "t-46",
+      focused: true,
+      pane: "p-46",
+      since: NOW_MS - 60 * 60 * 1000,
+      space: "sp-46",
+      space_name: "#46",
+      status: "working",
+    }),
+    makeAgent({
+      address: "t-fix-48",
+      pane: "p-fix-48",
+      since: NOW_MS - 20 * 60 * 1000,
+      space: "sp-48",
+      space_name: "#48",
+      status: "working",
+    }),
+    makeAgent({
+      address: "t-pollen",
+      pane: "p-pollen",
+      since: NOW_MS - 30 * 60 * 1000,
+      space: "sp-12",
+      space_name: "#12",
+      status: "working",
+    }),
+    makeAgent({
+      address: "t-done",
+      pane: "p-done",
+      since: NOW_MS - 90 * 60 * 1000,
+      space: "sp-7",
+      space_name: "#7",
+      status: "done",
+    }),
+  ];
+
+  const terminals = [
+    { address: "t-wait", state: "running", status: "blocked" },
+    { address: "t-46", state: "running", status: "working" },
+    { address: "t-fix-48", state: "running", status: "working" },
+    { address: "t-pollen", state: "running", status: "working" },
+    { address: "t-done", state: "running", status: "done" },
+  ];
+
+  return { agents, spaces, state, terminals };
+}
+
+describe("unified sidebar view model", () => {
+  test("detects sidebar mode from mod props without affecting default cockpit view", () => {
+    expect(isSidebarMode(null)).toBe(false);
+    expect(isSidebarMode({})).toBe(false);
+    expect(isSidebarMode({ tab: "tickets" })).toBe(false);
+    expect(isSidebarMode({ mode: "sidebar" })).toBe(true);
+    expect(isSidebarMode({ view: "sidebar" })).toBe(true);
+  });
+
+  test("renders v2-1 groups with counts, written statuses, project, age, and sober palette in fr", () => {
+    const fixture = buildV21FixtureInput();
+    const frVm = buildSidebarViewModel({
+      ...fixture,
+      focused: { pane: "p-46", space: "sp-46", terminal: "t-46" },
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+    });
+
+    expect(frVm.locale).toBe("fr");
+    expect(frVm.visibleGroups.map((group) => group.heading)).toEqual([
+      "T'attend (1)",
+      "En cours (3)",
+      "Terminé (1)",
+    ]);
+    expect(frVm.visibleGroups.map((group) => group.colorToken)).toEqual([
+      "blocked",
+      "muted",
+      "muted",
+    ]);
+
+    const [waitingGroup, runningGroup, doneGroup] = frVm.visibleGroups;
+    const [waitingRow] = waitingGroup?.rows ?? [];
+    expect(waitingRow).toMatchObject({
+      active: false,
+      ageText: "15 min",
+      attention: true,
+      backgroundToken: null,
+      clickAction: { args: { terminal: "t-wait" }, command: "pane.focus" },
+      colorToken: "blocked",
+      detailText: "herdr-cockpit · T'attend",
+      title: "#42 Clarifier les raccourcis",
+    });
+
+    const [row46, rowPollen, rowFix48] = runningGroup?.rows ?? [];
+    expect(row46).toMatchObject({
+      active: true,
+      ageText: "1 h",
+      attention: false,
+      backgroundToken: "selected",
+      clickAction: { args: { terminal: "t-46" }, command: "pane.focus" },
+      colorToken: "muted",
+      detailText: "herdr-cockpit · En cours",
+      title: "#46 Statut des corrections",
+    });
+    expect(rowPollen?.title).toBe("#12 Indexer les notes");
+    expect(rowFix48).toMatchObject({
+      clickAction: { args: { terminal: "t-fix-48" }, command: "pane.focus" },
+      colorToken: "muted",
+      detailText: "herdr-cockpit · Correction en cours",
+      isFixing: true,
+      statusText: "Correction en cours",
+      title: "#48 Regrouper ticket et correctif",
+    });
+
+    const [doneRow] = doneGroup?.rows ?? [];
+    expect(doneRow).toMatchObject({
+      ageText: "1 h",
+      attention: false,
+      clickAction: { args: { terminal: "t-done" }, command: "pane.focus" },
+      colorToken: "muted",
+      detailText: "dotfiles · Terminé",
+      title: "#7 Ajuster le thème clair",
+    });
+    expect(frVm.otherSpaces.count).toBe(1);
+    expect(frVm.otherSpaces.items[0]?.name).toBe("dotfiles");
+  });
+
+  test("renders v2-1 groups and written statuses in default en locale", () => {
+    const fixture = buildV21FixtureInput();
+    const enVm = buildSidebarViewModel({
+      ...fixture,
+      focused: { pane: "p-46", space: "sp-46", terminal: "t-46" },
+      locale: "en",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+    });
+
+    expect(enVm.locale).toBe("en");
+    expect(enVm.visibleGroups.map((group) => group.heading)).toEqual([
+      "Waiting for you (1)",
+      "In progress (3)",
+      "Done (1)",
+    ]);
+    const [, runningGroup] = enVm.visibleGroups;
+    const [row46, , rowFix48] = runningGroup?.rows ?? [];
+    expect(row46).toMatchObject({
+      ageText: "1h",
+      detailText: "herdr-cockpit · In progress",
+    });
+    expect(rowFix48).toMatchObject({
+      detailText: "herdr-cockpit · Fixing",
+      isFixing: true,
+    });
+  });
+
+  test("reflects pending stop and undo restoration from #52 in grouped counts", () => {
+    const fixture = buildV21FixtureInput();
+    const stoppedVm = buildSidebarViewModel({
+      ...fixture,
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      pendingStops: [
+        {
+          fingerprint: "fp-wait-1",
+          kind: "close",
+          runId: "run-wait-42",
+          staged: { previous_state: "active", run_id: "run-wait-42" },
+          status: "pending",
+          terminalId: "t-wait",
+        },
+      ],
+    });
+    expect(stoppedVm.visibleGroups.map((group) => group.heading)).toEqual([
+      "En cours (3)",
+      "Terminé (2)",
+    ]);
+
+    const undoneVm = buildSidebarViewModel({
+      ...fixture,
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      pendingStops: [
+        {
+          fingerprint: "fp-wait-1",
+          kind: "close",
+          runId: "run-wait-42",
+          staged: { previous_state: "active", run_id: "run-wait-42" },
+          status: "undoing",
+          terminalId: "t-wait",
+        },
+      ],
+    });
+    expect(undoneVm.visibleGroups.map((group) => group.heading)).toEqual([
+      "T'attend (1)",
+      "En cours (3)",
+      "Terminé (1)",
+    ]);
+  });
+
+  test("filters work items by title, ticket key, and project (case and accent insensitive)", () => {
+    const fixture = buildV21FixtureInput();
+
+    expect(normalizeSearchText("  Thème   Clair ")).toBe("theme clair");
+
+    const byProject = buildSidebarViewModel({
+      ...fixture,
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      query: "pollen",
+    });
+    expect(byProject.isFiltered).toBe(true);
+    expect(byProject.visibleCount).toBe(1);
+    expect(byProject.visibleGroups.map((group) => group.heading)).toEqual([
+      "En cours (1)",
+    ]);
+    expect(byProject.orderedRows[0]?.title).toBe("#12 Indexer les notes");
+
+    const byAccentTitle = buildSidebarViewModel({
+      ...fixture,
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      query: "theme clair",
+    });
+    expect(byAccentTitle.visibleGroups.map((group) => group.heading)).toEqual([
+      "Terminé (1)",
+    ]);
+    expect(byAccentTitle.orderedRows[0]?.title).toBe(
+      "#7 Ajuster le thème clair",
+    );
+
+    const byMultiToken = buildSidebarViewModel({
+      ...fixture,
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      query: "herdr-cockpit #46",
+    });
+    expect(byMultiToken.visibleCount).toBe(1);
+    expect(byMultiToken.orderedRows[0]?.title).toBe(
+      "#46 Statut des corrections",
+    );
+
+    const noMatches = buildSidebarViewModel({
+      ...fixture,
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      query: "nonexistent-project",
+    });
+    expect(noMatches.visibleCount).toBe(0);
+    expect(noMatches.visibleGroups).toEqual([]);
+    expect(noMatches.emptyKind).toBe("no_matches");
+  });
+
+  test("highlights only the focused work item and avoids double-highlighting sibling agents in the same space", () => {
+    const state = makeBaseState();
+    const sharedSpace = makeSpace({
+      active: true,
+      folder: "/Users/tester/Code/pollen",
+      id: "sp-shared",
+      name: "pollen",
+    });
+    const agents = [
+      makeAgent({
+        address: "t-a",
+        focused: false,
+        pane: "p-a",
+        pane_name: "Agent A",
+        space: "sp-shared",
+        space_name: "pollen",
+        status: "working",
+      }),
+      makeAgent({
+        address: "t-b",
+        focused: false,
+        pane: "p-b",
+        pane_name: "Agent B",
+        space: "sp-shared",
+        space_name: "pollen",
+        status: "working",
+      }),
+    ];
+    const terminals = [
+      { address: "t-a", state: "running", status: "working" },
+      { address: "t-b", state: "running", status: "working" },
+    ];
+
+    const focusedB = buildSidebarViewModel({
+      agents,
+      focused: { pane: "p-b", space: "sp-shared", terminal: "t-b" },
+      locale: "en",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      spaces: [sharedSpace],
+      state,
+      terminals,
+    });
+    expect(focusedB.activeItemId).toBe("agent:t-b");
+    expect(
+      focusedB.orderedRows.filter((row) => row.active).map((row) => row.id),
+    ).toEqual(["agent:t-b"]);
+
+    const unfocusedShared = buildSidebarViewModel({
+      agents,
+      focused: { pane: "p-other", space: "sp-shared", terminal: null },
+      locale: "en",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      spaces: [sharedSpace],
+      state,
+      terminals,
+    });
+    expect(unfocusedShared.activeItemId).toBeNull();
+    expect(unfocusedShared.orderedRows.filter((row) => row.active)).toEqual([]);
+
+    const uniqueSpaceDone = buildSidebarViewModel({
+      agents: [],
+      focused: { pane: "p-shell", space: "sp-7", terminal: null },
+      locale: "en",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      spaces: [
+        makeSpace({
+          active: true,
+          folder: "/Users/tester/Code/dotfiles-wt-7",
+          id: "sp-7",
+          name: "#7",
+        }),
+      ],
+      state: makeBaseState({
+        runs: [
+          {
+            attempt: 1,
+            kind: "ticket",
+            repo: "SebastienElet/dotfiles",
+            run_id: "run-7",
+            started_at: "2026-12-31T20:00:00Z",
+            state: "finished",
+            terminal_id: null,
+            updated_at: "2026-12-31T21:00:00Z",
+            work_id: "github:SebastienElet/dotfiles/issues/7",
+          },
+        ],
+        tickets: [
+          {
+            key: "#7",
+            pr: null,
+            priority: "low",
+            repo: "SebastienElet/dotfiles",
+            run_id: "run-7",
+            state: "started",
+            title: "Done task",
+            updated_at: "2026-12-31T21:00:00Z",
+            url: "https://github.com/SebastienElet/dotfiles/issues/7",
+            work_id: "github:SebastienElet/dotfiles/issues/7",
+          },
+        ],
+      }),
+      terminals: [],
+    });
+    expect(uniqueSpaceDone.activeItemId).toBe(
+      "github:SebastienElet/dotfiles/issues/7",
+    );
+    expect(uniqueSpaceDone.orderedRows[0]?.backgroundToken).toBe("selected");
+  });
+
+  test("resolves click actions to pane.focus, falls back to space.select when terminal unavailable or hc down", () => {
+    expect(
+      resolveWorkItemClickAction(
+        { spaceId: "sp-1", terminalId: "t-46" },
+        { hcDown: false },
+      ),
+    ).toEqual({
+      args: { terminal: "t-46" },
+      command: "pane.focus",
+    });
+
+    expect(
+      resolveWorkItemClickAction(
+        { spaceId: "sp-1", terminalId: "t-46" },
+        { hcDown: true },
+      ),
+    ).toEqual({
+      args: { id: "sp-1" },
+      command: "space.select",
+    });
+
+    expect(
+      resolveWorkItemClickAction(
+        { spaceId: "sp-7", terminalId: null },
+        { hcDown: false },
+      ),
+    ).toEqual({
+      args: { id: "sp-7" },
+      command: "space.select",
+    });
+
+    expect(
+      resolveWorkItemClickAction(
+        { spaceId: null, terminalId: null },
+        { hcDown: false },
+      ),
+    ).toBeNull();
+
+    expect(
+      resolveWorkItemClickAction(
+        { spaceId: null, terminalId: "t-46" },
+        { hcDown: true },
+      ),
+    ).toBeNull();
+  });
+
+  test("surfaces attention-colored alerts for hcDown, stale state, and unreadable state", () => {
+    const hcDownVm = buildSidebarViewModel({
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      state: makeBaseState({
+        sources: {
+          hc: {
+            complete: false,
+            error: "connection refused",
+            observed_at: "2026-12-31T22:29:58Z",
+            ok: false,
+          },
+          inbox: {
+            complete: true,
+            error: null,
+            observed_at: "2026-12-31T22:29:58Z",
+            ok: true,
+          },
+          repos: {},
+        },
+      }),
+    });
+    expect(hcDownVm.hcDown).toBe(true);
+    expect(hcDownVm.alerts).toEqual([
+      {
+        colorToken: "blocked",
+        id: "hc_down",
+        text: "Herdr Core indisponible",
+        tone: "attention",
+      },
+    ]);
+
+    const staleVm = buildSidebarViewModel({
+      locale: "en",
+      nowMs: NOW_MS + 20 * 60 * 1000,
+      parsedKind: "ready",
+      state: makeBaseState(),
+    });
+    expect(staleVm.stale).toBe(true);
+    expect(staleVm.alerts[0]?.id).toBe("stale");
+    expect(staleVm.alerts[0]?.colorToken).toBe("blocked");
+
+    const invalidVm = buildSidebarViewModel({
+      locale: "en",
+      nowMs: NOW_MS,
+      parseError: "Unexpected token",
+      parsedKind: "invalid",
+      state: null,
+    });
+    expect(invalidVm.alerts[0]).toEqual({
+      colorToken: "blocked",
+      id: "invalid_state",
+      text: "state.json unreadable: Unexpected token",
+      tone: "attention",
+    });
+  });
+
+  test("registers unified sidebar preview entries in mods/cockpit/mod.json without removing existing commands", () => {
+    const manifest = JSON.parse(
+      readFileSync(join(REPO_ROOT, "mods", "cockpit", "mod.json"), "utf8"),
+    ) as {
+      readonly palette: readonly Readonly<{
+        readonly command: string;
+        readonly args?: Readonly<Record<string, unknown>>;
+      }>[];
+    };
+
+    expect(manifest.palette.some((entry) => entry.command === "mod.open")).toBe(
+      true,
+    );
+    expect(
+      manifest.palette.some(
+        (entry) => entry.command === "cockpit.preview-sidebar",
+      ),
+    ).toBe(true);
+    expect(
+      manifest.palette.some(
+        (entry) =>
+          entry.command === "tab.new" &&
+          (entry.args?.props as Readonly<Record<string, unknown>> | undefined)
+            ?.mode === "sidebar",
+      ),
+    ).toBe(true);
+  });
+});

@@ -49,6 +49,26 @@
       "command": "cockpit.focus-next",
       "group": "Cockpit",
       "words": "next urgent arbitrate arbitrer focus"
+    },
+    {
+      "title": "Cockpit: Preview unified work list (window)",
+      "command": "cockpit.preview-sidebar",
+      "group": "Cockpit",
+      "words": "sidebar unified list liste travaux preview"
+    },
+    {
+      "title": "Cockpit: Preview unified work list (tab)",
+      "command": "tab.new",
+      "args": {
+        "name": "Work list",
+        "mod": "cockpit",
+        "props": {
+          "mode": "sidebar",
+          "preview": true
+        }
+      },
+      "group": "Cockpit",
+      "words": "sidebar unified list liste travaux preview tab"
     }
   ]
 }

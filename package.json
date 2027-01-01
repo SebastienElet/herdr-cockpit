@@ -23,8 +23,8 @@
     "build": "bun build --compile --target=bun-darwin-arm64 src/main.ts --outfile dist/herdr-cockpit",
     "test": "bun test",
     "typecheck": "tsc --noEmit && tsc -p mods/cockpit/jsconfig.json",
-    "lint": "oxlint --deny-warnings src test && oxlint --deny-warnings --config .oxlintrc.mod.json mods/cockpit/i18n.js mods/cockpit/main.js mods/cockpit/model.js mods/cockpit/views.js",
-    "format:check": "oxfmt --check src test mods/cockpit/i18n.js mods/cockpit/main.js mods/cockpit/model.js mods/cockpit/views.js mods/cockpit/mod.json",
+    "lint": "oxlint --deny-warnings src test && oxlint --deny-warnings --config .oxlintrc.mod.json mods/cockpit/i18n.js mods/cockpit/main.js mods/cockpit/model.js mods/cockpit/unified-sidebar-model.js mods/cockpit/unified-sidebar.js mods/cockpit/views.js",
+    "format:check": "oxfmt --check src test mods/cockpit/i18n.js mods/cockpit/main.js mods/cockpit/model.js mods/cockpit/unified-sidebar-model.js mods/cockpit/unified-sidebar.js mods/cockpit/views.js mods/cockpit/mod.json",
     "mod:check": "herdr-app check mods/cockpit",
     "mod:sync": "bun src/main.ts install --mod-only --source ."
   },
