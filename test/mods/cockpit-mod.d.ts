@@ -3,6 +3,58 @@ declare module "*/mods/cockpit/model.js" {
 
   const SOURCE_ICONS: Readonly<Record<string, string>>;
   const STALE_MS: number;
+  const UNDO_WINDOW_MS: number;
+
+  interface PendingStopEntry {
+    readonly id: number;
+    readonly kind: "close" | "interrupt";
+    readonly terminalId: string;
+    readonly fingerprint: string;
+    readonly runId: string | null;
+    readonly workId: string | null;
+    readonly targetLabel: string | null;
+    readonly status: "staging" | "pending" | "undoing" | "finalizing";
+    readonly staged: Readonly<{
+      readonly run_id: string | null;
+      readonly previous_state: string | null;
+      readonly state: string | null;
+    }> | null;
+    readonly startedAt: number;
+    readonly expiresAt: number;
+  }
+
+  function buildPendingStopEntry(
+    input: Readonly<{
+      readonly id: number;
+      readonly kind: "close" | "interrupt";
+      readonly terminalId: string;
+      readonly fingerprint: string;
+      readonly state: StateRecord | null;
+      readonly nowMs: number;
+    }>,
+  ): PendingStopEntry;
+
+  function formatUndoBannerMessage(
+    pendingUndo: Readonly<{
+      readonly targetLabel?: string | null;
+    }> | null,
+  ): string;
+
+  function applyPendingStops(
+    state: StateRecord | null,
+    entries: readonly (PendingStopEntry | null | undefined)[],
+  ): StateRecord | null;
+
+  function shouldRestoreOnUndo(
+    staged:
+      | Readonly<{
+          readonly run_id?: string | null;
+          readonly previous_state?: string | null;
+          readonly state?: string | null;
+        }>
+      | null
+      | undefined,
+  ): boolean;
 
   function parseState(text: string | null | undefined): {
     readonly kind: "missing" | "invalid" | "ready";
@@ -61,15 +113,20 @@ declare module "*/mods/cockpit/model.js" {
   export {
     SOURCE_ICONS,
     STALE_MS,
+    UNDO_WINDOW_MS,
     applyOptimisticConfig,
+    applyPendingStops,
     arbitrateBlockReason,
+    buildPendingStopEntry,
     buildPromptPreview,
     buildViewModel,
+    formatUndoBannerMessage,
     interventionBadgeLabel,
     mergeDeliveryState,
     parseState,
     pickNextFocusTarget,
     pruneFailureInfo,
     resolveQueueLaunch,
+    shouldRestoreOnUndo,
   };
 }

@@ -1,7 +1,12 @@
 import { EXIT, timestamp } from "../contracts.ts";
+import {
+  type RestorableRunState,
+  findRunByTerminal,
+  restoreAbandonedRun,
+  updateRun,
+} from "./run-store.ts";
 import { appendInterventionAudit, runAuditMeta } from "./intervention-audit.ts";
 import { closeTerminal, interruptTerminal } from "./hc-actions.ts";
-import { findRunByTerminal, updateRun } from "./run-store.ts";
 import type { Io } from "../tool.ts";
 import type { RunRow } from "./types.ts";
 import { openRegistry } from "../registry.ts";
@@ -9,19 +14,88 @@ import { resolvePaths } from "../paths.ts";
 import { withLock } from "../lock.ts";
 
 const LOCK_TIMEOUT_SECONDS = 10;
+const RESTORABLE_STATES: ReadonlyMap<string, RestorableRunState> = new Map([
+  ["active", "active"],
+  ["closed", "closed"],
+  ["finished", "finished"],
+  ["launching", "launching"],
+  ["lost", "lost"],
+  ["reserved", "reserved"],
+  ["to_resume", "to_resume"],
+  ["uncertain", "uncertain"],
+]);
+
+function parseRestorableRunState(raw: string): RestorableRunState | null {
+  return RESTORABLE_STATES.get(raw) ?? null;
+}
 
 interface CloseCommand {
   readonly terminal: string;
   readonly fingerprint: string;
   readonly state: "abandoned" | "to_resume";
+  readonly deferTerminal?: boolean | undefined;
 }
 
 interface InterruptCommand {
   readonly terminal: string;
   readonly fingerprint: string;
+  readonly deferTerminal?: boolean | undefined;
 }
 
-function runClose(command: CloseCommand, io: Io): Promise<number> {
+interface RestoreCommand {
+  readonly runId: string;
+  readonly state: RestorableRunState;
+  readonly fingerprint?: string | undefined;
+}
+
+function stageDeferredAbandon(
+  input: Readonly<{
+    fingerprint: string;
+    keepClosed: boolean;
+    terminal: string;
+  }>,
+  io: Io,
+): Promise<number> {
+  const paths = resolvePaths(io.env);
+  return withLock(paths.lock, LOCK_TIMEOUT_SECONDS, () => {
+    const database = openRegistry(paths.registry);
+    try {
+      const now = io.now();
+      const run = findRunByTerminal(database, input.terminal);
+      const previousState = run?.state ?? null;
+      const nextState = input.keepClosed
+        ? interruptedRunState(run)
+        : "abandoned";
+      if (
+        run !== null &&
+        nextState === "abandoned" &&
+        run.state !== "abandoned"
+      ) {
+        updateRun(database, {
+          now: timestamp(now),
+          runId: run.run_id,
+          state: "abandoned",
+        });
+      }
+      io.out(
+        `${JSON.stringify({
+          deferred: true,
+          fingerprint: input.fingerprint,
+          previous_state: previousState,
+          run_id: run?.run_id ?? null,
+          state: nextState,
+          terminal: input.terminal,
+          v: 1,
+        })}\n`,
+      );
+      return EXIT.ok;
+    } finally {
+      database.close();
+    }
+  });
+}
+
+function commitClose(command: CloseCommand, io: Io): Promise<number> {
   const paths = resolvePaths(io.env);
   return withLock(paths.lock, LOCK_TIMEOUT_SECONDS, async () => {
     const database = openRegistry(paths.registry);
@@ -66,6 +140,20 @@ function runClose(command: CloseCommand, io: Io): Promise<number> {
   });
 }
 
+function runClose(command: CloseCommand, io: Io): Promise<number> {
+  if (command.deferTerminal === true) {
+    return stageDeferredAbandon(
+      {
+        fingerprint: command.fingerprint,
+        keepClosed: false,
+        terminal: command.terminal,
+      },
+      io,
+    );
+  }
+  return commitClose(command, io);
+}
+
 function interruptedRunState(
   run: RunRow | null,
 ): "abandoned" | "closed" | null {
@@ -75,7 +163,7 @@ function interruptedRunState(
   return run.state === "closed" ? "closed" : "abandoned";
 }
 
-function runInterrupt(command: InterruptCommand, io: Io): Promise<number> {
+function commitInterrupt(command: InterruptCommand, io: Io): Promise<number> {
   const paths = resolvePaths(io.env);
   return withLock(paths.lock, LOCK_TIMEOUT_SECONDS, async () => {
     const result = await interruptTerminal(command.terminal, io);
@@ -121,9 +209,53 @@ function runInterrupt(command: InterruptCommand, io: Io): Promise<number> {
   });
 }
 
-export type { CloseCommand, InterruptCommand };
+function runInterrupt(command: InterruptCommand, io: Io): Promise<number> {
+  if (command.deferTerminal === true) {
+    return stageDeferredAbandon(
+      {
+        fingerprint: command.fingerprint,
+        keepClosed: true,
+        terminal: command.terminal,
+      },
+      io,
+    );
+  }
+  return commitInterrupt(command, io);
+}
+
+function runRestore(command: RestoreCommand, io: Io): Promise<number> {
+  const paths = resolvePaths(io.env);
+  return withLock(paths.lock, LOCK_TIMEOUT_SECONDS, () => {
+    const database = openRegistry(paths.registry);
+    try {
+      const result = restoreAbandonedRun(database, {
+        now: timestamp(io.now()),
+        runId: command.runId,
+        state: command.state,
+      });
+      if (!result.ok) {
+        io.err(`cockpit-tick: ${result.reason}\n`);
+        return EXIT.conflict;
+      }
+      io.out(
+        `${JSON.stringify({
+          fingerprint: command.fingerprint ?? null,
+          restored: true,
+          run_id: result.run.run_id,
+          state: result.run.state,
+          v: 1,
+        })}\n`,
+      );
+      return EXIT.ok;
+    } finally {
+      database.close();
+    }
+  });
+}
+
+export type { CloseCommand, InterruptCommand, RestoreCommand };
 export type { DismissCommand } from "./dismiss.ts";
 export type { ReplyCommand } from "./reply.ts";
-export { runClose, runInterrupt };
+export { parseRestorableRunState, runClose, runInterrupt, runRestore };
 export { runDismiss } from "./dismiss.ts";
 export { runReply } from "./reply.ts";
