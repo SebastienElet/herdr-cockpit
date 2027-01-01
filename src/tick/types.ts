@@ -12,6 +12,7 @@ import type {
   SourceError,
   TicketItem,
   Timestamp,
+  TriageItem,
   Verdict,
   WorkId,
 } from "../contracts.ts";
@@ -188,7 +189,11 @@ interface State {
     readonly repos: Readonly<
       Record<
         string,
-        { readonly forge: SourceStatus; readonly tracker: SourceStatus }
+        {
+          readonly forge: SourceStatus;
+          readonly tracker: SourceStatus;
+          readonly triage?: SourceStatus | undefined;
+        }
       >
     >;
   };
@@ -196,6 +201,7 @@ interface State {
   readonly tickets: readonly StateTicket[];
   readonly reviews: readonly StateReview[];
   readonly my_pull_requests?: readonly StateMyPullRequest[];
+  readonly triage?: readonly TriageItem[] | undefined;
   readonly runs: readonly RunRow[];
   readonly arbitrator?: ArbitratorStatus;
   readonly interventions: readonly StateIntervention[];
@@ -226,6 +232,13 @@ interface Sources {
     config: EffectiveRepo,
     io: Io,
   ) => Promise<Envelope<TicketItem>>;
+  readonly listTriage?:
+    | ((
+        repo: Repo,
+        config: EffectiveRepo,
+        io: Io,
+      ) => Promise<Envelope<TriageItem>>)
+    | undefined;
 }
 
 export type {

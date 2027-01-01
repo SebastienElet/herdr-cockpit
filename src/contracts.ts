@@ -53,6 +53,18 @@ interface TicketItem {
   readonly updated_at: Timestamp;
 }
 
+interface TriageItem {
+  readonly work_id: WorkId;
+  readonly repo: Repo;
+  readonly number: number;
+  readonly title: string;
+  readonly url: string;
+  readonly author: string;
+  readonly created_at: Timestamp;
+  readonly labels: readonly string[];
+  readonly body_excerpt: string;
+}
+
 interface ObservedReview {
   readonly value: Verdict;
   readonly sha: Sha;
@@ -155,6 +167,7 @@ export type {
   TicketState,
   Timestamp,
   Tracker,
+  TriageItem,
   Verdict,
   WorkId,
 };

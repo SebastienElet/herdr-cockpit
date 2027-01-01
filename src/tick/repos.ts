@@ -12,7 +12,8 @@ import type {
   ObservedReview,
   PullRequestItem,
   Repo,
-  Timestamp,
+  TicketItem,
+  TriageItem,
   WorkId,
 } from "../contracts.ts";
 import type { RepoSnapshot, Snapshot } from "./collect.ts";
@@ -39,6 +40,7 @@ interface RepoProjection {
   readonly myPullRequests: Resolved<StateMyPullRequest>;
   readonly reviews: Resolved<StateReview>;
   readonly tickets: Resolved<StateTicket>;
+  readonly triage?: Resolved<TriageItem> | undefined;
 }
 
 interface ProjectionContext {
@@ -47,21 +49,17 @@ interface ProjectionContext {
   readonly runs: ReadonlyMap<string, RunRow>;
 }
 
-function failed<Item>(envelope: Readonly<Envelope<Item>>): boolean {
-  return (
-    !envelope.complete &&
-    envelope.items.length === 0 &&
-    envelope.errors.length > 0
-  );
-}
-
 function resolveSource<Item>(
   envelope: Readonly<Envelope<Item>>,
   previousItems: readonly Item[],
   previousStatus: SourceStatus | undefined,
 ): Resolved<Item> {
   const error = envelope.errors[0]?.message.slice(0, MAX_ERROR_LENGTH) ?? null;
-  if (failed(envelope)) {
+  if (
+    !envelope.complete &&
+    envelope.items.length === 0 &&
+    envelope.errors.length > 0
+  ) {
     return {
       items: previousItems,
       status: {
@@ -142,6 +140,17 @@ function toMyPullRequest(
   };
 }
 
+function toTicket(item: TicketItem, context: ProjectionContext): StateTicket {
+  const pr = context.snapshot.ticketPullRequests.get(item.work_id) ?? null;
+  return {
+    ...item,
+    pr,
+    run_id: context.runs.get(item.work_id)?.run_id ?? null,
+    state:
+      item.state === "ready" && pr?.state === "open" ? "started" : item.state,
+  };
+}
+
 function combineForgeStatus(
   reviews: SourceStatus,
   mine: SourceStatus | null,
@@ -200,20 +209,13 @@ function projectRepo(
         );
   const tickets = resolveMapped(
     entry.tickets,
-    (item): StateTicket => {
-      const pr = context.snapshot.ticketPullRequests.get(item.work_id) ?? null;
-      return {
-        ...item,
-        pr,
-        run_id: context.runs.get(item.work_id)?.run_id ?? null,
-        state:
-          item.state === "ready" && pr?.state === "open"
-            ? "started"
-            : item.state,
-      };
-    },
+    (item) => toTicket(item, context),
     { items: byRepo(prev?.tickets), status: prevSources?.tracker },
   );
+  const triage =
+    entry.triage === undefined
+      ? undefined
+      : resolveSource(entry.triage, byRepo(prev?.triage), prevSources?.triage);
   return {
     forgeStatus: combineForgeStatus(
       reviews.status,
@@ -223,6 +225,7 @@ function projectRepo(
     repo: entry.repo,
     reviews,
     tickets,
+    ...(triage === undefined ? {} : { triage }),
   };
 }
 
@@ -249,10 +252,6 @@ interface CandidateGates {
   readonly unverifiedPullRequests?: ReadonlySet<WorkId> | undefined;
 }
 
-function isStrictlyAfter(candidateTs: Timestamp, cutoffTs: Timestamp): boolean {
-  return Date.parse(candidateTs) > Date.parse(cutoffTs);
-}
-
 function ticketQueueable(
   item: StateTicket,
   runs: ReadonlyMap<string, RunRow>,
@@ -269,7 +268,7 @@ function ticketQueueable(
   const closedPr = gates.closedPullRequests?.get(item.work_id);
   return (
     closedPr === undefined ||
-    isStrictlyAfter(item.updated_at, closedPr.cutoff_at)
+    Date.parse(item.updated_at) > Date.parse(closedPr.cutoff_at)
   );
 }
 

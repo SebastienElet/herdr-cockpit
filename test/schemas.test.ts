@@ -10,13 +10,15 @@ import verdictSchema from "../schemas/verdict.schema.json" with { type: "json" }
 const STATE_MAX_BYTES = 768 * 1024;
 const LOAD_TICKETS = 300;
 const LOAD_REVIEWS = 300;
-const LOAD_MY_PRS = 200;
+const LOAD_MY_PRS = 100;
+const LOAD_TRIAGE = 100;
 const LOAD_RUNS = 100;
 const LOAD_QUEUE = 100;
 const LOAD_INTERVENTIONS = 50;
 const LOAD_BLOCKERS = 3;
 const TITLE_LENGTH = 120;
 const BODY_LENGTH = 1500;
+const TRIAGE_EXCERPT_LENGTH = 280;
 const SHA_LENGTH = 40;
 const FINGERPRINT_LENGTH = 16;
 const RUN_SUFFIX_LENGTH = 6;
@@ -145,12 +147,29 @@ const loadIntervention = (index: number): unknown => ({
   observed_at: TIMESTAMP,
 });
 
-const loadState = (tickets = LOAD_TICKETS, myPrs = LOAD_MY_PRS): unknown => ({
+const loadTriage = (index: number): unknown => ({
+  work_id: `github:${REPO}/issues/${index + 1000}`,
+  repo: REPO,
+  number: index + 1000,
+  title: text(TITLE_LENGTH, index),
+  url: `https://github.com/${REPO}/issues/${index + 1000}`,
+  author: "Amélioration continue",
+  created_at: TIMESTAMP,
+  labels: ["enhancement", "ux", "triage"],
+  body_excerpt: text(TRIAGE_EXCERPT_LENGTH, index),
+});
+
+const loadState = (
+  tickets = LOAD_TICKETS,
+  myPrs = LOAD_MY_PRS,
+  triage = LOAD_TRIAGE,
+): unknown => ({
   ...stateFixture,
   queue: range(LOAD_QUEUE).map((index) => loadQueueItem(index)),
   tickets: range(tickets).map((index) => loadTicket(index)),
   reviews: range(LOAD_REVIEWS).map((index) => loadReview(index)),
   my_pull_requests: range(myPrs).map((index) => loadMyPullRequest(index)),
+  triage: range(triage).map((index) => loadTriage(index)),
   runs: range(LOAD_RUNS).map((index) => loadRun(index)),
   interventions: range(LOAD_INTERVENTIONS).map((index) =>
     loadIntervention(index),
@@ -181,6 +200,46 @@ describe("state.json schema", () => {
   test("rejects more items than the projection bounds", () => {
     expect(validateState(loadState(LOAD_TICKETS + 1))).toBe(false);
     expect(validateState(loadState(LOAD_TICKETS, LOAD_MY_PRS + 1))).toBe(false);
+    expect(
+      validateState(loadState(LOAD_TICKETS, LOAD_MY_PRS, LOAD_TRIAGE + 1)),
+    ).toBe(false);
+  });
+
+  test("validates triage items including empty body_excerpt and rejects oversized excerpts", () => {
+    const valid = {
+      ...stateFixture,
+      sources: {
+        ...stateFixture.sources,
+        repos: {
+          ...stateFixture.sources.repos,
+          "acme/webapp": {
+            ...stateFixture.sources.repos["acme/webapp"],
+            triage: {
+              complete: true,
+              error: null,
+              observed_at: TIMESTAMP,
+              ok: true,
+            },
+          },
+        },
+      },
+      triage: [
+        { ...(loadTriage(0) as Record<string, unknown>), body_excerpt: "" },
+      ],
+    };
+    expect(validateState(valid), JSON.stringify(validateState.errors)).toBe(
+      true,
+    );
+    const oversized = {
+      ...stateFixture,
+      triage: [
+        {
+          ...(loadTriage(0) as Record<string, unknown>),
+          body_excerpt: "a".repeat(TRIAGE_EXCERPT_LENGTH + 1),
+        },
+      ],
+    };
+    expect(validateState(oversized)).toBe(false);
   });
 
   test("rejects invalid mergeable and negative unresolved_threads", () => {

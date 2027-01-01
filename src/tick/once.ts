@@ -17,7 +17,10 @@ function complete(state: State): boolean {
   return (
     state.sources.hc.complete &&
     Object.values(state.sources.repos).every(
-      (repo) => repo.forge.complete && repo.tracker.complete,
+      (repo) =>
+        repo.forge.complete &&
+        repo.tracker.complete &&
+        (repo.triage?.complete ?? true),
     )
   );
 }
