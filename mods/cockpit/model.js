@@ -4,6 +4,7 @@ import {
   formatDeliveryStatus,
   formatFullAutoBlockers,
   formatInterventionSummary,
+  formatQueueWait,
   getCategoryMeta,
   getTabs,
   msg,
@@ -729,6 +730,7 @@ export function effectiveTicketPr(state, ticket) {
   const linked = findLinkedMyPrForTicket(state, ticket);
   return {
     ...ticket.pr,
+    codex_review: ticket.pr.codex_review ?? linked?.codex_review,
     mergeable: ticket.pr.mergeable ?? linked?.mergeable,
     unresolved_threads:
       ticket.pr.unresolved_threads ?? linked?.unresolved_threads,
@@ -1141,6 +1143,172 @@ export function resolveQueueLaunch(
     blockAttention: true,
     blockCode: "unknown_target_kind",
     blockReason: msg(locale, "block.unknownTargetKind"),
+  };
+}
+
+export function queueFixHasCodexFindings(state, entry) {
+  if (!state || !entry || entry.kind !== "fix") return false;
+  return (state.my_pull_requests ?? []).some(
+    (item) =>
+      item?.work_id === entry.work_id && item.codex_review === "findings",
+  );
+}
+
+export function isCodexOnlyFix(state, entry) {
+  if (!state || !entry || entry.kind !== "fix") return false;
+  const myPr = (state.my_pull_requests ?? []).find(
+    (item) => item?.work_id === entry.work_id,
+  );
+  return Boolean(
+    myPr &&
+    myPr.mergeable !== "conflicting" &&
+    myPr.codex_review === "findings",
+  );
+}
+
+export function queueEntryKindLabel(state, entry, locale = DEFAULT_LOCALE) {
+  const lang = normalizeLocale(locale);
+  if (!entry) return msg(lang, "queue.item");
+  if (entry.kind === "ticket") return msg(lang, "launch.type.ticket");
+  if (entry.kind === "review") return msg(lang, "launch.type.review");
+  if (entry.kind === "fix") {
+    return isCodexOnlyFix(state, entry)
+      ? msg(lang, "launch.type.codexFix")
+      : msg(lang, "launch.type.conflictFix");
+  }
+  return msg(lang, "queue.item");
+}
+
+export function isQueueEntryAutoAllowed(state, entry) {
+  if (!state || !entry) return false;
+  const repoCap = state.capacity?.repos?.[entry.repo];
+  if (!repoCap) return false;
+  if (entry.kind === "ticket") {
+    return Boolean(repoCap.auto_tickets);
+  }
+  if (entry.kind === "review") {
+    return (
+      Boolean(repoCap.auto_review) &&
+      !repoCap.public &&
+      repoCap.trusted !== false
+    );
+  }
+  if (entry.kind === "fix") {
+    const autoRebase =
+      Boolean(repoCap.auto_rebase) && repoCap.trusted !== false;
+    const autoCodexFix =
+      Boolean(repoCap.auto_merge) &&
+      repoCap.forge === "github" &&
+      queueFixHasCodexFindings(state, entry);
+    return autoRebase || autoCodexFix;
+  }
+  return false;
+}
+
+export function launchManualReason(state, spec, locale = DEFAULT_LOCALE) {
+  const lang = normalizeLocale(locale);
+  const { kind = null, repo = null, typeCode = null } = spec ?? {};
+  const repoCap = state?.capacity?.repos?.[repo];
+  if (!kind || !repoCap) return null;
+  if (kind === "review") {
+    if (repoCap.public || repoCap.trusted === false) {
+      return msg(lang, "queue.manualReason.autoReviewLocked");
+    }
+    return msg(lang, "queue.manualReason.autoReviewOff");
+  }
+  if (kind === "ticket") {
+    return msg(lang, "queue.manualReason.autoTicketsOff");
+  }
+  if (kind === "fix") {
+    if (typeCode === "fix") {
+      return null;
+    }
+    if (typeCode === "codex_fix") {
+      return typeof repoCap.forge === "string" && repoCap.forge !== "github"
+        ? msg(lang, "queue.manualReason.autoMergeUnavailable")
+        : msg(lang, "queue.manualReason.autoMergeOff");
+    }
+    if (repoCap.trusted === false) {
+      return msg(lang, "queue.manualReason.autoRebaseLocked");
+    }
+    return msg(lang, "queue.manualReason.autoRebaseOff");
+  }
+  return null;
+}
+
+export function queueManualReason(state, entry, locale = DEFAULT_LOCALE) {
+  if (!entry) return null;
+  const typeCode =
+    entry.kind === "fix"
+      ? isCodexOnlyFix(state, entry)
+        ? "codex_fix"
+        : "conflict_fix"
+      : entry.kind;
+  return launchManualReason(
+    state,
+    { kind: entry.kind, repo: entry.repo, typeCode },
+    locale,
+  );
+}
+
+export function describeQueueEntry(
+  vm,
+  entry,
+  resolved,
+  busyConfig = null,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  const lang = normalizeLocale(locale);
+  const state = vm?.state ?? null;
+  const kindLabel = queueEntryKindLabel(state, entry, lang);
+  const manualBlock = resolved?.blockReason ?? null;
+  const blockedAttention =
+    Boolean(manualBlock) && resolved?.blockAttention !== false;
+  const autoAllowed = isQueueEntryAutoAllowed(state, entry);
+  let modeLabel;
+  let manualReason = null;
+  let autoReady = false;
+  let blocked = false;
+  let tooltip;
+
+  if (manualBlock) {
+    modeLabel = msg(lang, "queue.launchDisabled", { reason: manualBlock });
+    blocked = true;
+    tooltip = `${kindLabel} · ${modeLabel}`;
+  } else if (!autoAllowed) {
+    modeLabel = msg(lang, "launch.mode.manual");
+    manualReason = queueManualReason(state, entry, lang);
+    tooltip = manualReason
+      ? `${kindLabel} · ${modeLabel} (${manualReason})`
+      : `${kindLabel} · ${modeLabel}`;
+  } else if (state?.paused) {
+    modeLabel = msg(lang, "queue.autoPaused");
+    tooltip = `${kindLabel} · ${modeLabel}`;
+  } else if (!entry?.launchable) {
+    const isPausedWait =
+      entry?.wait?.code === "paused" ||
+      entry?.wait_reason === "Paused" ||
+      entry?.wait_reason === "Pause active";
+    modeLabel =
+      isPausedWait && busyConfig === "cfg:paused"
+        ? msg(lang, "header.confirming")
+        : formatQueueWait(entry, lang);
+    tooltip = `${kindLabel} · ${modeLabel}`;
+  } else {
+    modeLabel = msg(lang, "queue.readyAuto");
+    autoReady = true;
+    tooltip = `${kindLabel} · ${modeLabel}`;
+  }
+
+  return {
+    autoReady,
+    blocked,
+    blockedAttention,
+    kindLabel,
+    manualReason,
+    modeLabel,
+    subtitle: `${shortRepo(entry?.repo)} · ${kindLabel} · ${modeLabel}`,
+    tooltip,
   };
 }
 

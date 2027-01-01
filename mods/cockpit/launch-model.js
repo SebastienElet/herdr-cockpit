@@ -1,4 +1,9 @@
-import { DEFAULT_LOCALE, msg, normalizeLocale } from "./i18n.js";
+import {
+  DEFAULT_LOCALE,
+  formatQueueWait,
+  msg,
+  normalizeLocale,
+} from "./i18n.js";
 import {
   cleanText,
   effectiveTicketPr,
@@ -6,8 +11,11 @@ import {
   findLinkedMyPrForTicket,
   findLinkedTicketForPr,
   fixLaunchBlockDetail,
+  isCodexOnlyFix,
   isPrFixable,
+  isQueueEntryAutoAllowed,
   isReviewActionable,
+  launchManualReason,
   myPrFixLaunchBlockDetail,
   prFixReasons,
   prWorkIdForTicket,
@@ -86,22 +94,80 @@ export function launchItemMeta(
 
   let mode = "manual";
   let modeLabel = msg(lang, "launch.mode.manual");
+  let manualReason = null;
+  let statusTooltip;
   if (autoEligible) {
     if (state?.paused) {
       mode = "paused";
       modeLabel = msg(lang, "launch.mode.paused");
+      statusTooltip = `${typeLabel} · ${modeLabel}`;
     } else {
       mode = "auto";
       modeLabel = msg(lang, "launch.mode.auto");
+      statusTooltip = `${typeLabel} · ${msg(lang, "queue.readyAuto")}`;
     }
+  } else {
+    manualReason = launchManualReason(state, { kind, repo, typeCode }, lang);
+    statusTooltip = manualReason
+      ? `${typeLabel} · ${modeLabel} (${manualReason})`
+      : `${typeLabel} · ${modeLabel}`;
   }
 
   return {
     autoEligible,
+    manualReason,
     mode,
     modeLabel,
+    statusTooltip,
     typeCode,
     typeLabel,
+  };
+}
+
+function buildLaunchStatusInfo(
+  state,
+  meta,
+  blockDetail,
+  queueEntry,
+  busyConfig,
+  locale,
+) {
+  const lang = normalizeLocale(locale);
+  if (blockDetail?.reason) {
+    return {
+      autoReady: false,
+      statusTooltip: `${meta.typeLabel} · ${msg(lang, "queue.launchDisabled", { reason: blockDetail.reason })}`,
+    };
+  }
+  if (!meta.autoEligible) {
+    return {
+      autoReady: false,
+      statusTooltip: meta.statusTooltip,
+    };
+  }
+  if (state?.paused) {
+    return {
+      autoReady: false,
+      statusTooltip: `${meta.typeLabel} · ${meta.modeLabel}`,
+    };
+  }
+  if (queueEntry && !queueEntry.launchable) {
+    const isPausedWait =
+      queueEntry.wait?.code === "paused" ||
+      queueEntry.wait_reason === "Paused" ||
+      queueEntry.wait_reason === "Pause active";
+    const waitLabel =
+      isPausedWait && busyConfig === "cfg:paused"
+        ? msg(lang, "header.confirming")
+        : formatQueueWait(queueEntry, lang);
+    return {
+      autoReady: false,
+      statusTooltip: `${meta.typeLabel} · ${waitLabel}`,
+    };
+  }
+  return {
+    autoReady: true,
+    statusTooltip: `${meta.typeLabel} · ${msg(lang, "queue.readyAuto")}`,
   };
 }
 
@@ -126,7 +192,14 @@ function compareByTimestampThenId(left, right) {
   );
 }
 
-function buildTicketItem(vm, ticket, locale, pinned) {
+function buildTicketItem(
+  vm,
+  ticket,
+  locale,
+  pinned,
+  queueEntry = null,
+  busyConfig = null,
+) {
   if (findActiveRun(vm, [ticket.work_id], ticket.run_id)) return null;
   const blockDetail = ticketLaunchBlockDetail(vm, ticket, locale);
   const meta = launchItemMeta(
@@ -134,11 +207,20 @@ function buildTicketItem(vm, ticket, locale, pinned) {
     { kind: "ticket", repo: ticket.repo },
     locale,
   );
+  const statusInfo = buildLaunchStatusInfo(
+    vm.state,
+    meta,
+    blockDetail,
+    queueEntry,
+    busyConfig,
+    locale,
+  );
   const shortRepoName = shortRepo(ticket.repo);
   const subtitleParts = [shortRepoName, meta.typeLabel, meta.modeLabel];
   return {
     actionKey: `launch:${ticket.work_id}`,
     autoEligible: meta.autoEligible,
+    autoReady: statusInfo.autoReady,
     blockAttention: Boolean(blockDetail?.attention),
     blockCode: blockDetail?.code ?? null,
     blockReason: blockDetail?.reason ?? null,
@@ -147,12 +229,14 @@ function buildTicketItem(vm, ticket, locale, pinned) {
     id: `launch-ticket-${ticket.work_id}`,
     key: ticket.key || shortKeyFromWorkId(ticket.work_id),
     kind: "ticket",
+    manualReason: meta.manualReason,
     mode: meta.mode,
     modeLabel: meta.modeLabel,
     pinned,
     repo: ticket.repo,
     rowError: rowErrorFromBlock(blockDetail),
     shortRepo: shortRepoName,
+    statusTooltip: statusInfo.statusTooltip,
     subtitle: subtitleParts.join(" · "),
     subtitleParts,
     target: ticket,
@@ -165,7 +249,14 @@ function buildTicketItem(vm, ticket, locale, pinned) {
   };
 }
 
-function buildReviewItem(vm, review, locale, pinned) {
+function buildReviewItem(
+  vm,
+  review,
+  locale,
+  pinned,
+  queueEntry = null,
+  busyConfig = null,
+) {
   if (findActiveRun(vm, [review.work_id], review.run_id)) return null;
   const blockDetail = reviewLaunchBlockDetail(vm, review, locale);
   const meta = launchItemMeta(
@@ -173,11 +264,20 @@ function buildReviewItem(vm, review, locale, pinned) {
     { kind: "review", repo: review.repo },
     locale,
   );
+  const statusInfo = buildLaunchStatusInfo(
+    vm.state,
+    meta,
+    blockDetail,
+    queueEntry,
+    busyConfig,
+    locale,
+  );
   const shortRepoName = shortRepo(review.repo);
   const subtitleParts = [shortRepoName, meta.typeLabel, meta.modeLabel];
   return {
     actionKey: `launch:${review.work_id}`,
     autoEligible: meta.autoEligible,
+    autoReady: statusInfo.autoReady,
     blockAttention: Boolean(blockDetail?.attention),
     blockCode: blockDetail?.code ?? null,
     blockReason: blockDetail?.reason ?? null,
@@ -189,12 +289,14 @@ function buildReviewItem(vm, review, locale, pinned) {
         ? `#${review.number}`
         : shortKeyFromWorkId(review.work_id),
     kind: "review",
+    manualReason: meta.manualReason,
     mode: meta.mode,
     modeLabel: meta.modeLabel,
     pinned,
     repo: review.repo,
     rowError: rowErrorFromBlock(blockDetail),
     shortRepo: shortRepoName,
+    statusTooltip: statusInfo.statusTooltip,
     subtitle: subtitleParts.join(" · "),
     subtitleParts,
     target: review,
@@ -207,7 +309,14 @@ function buildReviewItem(vm, review, locale, pinned) {
   };
 }
 
-function buildMyPrFixItem(vm, pr, locale, pinned) {
+function buildMyPrFixItem(
+  vm,
+  pr,
+  locale,
+  pinned,
+  queueEntry = null,
+  busyConfig = null,
+) {
   const linkedTicket = findLinkedTicketForPr(vm.state, pr.work_id);
   if (
     findActiveRun(
@@ -224,6 +333,14 @@ function buildMyPrFixItem(vm, pr, locale, pinned) {
     { kind: "fix", pr, repo: pr.repo },
     locale,
   );
+  const statusInfo = buildLaunchStatusInfo(
+    vm.state,
+    meta,
+    blockDetail,
+    queueEntry,
+    busyConfig,
+    locale,
+  );
   const shortRepoName = shortRepo(pr.repo);
   const subtitleParts = [
     shortRepoName,
@@ -234,6 +351,7 @@ function buildMyPrFixItem(vm, pr, locale, pinned) {
   return {
     actionKey: `fix:${pr.work_id}`,
     autoEligible: meta.autoEligible,
+    autoReady: statusInfo.autoReady,
     blockAttention: Boolean(blockDetail?.attention),
     blockCode: blockDetail?.code ?? null,
     blockReason: blockDetail?.reason ?? null,
@@ -242,12 +360,14 @@ function buildMyPrFixItem(vm, pr, locale, pinned) {
     id: `launch-fix-${pr.work_id}`,
     key: pr.number != null ? `#${pr.number}` : shortKeyFromWorkId(pr.work_id),
     kind: "fix",
+    manualReason: meta.manualReason,
     mode: meta.mode,
     modeLabel: meta.modeLabel,
     pinned,
     repo: pr.repo,
     rowError: rowErrorFromBlock(blockDetail),
     shortRepo: shortRepoName,
+    statusTooltip: statusInfo.statusTooltip,
     subtitle: subtitleParts.join(" · "),
     subtitleParts,
     target: pr,
@@ -260,7 +380,14 @@ function buildMyPrFixItem(vm, pr, locale, pinned) {
   };
 }
 
-function buildTicketPrFixItem(vm, ticket, locale, pinned) {
+function buildTicketPrFixItem(
+  vm,
+  ticket,
+  locale,
+  pinned,
+  queueEntry = null,
+  busyConfig = null,
+) {
   if (!ticket?.pr) return null;
   const prWorkId = prWorkIdForTicket(ticket);
   if (!prWorkId) return null;
@@ -281,6 +408,14 @@ function buildTicketPrFixItem(vm, ticket, locale, pinned) {
     { kind: "fix", pr: effectivePr, repo: ticket.repo },
     locale,
   );
+  const statusInfo = buildLaunchStatusInfo(
+    vm.state,
+    meta,
+    blockDetail,
+    queueEntry,
+    busyConfig,
+    locale,
+  );
   const shortRepoName = shortRepo(ticket.repo);
   const subtitleParts = [
     shortRepoName,
@@ -291,6 +426,7 @@ function buildTicketPrFixItem(vm, ticket, locale, pinned) {
   return {
     actionKey: `fix:${ticket.work_id}`,
     autoEligible: meta.autoEligible,
+    autoReady: statusInfo.autoReady,
     blockAttention: Boolean(blockDetail?.attention),
     blockCode: blockDetail?.code ?? null,
     blockReason: blockDetail?.reason ?? null,
@@ -302,12 +438,14 @@ function buildTicketPrFixItem(vm, ticket, locale, pinned) {
         ? `#${ticket.pr.number}`
         : ticket.key || shortKeyFromWorkId(prWorkId),
     kind: "fix",
+    manualReason: meta.manualReason,
     mode: meta.mode,
     modeLabel: meta.modeLabel,
     pinned,
     repo: ticket.repo,
     rowError: rowErrorFromBlock(blockDetail),
     shortRepo: shortRepoName,
+    statusTooltip: statusInfo.statusTooltip,
     subtitle: subtitleParts.join(" · "),
     subtitleParts,
     target: ticket,
@@ -320,7 +458,13 @@ function buildTicketPrFixItem(vm, ticket, locale, pinned) {
   };
 }
 
-function buildFallbackQueueItem(vm, entry, resolved, locale) {
+function buildFallbackQueueItem(
+  vm,
+  entry,
+  resolved,
+  locale,
+  busyConfig = null,
+) {
   if (findActiveRun(vm, [entry.work_id])) return null;
   const blockDetail = resolved.blockReason
     ? {
@@ -329,16 +473,71 @@ function buildFallbackQueueItem(vm, entry, resolved, locale) {
         reason: resolved.blockReason,
       }
     : null;
-  const meta = launchItemMeta(
+  const lang = normalizeLocale(locale);
+  let meta;
+  if (entry.kind === "fix") {
+    const codexOnly = isCodexOnlyFix(vm.state, entry);
+    const typeCode = codexOnly ? "codex_fix" : "conflict_fix";
+    const typeLabel = msg(
+      lang,
+      codexOnly ? "launch.type.codexFix" : "launch.type.conflictFix",
+    );
+    const autoEligible = isQueueEntryAutoAllowed(vm.state, entry);
+    const mode = autoEligible
+      ? vm.state?.paused
+        ? "paused"
+        : "auto"
+      : "manual";
+    const modeLabel =
+      mode === "paused"
+        ? msg(lang, "launch.mode.paused")
+        : mode === "auto"
+          ? msg(lang, "launch.mode.auto")
+          : msg(lang, "launch.mode.manual");
+    const manualReason = autoEligible
+      ? null
+      : launchManualReason(
+          vm.state,
+          { kind: "fix", repo: entry.repo, typeCode },
+          lang,
+        );
+    const statusTooltip = autoEligible
+      ? mode === "paused"
+        ? `${typeLabel} · ${modeLabel}`
+        : `${typeLabel} · ${msg(lang, "queue.readyAuto")}`
+      : manualReason
+        ? `${typeLabel} · ${modeLabel} (${manualReason})`
+        : `${typeLabel} · ${modeLabel}`;
+    meta = {
+      autoEligible,
+      manualReason,
+      mode,
+      modeLabel,
+      statusTooltip,
+      typeCode,
+      typeLabel,
+    };
+  } else {
+    meta = launchItemMeta(
+      vm.state,
+      { kind: entry.kind, repo: entry.repo },
+      lang,
+    );
+  }
+  const statusInfo = buildLaunchStatusInfo(
     vm.state,
-    { kind: entry.kind, repo: entry.repo },
-    locale,
+    meta,
+    blockDetail,
+    entry,
+    busyConfig,
+    lang,
   );
   const shortRepoName = shortRepo(entry.repo);
   const subtitleParts = [shortRepoName, meta.typeLabel, meta.modeLabel];
   return {
     actionKey: `${entry.kind === "fix" ? "fix" : "launch"}:${entry.work_id}`,
     autoEligible: meta.autoEligible,
+    autoReady: statusInfo.autoReady,
     blockAttention: Boolean(blockDetail?.attention),
     blockCode: blockDetail?.code ?? null,
     blockReason: blockDetail?.reason ?? null,
@@ -347,12 +546,14 @@ function buildFallbackQueueItem(vm, entry, resolved, locale) {
     id: `launch-${entry.kind}-${entry.work_id}`,
     key: shortKeyFromWorkId(entry.work_id),
     kind: entry.kind,
+    manualReason: meta.manualReason,
     mode: meta.mode,
     modeLabel: meta.modeLabel,
     pinned: Boolean(entry.pinned),
     repo: entry.repo,
     rowError: rowErrorFromBlock(blockDetail),
     shortRepo: shortRepoName,
+    statusTooltip: statusInfo.statusTooltip,
     subtitle: subtitleParts.join(" · "),
     subtitleParts,
     target: entry,
@@ -418,7 +619,11 @@ export function buildCapacityBanner(vm, items, locale = DEFAULT_LOCALE) {
   };
 }
 
-export function buildLaunchTabModel(vm, locale = vm?.locale ?? DEFAULT_LOCALE) {
+export function buildLaunchTabModel(
+  vm,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+  busyConfig = null,
+) {
   if (!vm?.state) {
     return {
       capacityBanner: null,
@@ -443,17 +648,39 @@ export function buildLaunchTabModel(vm, locale = vm?.locale ?? DEFAULT_LOCALE) {
     const resolved = resolveQueueLaunch(vm, entry, lang);
     const pinned = Boolean(entry.pinned || pinnedIds.has(entry.work_id));
     if (resolved.kind === "ticket" && resolved.target) {
-      pushUnique(buildTicketItem(vm, resolved.target, lang, pinned));
+      pushUnique(
+        buildTicketItem(vm, resolved.target, lang, pinned, entry, busyConfig),
+      );
     } else if (resolved.kind === "review" && resolved.target) {
-      pushUnique(buildReviewItem(vm, resolved.target, lang, pinned));
+      pushUnique(
+        buildReviewItem(vm, resolved.target, lang, pinned, entry, busyConfig),
+      );
     } else if (resolved.kind === "fix" && resolved.target) {
       if (resolved.targetKind === "pr") {
-        pushUnique(buildMyPrFixItem(vm, resolved.target, lang, pinned));
+        pushUnique(
+          buildMyPrFixItem(
+            vm,
+            resolved.target,
+            lang,
+            pinned,
+            entry,
+            busyConfig,
+          ),
+        );
       } else {
-        pushUnique(buildTicketPrFixItem(vm, resolved.target, lang, pinned));
+        pushUnique(
+          buildTicketPrFixItem(
+            vm,
+            resolved.target,
+            lang,
+            pinned,
+            entry,
+            busyConfig,
+          ),
+        );
       }
     } else {
-      pushUnique(buildFallbackQueueItem(vm, entry, resolved, lang));
+      pushUnique(buildFallbackQueueItem(vm, entry, resolved, lang, busyConfig));
     }
   }
 

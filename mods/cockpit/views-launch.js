@@ -186,9 +186,13 @@ function renderLaunchRow(t, item, ui, handlers, locale) {
         )
         .child(
           div()
+            .id(`launch-subtitle-${item.workId}`)
             .text_size(11.5)
             .text_color(t.muted)
             .truncate()
+            .when(Boolean(item.statusTooltip), (el) =>
+              el.tooltip(item.statusTooltip),
+            )
             .child(item.subtitle),
         )
         .when(Boolean(item.rowError), (col) =>
@@ -353,7 +357,7 @@ function renderTriageRow(t, item, ui, handlers, locale) {
 
 export function renderLaunchTab(t, vm, ui, handlers) {
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
-  const model = buildLaunchTabModel(vm, locale);
+  const model = buildLaunchTabModel(vm, locale, ui?.busyConfig ?? null);
   const triageFolded =
     ui.foldedSections?.has(LAUNCH_TRIAGE_SECTION_ID) ?? false;
 

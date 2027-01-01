@@ -5,11 +5,17 @@ import {
   arbitrateBlockReason,
   buildPromptPreview,
   buildViewModel,
+  describeQueueEntry,
   interventionBadgeLabel,
+  isCodexOnlyFix,
+  isQueueEntryAutoAllowed,
   mergeDeliveryState,
   parseState,
   pickNextFocusTarget,
   pruneFailureInfo,
+  queueEntryKindLabel,
+  queueFixHasCodexFindings,
+  queueManualReason,
   resolveQueueLaunch,
 } from "../../mods/cockpit/model.js";
 import { describe, expect, test } from "bun:test";
@@ -23,6 +29,206 @@ const STATE_FIXTURE_TEXT = readFileSync(
   "utf8",
 );
 const FIXTURE_NOW_MS = Date.parse("2026-12-31T22:31:00Z");
+
+function repoCapOf(
+  state: Readonly<Record<string, unknown>> | null,
+  repo: string,
+): Readonly<Record<string, unknown>> | undefined {
+  const capacity = state?.capacity as
+    | Readonly<{
+        repos?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+      }>
+    | undefined;
+  return capacity?.repos?.[repo];
+}
+
+function makeQueueStatusState(): Readonly<Record<string, unknown>> {
+  return {
+    capacity: {
+      active: 0,
+      max_active: 5,
+      repos: {
+        "acme/bb-repo": {
+          active: 0,
+          auto_merge: false,
+          auto_rebase: false,
+          auto_review: true,
+          auto_tickets: false,
+          forge: "bitbucket",
+          max_active: 2,
+          public: false,
+          trusted: true,
+        },
+        "acme/gh-auto": {
+          active: 0,
+          auto_merge: true,
+          auto_rebase: false,
+          auto_review: true,
+          auto_tickets: true,
+          forge: "github",
+          max_active: 2,
+          public: false,
+          trusted: true,
+        },
+        "acme/gh-manual": {
+          active: 0,
+          auto_merge: false,
+          auto_rebase: false,
+          auto_review: false,
+          auto_tickets: false,
+          forge: "github",
+          max_active: 2,
+          public: false,
+          trusted: true,
+        },
+        "acme/gh-rebase": {
+          active: 0,
+          auto_merge: false,
+          auto_rebase: true,
+          auto_review: false,
+          auto_tickets: false,
+          forge: "github",
+          max_active: 2,
+          public: false,
+          trusted: true,
+        },
+        "acme/public-repo": {
+          active: 0,
+          auto_merge: false,
+          auto_rebase: true,
+          auto_review: true,
+          auto_tickets: false,
+          forge: "github",
+          max_active: 2,
+          public: true,
+          trusted: true,
+        },
+        "acme/untrusted-repo": {
+          active: 0,
+          auto_merge: false,
+          auto_rebase: true,
+          auto_review: true,
+          auto_tickets: false,
+          forge: "github",
+          max_active: 2,
+          public: false,
+          trusted: false,
+        },
+      },
+    },
+    generated_at: "2026-12-31T22:30:00Z",
+    interventions: [],
+    my_pull_requests: [
+      {
+        codex_review: "clear",
+        forge: "github",
+        head_sha: "1111111",
+        mergeable: "conflicting",
+        number: 10,
+        repo: "acme/gh-manual",
+        title: "Rebase conflict",
+        work_id: "github:acme/gh-manual/pull/10",
+      },
+      {
+        codex_review: "clear",
+        forge: "github",
+        head_sha: "2222222",
+        mergeable: "conflicting",
+        number: 11,
+        repo: "acme/gh-rebase",
+        title: "Auto rebase conflict",
+        work_id: "github:acme/gh-rebase/pull/11",
+      },
+      {
+        codex_review: "clear",
+        forge: "github",
+        head_sha: "3333333",
+        mergeable: "conflicting",
+        number: 12,
+        repo: "acme/untrusted-repo",
+        title: "Untrusted conflict",
+        work_id: "github:acme/untrusted-repo/pull/12",
+      },
+      {
+        codex_review: "findings",
+        forge: "github",
+        head_sha: "4444444",
+        mergeable: "mergeable",
+        number: 13,
+        repo: "acme/gh-auto",
+        title: "Codex fix auto",
+        work_id: "github:acme/gh-auto/pull/13",
+      },
+      {
+        codex_review: "findings",
+        forge: "github",
+        head_sha: "5555555",
+        mergeable: "mergeable",
+        number: 14,
+        repo: "acme/gh-manual",
+        title: "Codex fix manual",
+        work_id: "github:acme/gh-manual/pull/14",
+      },
+      {
+        codex_review: "findings",
+        forge: "bitbucket",
+        head_sha: "6666666",
+        mergeable: "mergeable",
+        number: 15,
+        repo: "acme/bb-repo",
+        title: "Codex fix bitbucket",
+        work_id: "bitbucket:acme/bb-repo/pull-requests/15",
+      },
+      {
+        codex_review: "findings",
+        forge: "github",
+        head_sha: "7777777",
+        mergeable: "conflicting",
+        number: 16,
+        repo: "acme/gh-auto",
+        title: "Conflict and Codex findings",
+        work_id: "github:acme/gh-auto/pull/16",
+      },
+    ],
+    paused: false,
+    queue: [],
+    reviews: [],
+    runs: [],
+    sources: { hc: { ok: true }, inbox: { ok: true }, repos: {} },
+    tickets: [],
+    v: 1,
+  };
+}
+
+function makeQueueEntry(
+  overrides: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  return {
+    kind: "fix",
+    launchable: true,
+    rank: 1,
+    repo: "acme/gh-manual",
+    title: "Queue item",
+    wait: null,
+    wait_reason: null,
+    work_id: "github:acme/gh-manual/pull/10",
+    ...overrides,
+  };
+}
+
+function cloneStateWithRepo(
+  base: Readonly<Record<string, unknown>> | null,
+  patch: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const next = structuredClone(base) as {
+    capacity: { repos: Record<string, Record<string, unknown>> };
+  };
+  const repo = next.capacity.repos["acme/webapp"];
+  if (repo !== undefined) {
+    Object.assign(repo, patch);
+  }
+  return next;
+}
 
 describe("cockpit UI mod model and assets", () => {
   test("parses state.json versions and rejects missing or malformed inputs", () => {
@@ -67,9 +273,8 @@ describe("cockpit UI mod model and assets", () => {
     expect(arbitrateBlockReason(staleVm, "acme/webapp")).toContain("Stale");
   });
 
-  test("applies optimistic config immutably and guards public auto_review", () => {
-    const parsed = parseState(STATE_FIXTURE_TEXT);
-    const base = parsed.state;
+  test("applies optimistic config immutably for paused, auto_tickets, auto_rebase, and auto_merge", () => {
+    const base = parseState(STATE_FIXTURE_TEXT).state;
     const paused = applyOptimisticConfig(base, { key: "paused", value: true });
     expect(paused?.paused).toBe(true);
     expect(base?.paused).toBe(false);
@@ -78,25 +283,342 @@ describe("cockpit UI mod model and assets", () => {
       key: "repo.acme/webapp.auto_tickets",
       value: true,
     });
-    const capacity = (toggled?.capacity ?? {}) as {
-      readonly repos?: Readonly<
-        Record<string, Readonly<Record<string, unknown>>>
-      >;
-    };
-    expect(capacity.repos?.["acme/webapp"]?.auto_tickets).toBe(true);
+    expect(repoCapOf(toggled, "acme/webapp")?.auto_tickets).toBe(true);
 
-    const publicState = structuredClone(base) as {
-      capacity: { repos: Record<string, Record<string, unknown>> };
-    };
-    const webapp = publicState.capacity.repos["acme/webapp"];
-    if (webapp !== undefined) {
-      webapp.public = true;
-    }
-    const blocked = applyOptimisticConfig(publicState, {
-      key: "repo.acme/webapp.auto_review",
+    const rebased = applyOptimisticConfig(base, {
+      key: "repo.acme/webapp.auto_rebase",
       value: true,
     });
-    expect(blocked).toBe(publicState);
+    expect(repoCapOf(rebased, "acme/webapp")?.auto_rebase).toBe(true);
+
+    const merged = applyOptimisticConfig(base, {
+      key: "repo.acme/webapp.auto_merge",
+      value: true,
+    });
+    expect(repoCapOf(merged, "acme/webapp")?.auto_merge).toBe(true);
+  });
+
+  test("ignores optimistic config updates on locked auto_review, auto_rebase, and auto_merge toggles", () => {
+    const base = parseState(STATE_FIXTURE_TEXT).state;
+    const publicState = cloneStateWithRepo(base, { public: true });
+    expect(
+      applyOptimisticConfig(publicState, {
+        key: "repo.acme/webapp.auto_review",
+        value: true,
+      }),
+    ).toBe(publicState);
+
+    const untrustedState = cloneStateWithRepo(base, {
+      public: false,
+      trusted: false,
+    });
+    expect(
+      applyOptimisticConfig(untrustedState, {
+        key: "repo.acme/webapp.auto_review",
+        value: true,
+      }),
+    ).toBe(untrustedState);
+    expect(
+      applyOptimisticConfig(untrustedState, {
+        key: "repo.acme/webapp.auto_rebase",
+        value: true,
+      }),
+    ).toBe(untrustedState);
+
+    const bitbucketState = cloneStateWithRepo(base, { forge: "bitbucket" });
+    expect(
+      applyOptimisticConfig(bitbucketState, {
+        key: "repo.acme/webapp.auto_merge",
+        value: true,
+      }),
+    ).toBe(bitbucketState);
+  });
+
+  test("distinguishes conflict fixes from Codex-only fixes in kind labels, auto allowance, and manual reasons", () => {
+    const state = makeQueueStatusState();
+    const conflictManual = makeQueueEntry({
+      repo: "acme/gh-manual",
+      work_id: "github:acme/gh-manual/pull/10",
+    });
+    const conflictAuto = makeQueueEntry({
+      repo: "acme/gh-rebase",
+      work_id: "github:acme/gh-rebase/pull/11",
+    });
+    const conflictUntrusted = makeQueueEntry({
+      repo: "acme/untrusted-repo",
+      work_id: "github:acme/untrusted-repo/pull/12",
+    });
+    const codexAuto = makeQueueEntry({
+      repo: "acme/gh-auto",
+      work_id: "github:acme/gh-auto/pull/13",
+    });
+    const codexManual = makeQueueEntry({
+      repo: "acme/gh-manual",
+      work_id: "github:acme/gh-manual/pull/14",
+    });
+    const codexBitbucket = makeQueueEntry({
+      repo: "acme/bb-repo",
+      work_id: "bitbucket:acme/bb-repo/pull-requests/15",
+    });
+    const conflictAndCodex = makeQueueEntry({
+      repo: "acme/gh-auto",
+      work_id: "github:acme/gh-auto/pull/16",
+    });
+
+    expect([
+      queueFixHasCodexFindings(state, conflictManual),
+      queueFixHasCodexFindings(state, codexAuto),
+      queueFixHasCodexFindings(state, conflictAndCodex),
+      isCodexOnlyFix(state, conflictManual),
+      isCodexOnlyFix(state, codexAuto),
+      isCodexOnlyFix(state, conflictAndCodex),
+    ]).toEqual([false, true, true, false, true, false]);
+
+    expect([
+      queueEntryKindLabel(state, conflictManual, "en"),
+      queueEntryKindLabel(state, conflictManual, "fr"),
+      queueEntryKindLabel(state, codexAuto, "en"),
+      queueEntryKindLabel(state, codexAuto, "fr"),
+      queueEntryKindLabel(state, conflictAndCodex, "en"),
+      queueEntryKindLabel(state, null, "en"),
+      queueEntryKindLabel(state, null, "fr"),
+    ]).toEqual([
+      "Conflict fix",
+      "Correction de conflit",
+      "Codex fix",
+      "Correction Codex",
+      "Conflict fix",
+      "Item",
+      "Élément",
+    ]);
+
+    expect([
+      isQueueEntryAutoAllowed(state, conflictManual),
+      isQueueEntryAutoAllowed(state, conflictAuto),
+      isQueueEntryAutoAllowed(state, conflictUntrusted),
+      isQueueEntryAutoAllowed(state, codexAuto),
+      isQueueEntryAutoAllowed(state, codexManual),
+      isQueueEntryAutoAllowed(state, codexBitbucket),
+      isQueueEntryAutoAllowed(state, conflictAndCodex),
+    ]).toEqual([false, true, false, true, false, false, true]);
+
+    expect([
+      queueManualReason(state, conflictManual, "en"),
+      queueManualReason(state, conflictUntrusted, "en"),
+      queueManualReason(state, conflictUntrusted, "fr"),
+      queueManualReason(state, codexManual, "en"),
+      queueManualReason(state, codexBitbucket, "en"),
+      queueManualReason(state, codexBitbucket, "fr"),
+    ]).toEqual([
+      "auto-rebase OFF",
+      "auto-rebase locked",
+      "auto-rebase verrouillé",
+      "auto-merge OFF",
+      "auto-merge unavailable",
+      "auto-merge indisponible",
+    ]);
+  });
+
+  test("describes queue entries for manual, ready-auto, paused, confirming, waiting, and blocked states in en and fr", () => {
+    const state = makeQueueStatusState();
+    const vmEn = buildViewModel(state, [], FIXTURE_NOW_MS, {}, "en");
+    const vmFr = buildViewModel(state, [], FIXTURE_NOW_MS, {}, "fr");
+    const pausedVmEn = buildViewModel(
+      { ...state, paused: true },
+      [],
+      FIXTURE_NOW_MS,
+      {},
+      "en",
+    );
+
+    expect(
+      describeQueueEntry(
+        vmEn,
+        makeQueueEntry({
+          repo: "acme/gh-manual",
+          work_id: "github:acme/gh-manual/pull/10",
+        }),
+        { blockReason: null },
+        null,
+        "en",
+      ),
+    ).toMatchObject({
+      autoReady: false,
+      blocked: false,
+      blockedAttention: false,
+      manualReason: "auto-rebase OFF",
+      subtitle: "gh-manual · Conflict fix · Manual",
+      tooltip: "Conflict fix · Manual (auto-rebase OFF)",
+    });
+
+    expect(
+      describeQueueEntry(
+        vmFr,
+        makeQueueEntry({
+          repo: "acme/untrusted-repo",
+          work_id: "github:acme/untrusted-repo/pull/12",
+        }),
+        { blockReason: null },
+        null,
+        "fr",
+      ),
+    ).toMatchObject({
+      autoReady: false,
+      subtitle: "untrusted-repo · Correction de conflit · Manuel",
+      tooltip: "Correction de conflit · Manuel (auto-rebase verrouillé)",
+    });
+
+    expect(
+      describeQueueEntry(
+        vmEn,
+        makeQueueEntry({
+          repo: "acme/gh-auto",
+          work_id: "github:acme/gh-auto/pull/13",
+        }),
+        { blockReason: null },
+        null,
+        "en",
+      ),
+    ).toMatchObject({
+      autoReady: true,
+      subtitle: "gh-auto · Codex fix · Ready (auto)",
+      tooltip: "Codex fix · Ready (auto)",
+    });
+
+    expect(
+      describeQueueEntry(
+        vmFr,
+        makeQueueEntry({
+          repo: "acme/bb-repo",
+          work_id: "bitbucket:acme/bb-repo/pull-requests/15",
+        }),
+        { blockReason: null },
+        null,
+        "fr",
+      ),
+    ).toMatchObject({
+      autoReady: false,
+      subtitle: "bb-repo · Correction Codex · Manuel",
+      tooltip: "Correction Codex · Manuel (auto-merge indisponible)",
+    });
+
+    expect(
+      describeQueueEntry(
+        vmEn,
+        makeQueueEntry({
+          kind: "review",
+          repo: "acme/public-repo",
+          work_id: "github:acme/public-repo/pull/99",
+        }),
+        { blockReason: null },
+        null,
+        "en",
+      ),
+    ).toMatchObject({
+      autoReady: false,
+      subtitle: "public-repo · Review · Manual",
+      tooltip: "Review · Manual (auto-review locked)",
+    });
+
+    const autoTicket = makeQueueEntry({
+      kind: "ticket",
+      launchable: false,
+      repo: "acme/gh-auto",
+      wait: { code: "paused" },
+      wait_reason: "Paused",
+      work_id: "github:acme/gh-auto/issues/1",
+    });
+    const manualTicket = makeQueueEntry({
+      kind: "ticket",
+      launchable: false,
+      repo: "acme/gh-manual",
+      wait: { code: "paused" },
+      wait_reason: "Paused",
+      work_id: "github:acme/gh-manual/issues/2",
+    });
+
+    expect(
+      describeQueueEntry(
+        pausedVmEn,
+        autoTicket,
+        { blockReason: null },
+        null,
+        "en",
+      ),
+    ).toMatchObject({
+      autoReady: false,
+      subtitle: "gh-auto · Ticket · Auto paused",
+    });
+    expect(
+      describeQueueEntry(
+        pausedVmEn,
+        manualTicket,
+        { blockReason: null },
+        null,
+        "en",
+      ),
+    ).toMatchObject({
+      autoReady: false,
+      modeLabel: "Manual",
+      tooltip: "Ticket · Manual (auto-tickets OFF)",
+    });
+    expect(
+      describeQueueEntry(
+        vmEn,
+        autoTicket,
+        { blockReason: null },
+        "cfg:paused",
+        "en",
+      ),
+    ).toMatchObject({
+      autoReady: false,
+      subtitle: "gh-auto · Ticket · Confirming…",
+    });
+    expect(
+      describeQueueEntry(
+        vmFr,
+        makeQueueEntry({
+          kind: "ticket",
+          launchable: false,
+          repo: "acme/gh-auto",
+          wait: { active: 2, code: "repo_cap_reached", max_active: 2 },
+          wait_reason: "Repo cap reached (2/2)",
+          work_id: "github:acme/gh-auto/issues/3",
+        }),
+        { blockReason: null },
+        null,
+        "fr",
+      ),
+    ).toMatchObject({
+      autoReady: false,
+      subtitle: "gh-auto · Ticket · Plafond dépôt atteint (2/2)",
+    });
+    expect(
+      describeQueueEntry(
+        vmEn,
+        autoTicket,
+        { blockAttention: false, blockReason: "Machine cap reached (5/5)" },
+        null,
+        "en",
+      ),
+    ).toMatchObject({
+      blocked: true,
+      blockedAttention: false,
+      modeLabel: "Launch disabled: Machine cap reached (5/5)",
+    });
+    expect(
+      describeQueueEntry(
+        vmEn,
+        autoTicket,
+        { blockAttention: true, blockReason: "Open dependency (1)" },
+        null,
+        "en",
+      ),
+    ).toMatchObject({
+      blocked: true,
+      blockedAttention: true,
+      modeLabel: "Launch disabled: Open dependency (1)",
+    });
   });
 
   test("preserves monotonic delivery rank and renders prompt previews", () => {

@@ -604,21 +604,33 @@ describe("cockpit Settings secondary view (#79)", () => {
     );
 
     expect(clickNode(tree, "settings-auto-review-acme/public-gh")).toBe(false);
+    expect(findById(tree, "settings-auto-review-acme/public-gh")?.tooltip).toBe(
+      "Revues auto verrouillées sur les dépôts publics",
+    );
     expect(clickNode(tree, "settings-auto-rebase-acme/public-gh")).toBe(true);
     expect(clickNode(tree, "settings-auto-merge-acme/public-gh")).toBe(true);
 
     expect(clickNode(tree, "settings-auto-review-acme/untrusted-gh")).toBe(
       false,
     );
+    expect(
+      findById(tree, "settings-auto-review-acme/untrusted-gh")?.tooltip,
+    ).toBe("Revues auto verrouillées sur les dépôts non fiables");
     expect(clickNode(tree, "settings-auto-rebase-acme/untrusted-gh")).toBe(
       false,
     );
+    expect(
+      findById(tree, "settings-auto-rebase-acme/untrusted-gh")?.tooltip,
+    ).toBe("Rebase auto verrouillé sur les dépôts non fiables");
     expect(clickNode(tree, "settings-auto-tickets-acme/untrusted-gh")).toBe(
       true,
     );
     expect(clickNode(tree, "settings-auto-merge-acme/untrusted-gh")).toBe(true);
 
     expect(clickNode(tree, "settings-auto-merge-acme/work-bb")).toBe(false);
+    expect(findById(tree, "settings-auto-merge-acme/work-bb")?.tooltip).toBe(
+      "Merge auto indisponible sur Bitbucket",
+    );
     expect(clickNode(tree, "settings-auto-review-acme/work-bb")).toBe(true);
     expect(clickNode(tree, "settings-auto-rebase-acme/work-bb")).toBe(true);
 

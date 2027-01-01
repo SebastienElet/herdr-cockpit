@@ -5,8 +5,10 @@ declare module "*/mods/cockpit/launch-model.js" {
 
   interface LaunchItemMeta {
     readonly autoEligible: boolean;
+    readonly manualReason: string | null;
     readonly mode: "auto" | "manual" | "paused";
     readonly modeLabel: string;
+    readonly statusTooltip: string;
     readonly typeCode:
       | "ticket"
       | "review"
@@ -19,6 +21,7 @@ declare module "*/mods/cockpit/launch-model.js" {
   interface LaunchTabItem {
     readonly actionKey: string;
     readonly autoEligible: boolean;
+    readonly autoReady: boolean;
     readonly blockAttention: boolean;
     readonly blockCode: string | null;
     readonly blockReason: string | null;
@@ -27,12 +30,14 @@ declare module "*/mods/cockpit/launch-model.js" {
     readonly id: string;
     readonly key: string;
     readonly kind: "ticket" | "review" | "fix";
+    readonly manualReason: string | null;
     readonly mode: "auto" | "manual" | "paused";
     readonly modeLabel: string;
     readonly pinned: boolean;
     readonly repo: string;
     readonly rowError: string | null;
     readonly shortRepo: string;
+    readonly statusTooltip: string;
     readonly subtitle: string;
     readonly subtitleParts: readonly string[];
     readonly target: StateRecord | null;
@@ -96,6 +101,7 @@ declare module "*/mods/cockpit/launch-model.js" {
   function buildLaunchTabModel(
     vm: StateRecord | null | undefined,
     locale?: string | null,
+    busyConfig?: string | null,
   ): LaunchTabModel;
 
   export {

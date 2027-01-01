@@ -939,6 +939,165 @@ describe("cockpit To launch tab (#80)", () => {
     ).toBe("Auto (paused)");
   });
 
+  test("exposes manual reason tooltips and ready-auto status tooltips on launch rows in en and fr", () => {
+    const state = makeBaseState({
+      capacity: {
+        active: 0,
+        max_active: 10,
+        repos: {
+          "acme/auto-repo": {
+            active: 0,
+            auto_merge: true,
+            auto_rebase: true,
+            auto_review: true,
+            auto_tickets: true,
+            forge: "github",
+            max_active: 2,
+            public: false,
+            trusted: true,
+          },
+          "acme/bb-repo": {
+            active: 0,
+            auto_merge: false,
+            auto_rebase: false,
+            auto_review: false,
+            auto_tickets: false,
+            forge: "bitbucket",
+            max_active: 2,
+            public: false,
+            trusted: true,
+          },
+          "acme/dotfiles": {
+            active: 0,
+            auto_merge: false,
+            auto_rebase: false,
+            auto_review: false,
+            auto_tickets: false,
+            forge: "github",
+            max_active: 2,
+            public: false,
+            trusted: true,
+          },
+          "acme/public-repo": {
+            active: 0,
+            auto_merge: false,
+            auto_rebase: true,
+            auto_review: true,
+            auto_tickets: false,
+            forge: "github",
+            max_active: 2,
+            public: true,
+            trusted: false,
+          },
+        },
+      },
+      my_pull_requests: [
+        {
+          base_ref: "main",
+          ci: "pass",
+          codex_review: "clear",
+          forge: "github",
+          head_ref: "fix/conflict",
+          head_sha: "1111111",
+          is_draft: false,
+          mergeable: "conflicting",
+          number: 41,
+          repo: "acme/dotfiles",
+          review: "pending",
+          run_id: null,
+          title: "Manual conflict fix",
+          unresolved_threads: 0,
+          updated_at: "2026-12-31T18:00:00Z",
+          url: "https://github.com/acme/dotfiles/pull/41",
+          work_id: "github:acme/dotfiles/pull/41",
+        },
+        {
+          base_ref: "main",
+          ci: "pass",
+          codex_review: "findings",
+          forge: "github",
+          head_ref: "feat/codex",
+          head_sha: "2222222",
+          is_draft: false,
+          mergeable: "mergeable",
+          number: 42,
+          repo: "acme/auto-repo",
+          review: "pending",
+          run_id: null,
+          title: "Auto Codex fix",
+          unresolved_threads: 0,
+          updated_at: "2026-12-31T19:00:00Z",
+          url: "https://github.com/acme/auto-repo/pull/42",
+          work_id: "github:acme/auto-repo/pull/42",
+        },
+      ],
+      reviews: [
+        {
+          author: "alice",
+          ci: "pass",
+          forge: "github",
+          head_sha: "4444444",
+          is_draft: false,
+          number: 99,
+          repo: "acme/public-repo",
+          run_id: null,
+          title: "External PR",
+          updated_at: "2026-12-31T20:30:00Z",
+          url: "https://github.com/acme/public-repo/pull/99",
+          verdict: null,
+          work_id: "github:acme/public-repo/pull/99",
+        },
+      ],
+    });
+
+    const treeFr = renderLaunchTab(
+      TEST_THEME,
+      buildViewModel(state, [], NOW_MS, {}, "fr"),
+      makeUi({ locale: "fr" }),
+      makeHandlers(),
+    );
+    assertSoberPalette(treeFr);
+    expect(
+      findById(treeFr, "launch-subtitle-github:acme/dotfiles/pull/41")?.tooltip,
+    ).toBe("Correction de conflit · Manuel (auto-rebase OFF)");
+    expect(
+      findById(treeFr, "launch-subtitle-github:acme/auto-repo/pull/42")
+        ?.tooltip,
+    ).toBe("Correction Codex · Prêt (auto)");
+    expect(
+      findById(treeFr, "launch-subtitle-github:acme/public-repo/pull/99")
+        ?.tooltip,
+    ).toBe("Revue · Manuel (auto-review verrouillé)");
+
+    const treeEn = renderLaunchTab(
+      TEST_THEME,
+      buildViewModel(state, [], NOW_MS, {}, "en"),
+      makeUi({ locale: "en" }),
+      makeHandlers(),
+    );
+    expect(
+      findById(treeEn, "launch-subtitle-github:acme/dotfiles/pull/41")?.tooltip,
+    ).toBe("Conflict fix · Manual (auto-rebase OFF)");
+    expect(
+      launchItemMeta(
+        state,
+        {
+          kind: "fix",
+          pr: { mergeable: "conflicting" },
+          repo: "acme/public-repo",
+        },
+        "fr",
+      ).statusTooltip,
+    ).toBe("Correction de conflit · Manuel (auto-rebase verrouillé)");
+    expect(
+      launchItemMeta(
+        state,
+        { kind: "fix", pr: { codex_review: "findings" }, repo: "acme/bb-repo" },
+        "en",
+      ).statusTooltip,
+    ).toBe("Codex fix · Manual (auto-merge unavailable)");
+  });
+
   test("unifies and deduplicates queue, tickets, reviews, and fixes while excluding running work", () => {
     const state = makeBaseState({
       my_pull_requests: [
