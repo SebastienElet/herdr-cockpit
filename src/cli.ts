@@ -1,24 +1,12 @@
 import type { Io, Tool } from "./tool.ts";
 import { EXIT } from "./contracts.ts";
+import { TOOLS } from "./tools.ts";
 import { basename } from "node:path";
-import { main as issues } from "./issues/main.ts";
-import { liveSources } from "./sources.ts";
-import { main as overrides } from "./overrides/main.ts";
 import packageJson from "../package.json" with { type: "json" };
-import { main as reviews } from "./reviews/main.ts";
-import { tick } from "./tick/main.ts";
-import { main as wt } from "./wt/main.ts";
-
-const TOOLS: Readonly<Record<string, Tool>> = {
-  "cockpit-config": overrides,
-  "cockpit-tick": tick(liveSources),
-  "issues-cli": issues,
-  "reviews-cli": reviews,
-  wt,
-};
 
 const USAGE = `Usage: herdr-cockpit <${Object.keys(TOOLS).join("|")}> [args]
        herdr-cockpit --version
+       herdr-cockpit --help
 Each tool also runs when the binary is invoked under its name.
 `;
 
@@ -42,6 +30,14 @@ function run(
 ): Promise<number> {
   if (argv.length === 1 && argv[0] === "--version") {
     io.out(`${packageJson.version}\n`);
+    return Promise.resolve(EXIT.ok);
+  }
+  if (
+    TOOLS[basename(invokedAs)] === undefined &&
+    argv.length === 1 &&
+    (argv[0] === "--help" || argv[0] === "-h")
+  ) {
+    io.out(USAGE);
     return Promise.resolve(EXIT.ok);
   }
   const resolved = resolveTool(invokedAs, argv);

@@ -42,13 +42,25 @@ your input.
 ## Install and configuration
 
 Targets macOS ARM64. One standalone binary built with `bun build --compile`;
-it runs as `reviews-cli`, `issues-cli`, `cockpit-tick` or `cockpit-config`
-when invoked under that name, or as `herdr-cockpit <tool>`.
+it runs as `reviews-cli`, `issues-cli`, `cockpit-tick`, `cockpit-config` or
+`wt` when invoked under that name, or as `herdr-cockpit <tool>`.
 
 ```sh
 brew install sebastienelet/tap/herdr-cockpit
+herdr-cockpit install --reload
 cockpit-tick once --read-only --json
 ```
+
+`herdr-cockpit install` copies or updates `~/.config/herdr-app/mods/cockpit`
+(as real files, never symlinks) and
+`~/Library/LaunchAgents/com.sebastienelet.herdr-cockpit.plist` from packaged
+assets or `--source <path>`, without modifying `config.toml` or personal prompt
+overrides under `~/.config/herdr-cockpit/prompts/`. See
+`herdr-cockpit install --help` for flags (`--mod-only`, `--launchagent-only`,
+`--reload`, `--dry-run`, `--json`).
+
+Default English prompt templates live in `prompts/default/` and are compiled
+into the binary; files under `~/.config/herdr-cockpit/prompts/` override them.
 
 `~/.config/herdr-cockpit/config.toml` (`0600`) is never written by the tools;
 `cockpit-config` stores UI overrides in `~/.local/state/herdr-cockpit/registry.sqlite`.
@@ -70,5 +82,13 @@ auto_review = false
 ```
 
 Development: `bun install --frozen-lockfile && bun test && bun run build`.
+Local UI mod checks and isolated preview from a checkout or worktree:
+
+```sh
+bun run mod:check
+HERDR_APP_HOME=/tmp/herdr-cockpit-preview bun run mod:sync
+HERDR_APP_HOME=/tmp/herdr-cockpit-preview herdr-app check /tmp/herdr-cockpit-preview/mods/cockpit
+```
+
 Releases: push a `v<package.json version>` tag. Design and roadmap:
 [SebastienElet/dotfiles#1080](https://github.com/SebastienElet/dotfiles/issues/1080).

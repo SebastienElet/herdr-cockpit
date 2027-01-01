@@ -30,6 +30,16 @@ jobs:
       - run: bun test
       - run: bun run build
       - run: ./dist/herdr-cockpit --version
+      - name: Smoke-test compiled install against isolated HOME
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ./dist/herdr-cockpit install --json
+          test -f "$tmp/.config/herdr-app/mods/cockpit/mod.json"
+          test ! -L "$tmp/.config/herdr-app/mods/cockpit"
+          test -f "$tmp/Library/LaunchAgents/com.sebastienelet.herdr-cockpit.plist"
+          plutil -lint "$tmp/Library/LaunchAgents/com.sebastienelet.herdr-cockpit.plist"
   gitleaks:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

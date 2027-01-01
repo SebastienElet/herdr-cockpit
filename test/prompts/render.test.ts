@@ -1,6 +1,10 @@
+import {
+  BUILTIN_DEFAULTS,
+  renderPrompt,
+  substitute,
+} from "../../src/prompts/render.ts";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { renderPrompt, substitute } from "../../src/prompts/render.ts";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseConfig } from "../../src/config.ts";
 import { tmpdir } from "node:os";
@@ -113,5 +117,72 @@ trusted = true
 unknown_key = "nope"
 `);
     expect(invalid.ok).toBe(false);
+  });
+
+  test("centralized English templates in prompts/default match BUILTIN_DEFAULTS", () => {
+    const root = join(import.meta.dir, "..", "..", "prompts", "default");
+    for (const kind of ["ticket", "review", "fix"] as const) {
+      const disk = readFileSync(join(root, `${kind}.md`), "utf8").trimEnd();
+      expect(BUILTIN_DEFAULTS[kind]).toBe(disk);
+    }
+  });
+
+  test("renders centralized English defaults when user overrides are absent", () => {
+    const emptyConfigHome = mkdtempSync(join(tmpdir(), "prompts-empty-"));
+    const env = { HOME: emptyConfigHome, XDG_CONFIG_HOME: emptyConfigHome };
+
+    const ticket = renderPrompt({
+      environment: env,
+      kind: "ticket",
+      variables: {
+        branch: "issue-70",
+        repo: "acme/webapp",
+        result_path: "/tmp/run.json",
+        "ticket.key": "#70",
+        "ticket.title": "Centralize assets",
+        "ticket.url": "https://github.com/acme/webapp/issues/70",
+      },
+    });
+    expect(ticket.ok && ticket.prompt).toContain(
+      "Implement ticket #70 in acme/webapp",
+    );
+
+    const review = renderPrompt({
+      environment: env,
+      kind: "review",
+      variables: {
+        "pr.head_sha": "a".repeat(40),
+        "pr.number": "12",
+        "pr.title": "Add sync",
+        "pr.url": "https://github.com/acme/webapp/pull/12",
+        repo: "acme/webapp",
+        verdict_path: "/tmp/verdict.json",
+      },
+    });
+    expect(review.ok && review.prompt).toContain(
+      "Review pull request #12 in acme/webapp",
+    );
+
+    const fix = renderPrompt({
+      environment: env,
+      kind: "fix",
+      variables: {
+        branch: "feat-x",
+        "ci.failing_checks": "fail",
+        "fix.reasons": "merge conflict with main",
+        "pr.base_ref": "main",
+        "pr.head_sha": "b".repeat(40),
+        "pr.mergeable": "conflicting",
+        "pr.number": "15",
+        "pr.review_decision": "changes-needed",
+        "pr.title": "Fix thing",
+        "pr.unresolved_threads": "2",
+        "pr.url": "https://github.com/acme/webapp/pull/15",
+        repo: "acme/webapp",
+        result_path: "/tmp/fix.json",
+      },
+    });
+    expect(fix.ok && fix.prompt).toContain("CI: fail");
+    expect(fix.ok && fix.prompt).toContain("Unresolved threads: 2");
   });
 });
