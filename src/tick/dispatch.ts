@@ -5,6 +5,7 @@ import type { Io } from "../tool.ts";
 import type { Sources } from "./types.ts";
 import { dispatchArbitrate } from "../arbitrate/dispatch.ts";
 import { runLaunch } from "./launch.ts";
+import { runTriage } from "./triage.ts";
 
 const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
        cockpit-tick watch [--interval-seconds <n>] [--prune-interval-seconds <n>]
@@ -15,6 +16,7 @@ const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
        cockpit-tick interrupt --terminal <t> --fingerprint <fp>
        cockpit-tick arbitrate --repo <owner/name> --mode <prepare|full_auto> [--template <name>] [--space <id>] [--tab <id>]
        cockpit-tick decide|defer --id <D001> --if-revision <rev> --note <text> [--option <key>]
+       cockpit-tick triage --action <assign|close> --id <github_issue_work_id>
 `;
 
 const GITHUB_WORK =
@@ -49,6 +51,9 @@ const REPLY_VALUE_FLAGS = new Set([
 ]);
 const REPLY_BOOL_FLAGS = new Set(["--confirm-retry"]);
 const INTERRUPT_VALUE_FLAGS = new Set(["--terminal", "--fingerprint"]);
+const TRIAGE_VALUE_FLAGS = new Set(["--action", "--id"]);
+const GITHUB_ISSUE_WORK =
+  /^github:(?<repo>[^/]+\/[^/]+)\/issues\/(?<num>[1-9][0-9]*)$/u;
 
 function parseFlags(
   argv: readonly string[],
@@ -218,6 +223,28 @@ function dispatchInterrupt(flags: readonly string[], io: Io): Promise<number> {
   return runInterrupt({ fingerprint, terminal }, io);
 }
 
+function dispatchTriage(flags: readonly string[], io: Io): Promise<number> {
+  const parsed = parseFlags(flags, TRIAGE_VALUE_FLAGS);
+  const action = parsed?.get("--action");
+  const groups = GITHUB_ISSUE_WORK.exec(parsed?.get("--id") ?? "")?.groups;
+  const repo = parseRepo(groups?.repo ?? "");
+  const number = Number(groups?.num ?? "0");
+  if (
+    parsed === null ||
+    (action !== "assign" && action !== "close") ||
+    repo === null ||
+    !Number.isInteger(number) ||
+    number < 1
+  ) {
+    io.err(ACTIONS_USAGE);
+    return Promise.resolve(EXIT.usage);
+  }
+  return runTriage(
+    { action, number, repo, workId: workId.githubIssue(repo, number) },
+    io,
+  );
+}
+
 function dispatchTickAction(
   verb: string,
   flags: readonly string[],
@@ -235,6 +262,9 @@ function dispatchTickAction(
   }
   if (verb === "interrupt") {
     return dispatchInterrupt(flags, io);
+  }
+  if (verb === "triage") {
+    return dispatchTriage(flags, io);
   }
   const arbitrate = dispatchArbitrate(verb, flags, io);
   if (arbitrate !== null) {

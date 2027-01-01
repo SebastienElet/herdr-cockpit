@@ -83,21 +83,24 @@ function commandFor(route: Route): readonly string[] {
 const firstLine = (text: string, fallback: string): string =>
   (text.trim().split("\n")[0]?.trim() ?? "").slice(0, MAX_MESSAGE) || fallback;
 
-function failureCode(route: Route, result: Readonly<Failure>): ErrorCode {
-  if (route.tracker === "github" && result.code === GH_AUTH_EXIT) {
+function failureCode(
+  tracker: Route["tracker"],
+  result: Readonly<Failure>,
+): ErrorCode {
+  if (tracker === "github" && result.code === GH_AUTH_EXIT) {
     return "auth";
   }
-  if (route.tracker === "linear" && result.code === LINEAR_USAGE_EXIT) {
+  if (tracker === "linear" && result.code === LINEAR_USAGE_EXIT) {
     return "invalid_config";
   }
   return AUTH_HINT.test(result.stderr) ? "auth" : "source";
 }
 
-function toolError(
-  route: Route,
+function sourceToolError(
+  tracker: Route["tracker"],
+  source: string,
   result: Exclude<ToolResult, { kind: "ok" }>,
 ): SourceError {
-  const source = `tracker:${route.repo}`;
   if (result.kind === "timeout") {
     return { code: "timeout", message: "timed out", source };
   }
@@ -106,7 +109,21 @@ function toolError(
     return { code: "source", message, source };
   }
   const message = firstLine(result.stderr, `exit ${String(result.code)}`);
-  return { code: failureCode(route, result), message, source };
+  return { code: failureCode(tracker, result), message, source };
+}
+
+function githubToolError(
+  source: string,
+  result: Exclude<ToolResult, { kind: "ok" }>,
+): SourceError {
+  return sourceToolError("github", source, result);
+}
+
+function toolError(
+  route: Route,
+  result: Exclude<ToolResult, { kind: "ok" }>,
+): SourceError {
+  return sourceToolError(route.tracker, `tracker:${route.repo}`, result);
 }
 
 function parse(route: Route, stdout: string): Normalized | null {
@@ -191,4 +208,11 @@ async function listTickets(
   return envelope(repo, timestamp(io.now()), outcome);
 }
 
-export { commandFor, listTickets };
+export {
+  CALL_TIMEOUT_MS,
+  FETCH_LIMIT,
+  PAGE_CAP,
+  commandFor,
+  githubToolError,
+  listTickets,
+};

@@ -12,6 +12,7 @@ import type {
   SourceError,
   TicketItem,
   Timestamp,
+  TriageItem,
   WorkId,
 } from "../contracts.ts";
 import { collectTicketPullRequests, collectVerdicts } from "./collect-runs.ts";
@@ -40,6 +41,7 @@ interface RepoSnapshot {
   readonly config: EffectiveRepo;
   readonly reviews: Envelope<PullRequestItem>;
   readonly tickets: Envelope<TicketItem>;
+  readonly triage?: Envelope<TriageItem> | undefined;
 }
 
 interface Snapshot {
@@ -105,7 +107,9 @@ async function collectRepo(
   config: EffectiveRepo,
 ): Promise<RepoSnapshot> {
   const { io, sources } = context;
-  const [reviews, tickets] = await Promise.all([
+  const fetchTriage =
+    config.tracker === "github" ? sources.listTriage : undefined;
+  const [reviews, tickets, triage] = await Promise.all([
     withBudget(
       `forge:${repo}`,
       () => sources.listReviews(repo, config, io),
@@ -116,8 +120,13 @@ async function collectRepo(
       () => sources.listTickets(repo, config, io),
       io,
     ),
+    fetchTriage === undefined
+      ? Promise.resolve(null)
+      : withBudget(`triage:${repo}`, () => fetchTriage(repo, config, io), io),
   ]);
-  return { config, repo, reviews, tickets };
+  return triage === null
+    ? { config, repo, reviews, tickets }
+    : { config, repo, reviews, tickets, triage };
 }
 
 function latestRuns(runs: readonly RunRow[]): RunRow[] {

@@ -12,6 +12,7 @@ import type {
   PullRequestItem,
   Repo,
   Timestamp,
+  TriageItem,
   WorkId,
 } from "../contracts.ts";
 import type { RepoSnapshot, Snapshot } from "./collect.ts";
@@ -36,6 +37,7 @@ interface RepoProjection {
   readonly repo: Repo;
   readonly reviews: Resolved<StateReview>;
   readonly tickets: Resolved<StateTicket>;
+  readonly triage?: Resolved<TriageItem> | undefined;
 }
 
 interface ProjectionContext {
@@ -132,7 +134,17 @@ function projectRepo(
   context: ProjectionContext,
 ): RepoProjection {
   const previousSources = context.previous?.sources.repos[entry.repo];
-  return {
+  const triage =
+    entry.triage === undefined
+      ? undefined
+      : resolveSource(
+          entry.triage,
+          context.previous?.triage?.filter(
+            (item) => item.repo === entry.repo,
+          ) ?? [],
+          previousSources?.triage,
+        );
+  const base: RepoProjection = {
     repo: entry.repo,
     reviews: resolveSource(
       {
@@ -155,6 +167,7 @@ function projectRepo(
       previousSources?.tracker,
     ),
   };
+  return triage === undefined ? base : { ...base, triage };
 }
 
 function candidate(

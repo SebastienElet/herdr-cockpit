@@ -1,4 +1,4 @@
-import type { Repo, SourceError } from "../contracts.ts";
+import type { Repo, SourceError, TriageItem } from "../contracts.ts";
 import type { RepoCapacity, SourceStatus, State } from "./types.ts";
 import { candidates, projectRepo } from "./repos.ts";
 import { FULL_AUTO_BLOCKERS } from "../arbitrate/store.ts";
@@ -11,6 +11,7 @@ import { timestamp } from "../contracts.ts";
 
 const MAX_TICKETS = 300;
 const MAX_REVIEWS = 300;
+const MAX_TRIAGE = 200;
 const MAX_ERRORS = 50;
 const MAX_ERROR_LENGTH = 500;
 
@@ -48,6 +49,7 @@ function collectErrors(
     ...snapshot.repos.flatMap((entry) => [
       ...entry.reviews.errors,
       ...entry.tickets.errors,
+      ...(entry.triage?.errors ?? []),
     ]),
     ...snapshot.errors,
     ...extra,
@@ -81,6 +83,9 @@ function sourcesOf(
         {
           forge: projection.reviews.status,
           tracker: projection.tickets.status,
+          ...(projection.triage === undefined
+            ? {}
+            : { triage: projection.triage.status }),
         },
       ]),
     ),
@@ -130,9 +135,15 @@ function buildQueue(
   );
 }
 
+function compareTriageNewestFirst(left: TriageItem, right: TriageItem): number {
+  const diff = Date.parse(right.created_at) - Date.parse(left.created_at);
+  return diff === 0 ? left.work_id.localeCompare(right.work_id) : diff;
+}
+
 function projectedLists(projections: readonly RepoProjection[]): Readonly<{
   reviews: readonly State["reviews"][number][];
   tickets: readonly State["tickets"][number][];
+  triage: readonly TriageItem[];
 }> {
   return {
     reviews: projections
@@ -141,6 +152,10 @@ function projectedLists(projections: readonly RepoProjection[]): Readonly<{
     tickets: projections
       .flatMap((item) => item.tickets.items)
       .slice(0, MAX_TICKETS),
+    triage: projections
+      .flatMap((item) => item.triage?.items ?? [])
+      .toSorted(compareTriageNewestFirst)
+      .slice(0, MAX_TRIAGE),
   };
 }
 
@@ -155,7 +170,7 @@ function project(
   const projections = snapshot.repos.map((entry) =>
     projectRepo(entry, { previous, runs, snapshot }),
   );
-  const { reviews, tickets } = projectedLists(projections);
+  const { reviews, tickets, triage } = projectedLists(projections);
   const repoCapacities = capacities(snapshot);
   const generatedAt = timestamp(now);
   const built = buildInterventions({
@@ -187,6 +202,7 @@ function project(
       snapshot.inbox?.status ?? DEFAULT_INBOX,
     ),
     tickets,
+    triage,
     v: 1,
   };
 }
