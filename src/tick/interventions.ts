@@ -1,11 +1,11 @@
 import type { LiveTerminal, TerminalDetails } from "./hc.ts";
-import type { Repo, SourceError, Timestamp, WorkId } from "../contracts.ts";
 import type {
   RunRow,
   StateIntervention,
   StateReview,
   StateTicket,
 } from "./types.ts";
+import type { SourceError, Timestamp, WorkId } from "../contracts.ts";
 import {
   type WorkSummary,
   buildWorkIndex,
@@ -14,15 +14,17 @@ import {
   liveTerminalToDetails,
   resolveWork,
 } from "./intervention-format.ts";
+import {
+  hashFingerprint,
+  pruneFailureIntervention,
+  sortAndCapInterventions,
+} from "./prune-interventions.ts";
 import type { DeliveryRow } from "./run-store.ts";
 import type { ProductDecision } from "../arbitrate/inbox.ts";
 import type { Snapshot } from "./collect.ts";
-import { createHash } from "node:crypto";
 import { evaluateClosure } from "./lifecycle.ts";
 import { loadProposals } from "../arbitrate/store.ts";
 
-const FINGERPRINT_HEX_LEN = 24;
-const MAX_INTERVENTIONS = 50;
 const MAX_TITLE_LEN = 300;
 const BLOCKED_STATUSES = new Set(["blocked", "auth", "trust", "error"]);
 
@@ -30,13 +32,6 @@ interface ArbitrationNote {
   readonly run: RunRow;
   readonly reason: string;
   readonly terminal?: TerminalDetails | undefined;
-}
-
-function hashFingerprint(parts: readonly string[]): string {
-  return createHash("sha256")
-    .update(parts.join("|"))
-    .digest("hex")
-    .slice(0, FINGERPRINT_HEX_LEN);
 }
 
 function deliveryFor(
@@ -210,7 +205,7 @@ function attachProposals(
   stateDirectory: string,
 ): { items: StateIntervention[]; errors: readonly SourceError[] } {
   if (stateDirectory === "") {
-    return { errors: [], items: [...items] };
+    return { errors: [], items: sortAndCapInterventions(items) };
   }
   const { byFingerprint, errors } = loadProposals(
     stateDirectory,
@@ -224,17 +219,7 @@ function attachProposals(
       ? { ...item, proposal }
       : item;
   });
-  const byRepo = (repo: Repo | null): string => repo ?? "";
-  return {
-    errors,
-    items: enriched
-      .toSorted(
-        (left, right) =>
-          byRepo(left.repo).localeCompare(byRepo(right.repo)) ||
-          left.fingerprint.localeCompare(right.fingerprint),
-      )
-      .slice(0, MAX_INTERVENTIONS),
-  };
+  return { errors, items: sortAndCapInterventions(enriched) };
 }
 
 interface BuildInterventionsInput {
@@ -247,20 +232,11 @@ interface BuildInterventionsInput {
   readonly reviews?: readonly StateReview[] | undefined;
 }
 
-function buildInterventions(input: BuildInterventionsInput): {
-  items: StateIntervention[];
-  errors: readonly SourceError[];
-} {
+function collectInterventions(
+  input: BuildInterventionsInput,
+  context: InterventionContext,
+): StateIntervention[] {
   const { deliveries, now, snapshot } = input;
-  const terminalByAddress = new Map(
-    snapshot.agents.terminals.map((term) => [term.address, term]),
-  );
-  const context: InterventionContext = {
-    deliveries,
-    now,
-    terminalByAddress,
-    workIndex: buildWorkIndex(snapshot, input),
-  };
   const runByTerminal = new Map<string, RunRow>();
   for (const run of snapshot.runs) {
     if (run.terminal_id !== null && !runByTerminal.has(run.terminal_id)) {
@@ -284,14 +260,40 @@ function buildInterventions(input: BuildInterventionsInput): {
   const notes =
     input.arbitrations.length > 0
       ? input.arbitrations
-      : inferArbitrations(snapshot, input.stateDirectory, terminalByAddress);
+      : inferArbitrations(
+          snapshot,
+          input.stateDirectory,
+          context.terminalByAddress,
+        );
   for (const note of notes) {
     add(runIntervention(note, context));
   }
   for (const decision of snapshot.inbox?.decisions ?? []) {
     add(productIntervention(decision, now));
   }
-  return attachProposals([...byFingerprint.values()], input.stateDirectory);
+  for (const failure of snapshot.pruneFailures ?? []) {
+    add(pruneFailureIntervention(failure, deliveries));
+  }
+  return [...byFingerprint.values()];
+}
+
+function buildInterventions(input: BuildInterventionsInput): {
+  items: StateIntervention[];
+  errors: readonly SourceError[];
+} {
+  const terminalByAddress = new Map(
+    input.snapshot.agents.terminals.map((term) => [term.address, term]),
+  );
+  const context: InterventionContext = {
+    deliveries: input.deliveries,
+    now: input.now,
+    terminalByAddress,
+    workIndex: buildWorkIndex(input.snapshot, input),
+  };
+  return attachProposals(
+    collectInterventions(input, context),
+    input.stateDirectory,
+  );
 }
 
 export type { ArbitrationNote };
