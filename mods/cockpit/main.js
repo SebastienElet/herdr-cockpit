@@ -90,10 +90,21 @@ import {
   renderTicketsTab,
 } from "./views.js";
 import {
+  buildHeaderModel,
+  closeSecondaryView,
+  createNavigationState,
+  openSecondaryView,
+  resolveActiveView,
+  selectTab,
+  stepTab,
+  toggleSecondaryView,
+} from "./navigation.js";
+import {
   buildSidebarViewModel,
   isSidebarMode,
 } from "./unified-sidebar-model.js";
 import { renderActivityView } from "./views-activity.js";
+import { renderHeader } from "./views-header.js";
 import { renderUnifiedSidebar } from "./unified-sidebar.js";
 
 const FALLBACK_POLL_MS = 10_000;
@@ -101,6 +112,17 @@ const WATCH_IDLE_RETRY_MS = 2_000;
 const REFRESH_TIMEOUT_MS = 35_000;
 const LAUNCH_TIMEOUT_MS = 95_000;
 const ACTION_TIMEOUT_MS = 20_000;
+
+const TAB_RENDERERS = {
+  arbitrer: renderArbitrerTab,
+  file: renderFileTab,
+  prs: renderPrsTab,
+  tickets: renderTicketsTab,
+};
+
+const SECONDARY_VIEW_RENDERERS = {
+  history: renderActivityView,
+};
 
 export default class Cockpit extends View {
   init(initialProps, cx) {
@@ -123,8 +145,7 @@ export default class Cockpit extends View {
     this.feedbackNoteInput = this.sidebarMode
       ? null
       : this.createFeedbackNoteInput("");
-    this.activeTab = this.validTab(modProps?.tab) ?? "arbitrer";
-    this.activityOpen = false;
+    this.nav = createNavigationState(modProps?.tab, TABS);
     this.activityRepoFilter = "all";
     this.activityEventFilter = "all";
     this.expandedActivityKey = null;
@@ -258,10 +279,6 @@ export default class Cockpit extends View {
       }
       cx.notify();
     });
-  }
-
-  validTab(value) {
-    return TABS.some((tab) => tab.id === value) ? value : null;
   }
 
   resolveStateDir(modProps) {
@@ -1593,40 +1610,67 @@ export default class Cockpit extends View {
     );
     const target = pickNextFocusTarget(vm);
     if (!target) return;
-    this.activeTab = target.tab;
+    this.nav = selectTab(this.nav, target.tab, TABS);
     if (target.kind === "terminal" && !vm.hcDown)
       this.focusTerminal(target.terminal);
     else this.handle.focus();
     cx.notify();
   }
 
+  selectTab(tabId, cx) {
+    this.nav = selectTab(this.nav, tabId, TABS);
+    this.hoveredRow = null;
+    cx.notify();
+  }
+
   stepTab(delta, cx) {
-    const current = TABS.findIndex((tab) => tab.id === this.activeTab);
-    this.activeTab = TABS[(current + delta + TABS.length) % TABS.length].id;
+    this.nav = stepTab(this.nav, delta, TABS);
+    this.hoveredRow = null;
+    cx.notify();
+  }
+
+  openSecondaryView(viewId, cx) {
+    this.nav = openSecondaryView(this.nav, viewId, SECONDARY_VIEW_RENDERERS);
+    this.hoveredRow = null;
+    cx.notify();
+  }
+
+  toggleSecondaryView(viewId, cx) {
+    this.nav = toggleSecondaryView(this.nav, viewId, SECONDARY_VIEW_RENDERERS);
+    this.hoveredRow = null;
+    cx.notify();
+  }
+
+  closeSecondaryView(cx) {
+    this.nav = closeSecondaryView(this.nav);
+    this.hoveredRow = null;
     cx.notify();
   }
 
   onKeyDown(event, cx) {
     if (this.replyingFp || this.productConfirm || this.feedbackDraft) return;
     const key = event?.key ?? event?.keystroke ?? "";
-    if (key === "right" || key === "l") {
+    if (key === "escape" && this.nav.secondaryView) {
+      this.closeSecondaryView(cx);
+      cx.stop_propagation();
+    } else if (key === "right" || key === "l") {
       this.stepTab(1, cx);
       cx.stop_propagation();
     } else if (key === "left" || key === "h") {
       this.stepTab(-1, cx);
       cx.stop_propagation();
     } else if (key === "home") {
-      this.activeTab = TABS[0].id;
-      cx.notify();
+      this.selectTab(TABS[0].id, cx);
       cx.stop_propagation();
     } else if (key === "end") {
-      this.activeTab = TABS[TABS.length - 1].id;
-      cx.notify();
+      this.selectTab(TABS[TABS.length - 1].id, cx);
       cx.stop_propagation();
-    } else if (key === "1" || key === "2" || key === "3" || key === "4") {
-      this.activeTab = TABS[Number(key) - 1].id;
-      cx.notify();
-      cx.stop_propagation();
+    } else if (/^[1-9]$/.test(key)) {
+      const targetTab = TABS[Number(key) - 1];
+      if (targetTab) {
+        this.selectTab(targetTab.id, cx);
+        cx.stop_propagation();
+      }
     } else if (key === "r") {
       this.triggerReadOnlyRefresh(cx);
       cx.stop_propagation();
@@ -1645,169 +1689,28 @@ export default class Cockpit extends View {
   renderHeader(t, vm) {
     const overlay = props()?.overlay;
     const canHide = !overlay && this.hasLayoutNode(layout(), "cockpit");
-    const active = vm?.state?.capacity?.active ?? 0;
-    const maxActive = vm?.state?.capacity?.max_active ?? 0;
-    const paused = Boolean(vm?.state?.paused);
-    const busyCfg = Boolean(this.busyConfig);
-    const pendingPause = this.busyConfig === "cfg:paused";
-    const refreshTip = vm
-      ? msg(this.locale, "header.refreshTip", { age: vm.ageLabel })
-      : msg(this.locale, "header.refresh");
-    return h_flex()
-      .h(36)
-      .pl(14)
-      .pr(10)
-      .gap(8)
-      .flex_none()
-      .items_center()
-      .child(
-        div()
-          .font_medium()
-          .text_size(12)
-          .text_color(t.foreground)
-          .child("Cockpit"),
-      )
-      .when(Boolean(vm), (row) =>
-        row
-          .child(
-            div()
-              .px(5)
-              .py(2)
-              .rounded(5)
-              .flex_none()
-              .text_size(11)
-              .text_color(active >= maxActive ? t.working : t.dim)
-              .hover((s) => s.bg(t.hover).text_color(t.foreground))
-              .tooltip(
-                msg(this.locale, "header.activeAgentsTip", {
-                  active,
-                  max: maxActive,
-                }),
-              )
-              .child(`${active}/${maxActive}`),
-          )
-          .child(
-            h_flex()
-              .id("header-toggle-pause")
-              .role("button")
-              .px(6)
-              .py(2)
-              .gap(5)
-              .rounded(5)
-              .flex_none()
-              .items_center()
-              .text_size(11)
-              .text_color(pendingPause ? t.working : paused ? t.dim : t.muted)
-              .when(busyCfg, (el) =>
-                el
-                  .opacity(0.55)
-                  .tooltip(
-                    pendingPause
-                      ? msg(this.locale, "header.confirming")
-                      : msg(this.locale, "header.configUpdating"),
-                  ),
-              )
-              .when(!busyCfg, (el) =>
-                el
-                  .cursor_pointer()
-                  .hover((s) => s.bg(t.hover).text_color(t.foreground))
-                  .tooltip(
-                    paused
-                      ? msg(this.locale, "header.autoPausedTip")
-                      : msg(this.locale, "header.autoActiveTip"),
-                  )
-                  .on_click((_e, cx) => this.setConfig("paused", !paused, cx)),
-              )
-              .child(
-                div()
-                  .size(5)
-                  .rounded(3)
-                  .flex_none()
-                  .bg(pendingPause ? t.working : paused ? t.dim : t.done),
-              )
-              .child(
-                pendingPause
-                  ? paused
-                    ? msg(this.locale, "header.pausing")
-                    : msg(this.locale, "header.autoStarting")
-                  : paused
-                    ? msg(this.locale, "header.paused")
-                    : msg(this.locale, "header.auto"),
-              ),
-          ),
-      )
-      .child(div().flex_1())
-      .when(Boolean(vm), (row) =>
-        row.child(
-          h_flex()
-            .id("header-toggle-activity")
-            .role("button")
-            .px(7)
-            .py(2)
-            .gap(4)
-            .rounded(5)
-            .flex_none()
-            .items_center()
-            .cursor_pointer()
-            .text_size(11)
-            .font_medium()
-            .tooltip(msg(this.locale, "header.activityTip"))
-            .when(this.activityOpen, (el) =>
-              el.bg(t.selected).text_color(t.foreground),
-            )
-            .when(!this.activityOpen, (el) =>
-              el
-                .text_color(t.dim)
-                .hover((s) => s.bg(t.hover).text_color(t.foreground)),
-            )
-            .on_click((_e, cx) => {
-              this.activityOpen = !this.activityOpen;
-              this.hoveredRow = null;
-              cx.notify();
-            })
-            .child(msg(this.locale, "header.activity"))
-            .child(this.activityOpen ? "▴" : "▾"),
-        ),
-      )
-      .child(
-        div()
-          .id("cockpit-refresh")
-          .role("button")
-          .size(24)
-          .flex()
-          .items_center()
-          .justify_center()
-          .rounded(6)
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hover))
-          .tooltip(refreshTip)
-          .on_click((_e, cx) => this.triggerReadOnlyRefresh(cx))
-          .child(
-            this.refreshing
-              ? iconFor(t, "refresh", t.foreground, 13).spin(900)
-              : iconFor(t, "refresh", t.dim, 13),
-          ),
-      )
-      .when(Boolean(overlay) || canHide, (row) =>
-        row.child(
-          div()
-            .id("cockpit-close")
-            .role("button")
-            .size(24)
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(6)
-            .text_color(t.dim)
-            .cursor_pointer()
-            .hover((s) => s.bg(t.hover).text_color(t.foreground))
-            .on_click(() => {
-              if (overlay) closeOverlay(overlay);
-              else run("layout.hide", { id: "cockpit" });
-            })
-            .child(svg("mods/workspace-chrome/x.svg").size(13)),
-        ),
-      );
+    const headerModel = buildHeaderModel({
+      activeSecondary: this.nav.secondaryView,
+      busyConfig: this.busyConfig,
+      canClose: Boolean(overlay) || canHide,
+      locale: this.locale,
+      refreshing: this.refreshing,
+      registeredViews: SECONDARY_VIEW_RENDERERS,
+      vm,
+      width: this.width,
+    });
+    return renderHeader(t, headerModel, {
+      close: () => {
+        if (overlay) closeOverlay(overlay);
+        else run("layout.hide", { id: "cockpit" });
+      },
+      openSecondary: (viewId, nextCx) => this.openSecondaryView(viewId, nextCx),
+      refresh: (nextCx) => this.triggerReadOnlyRefresh(nextCx),
+      togglePause: (nextPaused, nextCx) =>
+        this.setConfig("paused", nextPaused, nextCx),
+      toggleSecondary: (viewId, nextCx) =>
+        this.toggleSecondaryView(viewId, nextCx),
+    });
   }
 
   renderTabBar(t, vm, compact) {
@@ -1828,7 +1731,8 @@ export default class Cockpit extends View {
       .items_end()
       .children(
         tabs.map((tab, index) => {
-          const selected = !this.activityOpen && this.activeTab === tab.id;
+          const selected =
+            !this.nav.secondaryView && this.nav.activeTab === tab.id;
           const count = vm ? vm.counts[tab.id] : 0;
           const countColor = selected ? t.muted : t.dim;
           const showLeftFoot = selected && index > 0 && !compact;
@@ -1853,12 +1757,7 @@ export default class Cockpit extends View {
                 .text_color(t.dim)
                 .hover((s) => s.bg(t.hover).text_color(t.foreground)),
             )
-            .on_click((_e, cx) => {
-              this.activeTab = tab.id;
-              this.activityOpen = false;
-              this.hoveredRow = null;
-              cx.notify();
-            })
+            .on_click((_e, cx) => this.selectTab(tab.id, cx))
             .child(div().child(tab.label))
             .when(Boolean(vm) && count > 0, (el) =>
               el.child(
@@ -1980,10 +1879,15 @@ export default class Cockpit extends View {
           nextCx.open_url(url);
       },
       setActionableOnly: (value, nextCx) => {
-        if (this.activeTab === "tickets") this.ticketsActionableOnly = value;
-        else if (this.activeTab === "prs") this.prsActionableOnly = value;
+        if (this.nav.activeTab === "tickets")
+          this.ticketsActionableOnly = value;
+        else if (this.nav.activeTab === "prs") this.prsActionableOnly = value;
         nextCx.notify();
       },
+      openSecondary: (viewId, nextCx) => this.openSecondaryView(viewId, nextCx),
+      toggleSecondary: (viewId, nextCx) =>
+        this.toggleSecondaryView(viewId, nextCx),
+      closeSecondary: (nextCx) => this.closeSecondaryView(nextCx),
       setConfig: (key, value, nextCx) => this.setConfig(key, value, nextCx),
       togglePin: (workId, pin, nextCx) => this.togglePin(workId, pin, nextCx),
       triageIssue: (action, item, nextCx) =>
@@ -2176,6 +2080,8 @@ export default class Cockpit extends View {
       locale: this.locale,
       nowMs,
       compact,
+      activeTab: this.nav.activeTab,
+      secondaryView: this.nav.secondaryView,
       hoveredRow: this.hoveredRow,
       drawer: activeDrawer,
       originFilter: this.originFilter,
@@ -2184,7 +2090,7 @@ export default class Cockpit extends View {
       expandedActivityKey: this.expandedActivityKey,
       foldedSections: this.foldedSections,
       actionableOnly:
-        this.activeTab === "tickets"
+        this.nav.activeTab === "tickets"
           ? this.ticketsActionableOnly
           : this.prsActionableOnly,
       busyAction: this.busyAction,
@@ -2203,7 +2109,8 @@ export default class Cockpit extends View {
       replyDraft: this.replyInput.value(),
     };
 
-    const firstTabActive = !this.activityOpen && this.activeTab === TABS[0].id;
+    const firstTabActive =
+      !this.nav.secondaryView && this.nav.activeTab === TABS[0].id;
     return v_flex()
       .id("cockpit-root")
       .size_full()
@@ -2248,15 +2155,13 @@ export default class Cockpit extends View {
               .track_scroll(this.scroll)
               .when(!vm, (el) => el.child(this.renderEmptyState(t)))
               .when(Boolean(vm), (el) => {
-                const body = this.activityOpen
-                  ? renderActivityView(t, vm, ui, handlers)
-                  : this.activeTab === "arbitrer"
-                    ? renderArbitrerTab(t, vm, ui, handlers)
-                    : this.activeTab === "file"
-                      ? renderFileTab(t, vm, ui, handlers)
-                      : this.activeTab === "tickets"
-                        ? renderTicketsTab(t, vm, ui, handlers)
-                        : renderPrsTab(t, vm, ui, handlers);
+                const activeView = resolveActiveView(this.nav, {
+                  secondaryViews: SECONDARY_VIEW_RENDERERS,
+                  tabRenderers: TAB_RENDERERS,
+                });
+                const body = activeView.render
+                  ? activeView.render(t, vm, ui, handlers)
+                  : null;
                 return el
                   .children(
                     renderBanners(
@@ -2278,7 +2183,7 @@ export default class Cockpit extends View {
                       renderLaunchDrawer(t, activeDrawer, ui, handlers),
                     ),
                   )
-                  .child(body);
+                  .when(Boolean(body), (panel) => panel.child(body));
               }),
           ),
       );
