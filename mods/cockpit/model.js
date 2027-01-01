@@ -1050,6 +1050,7 @@ export function resolveQueueLaunch(
       kind: null,
       target: null,
       blockAttention: true,
+      blockCode: "target_not_found",
       blockReason: msg(locale, "block.targetNotFound"),
     };
   if (entry.kind === "ticket") {
@@ -1061,6 +1062,7 @@ export function resolveQueueLaunch(
         kind: "ticket",
         target: null,
         blockAttention: true,
+        blockCode: "ticket_not_found",
         blockReason: msg(locale, "block.ticketNotFound"),
       };
     const detail = ticketLaunchBlockDetail(vm, ticket, locale);
@@ -1068,6 +1070,7 @@ export function resolveQueueLaunch(
       kind: "ticket",
       target: ticket,
       blockAttention: Boolean(detail?.attention),
+      blockCode: detail?.code ?? null,
       blockReason: detail?.reason ?? null,
     };
   }
@@ -1080,6 +1083,7 @@ export function resolveQueueLaunch(
         kind: "review",
         target: null,
         blockAttention: true,
+        blockCode: "pr_not_found",
         blockReason: msg(locale, "block.prNotFound"),
       };
     const detail = reviewLaunchBlockDetail(vm, review, locale);
@@ -1087,6 +1091,7 @@ export function resolveQueueLaunch(
       kind: "review",
       target: review,
       blockAttention: Boolean(detail?.attention),
+      blockCode: detail?.code ?? null,
       blockReason: detail?.reason ?? null,
     };
   }
@@ -1102,6 +1107,7 @@ export function resolveQueueLaunch(
         targetKind: "pr",
         target: myPr,
         blockAttention: Boolean(detail?.attention),
+        blockCode: detail?.code ?? null,
         blockReason: detail?.reason ?? null,
       };
     }
@@ -1116,6 +1122,7 @@ export function resolveQueueLaunch(
         kind: "fix",
         target: null,
         blockAttention: true,
+        blockCode: "pr_to_fix_not_found",
         blockReason: msg(locale, "block.prToFixNotFound"),
       };
     const detail = fixLaunchBlockDetail(vm, ticket, locale);
@@ -1124,6 +1131,7 @@ export function resolveQueueLaunch(
       targetKind: "ticket",
       target: ticket,
       blockAttention: Boolean(detail?.attention),
+      blockCode: detail?.code ?? null,
       blockReason: detail?.reason ?? null,
     };
   }
@@ -1131,6 +1139,7 @@ export function resolveQueueLaunch(
     kind: null,
     target: null,
     blockAttention: true,
+    blockCode: "unknown_target_kind",
     blockReason: msg(locale, "block.unknownTargetKind"),
   };
 }
@@ -1238,7 +1247,10 @@ export function promptPreviewFallbackLabel(locale = DEFAULT_LOCALE) {
 export function createLaunchDrawer(spec, defaultPromptPath) {
   return {
     ...spec,
+    branch: spec.branch ?? spec.target?.branch ?? null,
+    modeLabel: spec.modeLabel ?? null,
     template: spec.template || "agy",
+    typeLabel: spec.typeLabel ?? null,
     promptPath: defaultPromptPath,
     promptExpanded: false,
     previewStatus: "loading",
@@ -1293,6 +1305,7 @@ export function applyPromptPreviewResult(drawer, result) {
   if (!drawer || !result) return drawer;
   return {
     ...drawer,
+    branch: result.branch ?? drawer.branch ?? null,
     promptPath: result.sourcePath ?? drawer.promptPath,
     previewStatus: "ready",
     preview: result.prompt,
@@ -1728,6 +1741,154 @@ export function buildViewModel(
   const actionableQueue = (state.queue ?? []).filter(
     (entry) => entry.launchable,
   ).length;
+  const launchWorkIds = new Set();
+  for (const entry of state.queue ?? []) {
+    if (!entry?.work_id || launchWorkIds.has(entry.work_id)) continue;
+    let entryActive = false;
+    if (entry.kind === "ticket") {
+      const ticket = (state.tickets ?? []).find(
+        (item) => item.work_id === entry.work_id,
+      );
+      entryActive = Boolean(
+        findActiveRunIn(
+          state,
+          runs,
+          liveIds,
+          !hcDown,
+          [entry.work_id],
+          ticket?.run_id ?? null,
+        ),
+      );
+    } else if (entry.kind === "review") {
+      const review = (state.reviews ?? []).find(
+        (item) => item.work_id === entry.work_id,
+      );
+      entryActive = Boolean(
+        findActiveRunIn(
+          state,
+          runs,
+          liveIds,
+          !hcDown,
+          [entry.work_id],
+          review?.run_id ?? null,
+        ),
+      );
+    } else if (entry.kind === "fix") {
+      const myPr = (state.my_pull_requests ?? []).find(
+        (item) => item.work_id === entry.work_id,
+      );
+      const linkedTicket =
+        findLinkedTicketForPr(state, entry.work_id) ??
+        (state.tickets ?? []).find(
+          (item) =>
+            item.work_id === entry.work_id ||
+            (item.pr && prWorkIdForTicket(item) === entry.work_id),
+        ) ??
+        null;
+      const prWorkId =
+        myPr?.work_id ??
+        (linkedTicket ? prWorkIdForTicket(linkedTicket) : null) ??
+        entry.work_id;
+      entryActive = Boolean(
+        findActiveRunIn(
+          state,
+          runs,
+          liveIds,
+          !hcDown,
+          [prWorkId, linkedTicket?.work_id],
+          myPr?.run_id ?? linkedTicket?.run_id ?? null,
+        ),
+      );
+      if (!entryActive) launchWorkIds.add(prWorkId);
+      continue;
+    } else {
+      entryActive = Boolean(
+        findActiveRunIn(state, runs, liveIds, !hcDown, [entry.work_id], null),
+      );
+    }
+    if (!entryActive) launchWorkIds.add(entry.work_id);
+  }
+  for (const pr of state.my_pull_requests ?? []) {
+    if (!pr?.work_id || launchWorkIds.has(pr.work_id) || !isPrFixable(pr))
+      continue;
+    const linkedTicket = findLinkedTicketForPr(state, pr.work_id);
+    if (
+      findActiveRunIn(
+        state,
+        runs,
+        liveIds,
+        !hcDown,
+        [pr.work_id, linkedTicket?.work_id],
+        pr.run_id ?? linkedTicket?.run_id ?? null,
+      )
+    )
+      continue;
+    launchWorkIds.add(pr.work_id);
+  }
+  for (const ticket of state.tickets ?? []) {
+    if (
+      !ticket?.pr ||
+      ticket.pr.state === "merged" ||
+      ticket.pr.state === "closed"
+    )
+      continue;
+    const prWorkId = prWorkIdForTicket(ticket);
+    if (!prWorkId || launchWorkIds.has(prWorkId)) continue;
+    if (!isPrFixable(effectiveTicketPr(state, ticket))) continue;
+    const linkedMyPr = findLinkedMyPrForTicket(state, ticket);
+    if (
+      findActiveRunIn(
+        state,
+        runs,
+        liveIds,
+        !hcDown,
+        [prWorkId, ticket.work_id],
+        linkedMyPr?.run_id ?? ticket.run_id,
+      )
+    )
+      continue;
+    launchWorkIds.add(prWorkId);
+  }
+  for (const review of state.reviews ?? []) {
+    if (
+      !review?.work_id ||
+      launchWorkIds.has(review.work_id) ||
+      !isReviewActionable(review)
+    )
+      continue;
+    if (
+      findActiveRunIn(
+        state,
+        runs,
+        liveIds,
+        !hcDown,
+        [review.work_id],
+        review.run_id,
+      )
+    )
+      continue;
+    launchWorkIds.add(review.work_id);
+  }
+  for (const ticket of state.tickets ?? []) {
+    if (
+      !ticket?.work_id ||
+      launchWorkIds.has(ticket.work_id) ||
+      ticket.state !== "ready"
+    )
+      continue;
+    if (
+      findActiveRunIn(
+        state,
+        runs,
+        liveIds,
+        !hcDown,
+        [ticket.work_id],
+        ticket.run_id,
+      )
+    )
+      continue;
+    launchWorkIds.add(ticket.work_id);
+  }
 
   const failedSources = [];
   if (hcDown)
@@ -1834,6 +1995,7 @@ export function buildViewModel(
     counts: {
       arbitrer: actionableInterventions + lostRuns.length,
       file: actionableQueue,
+      launch: launchWorkIds.size,
       tickets: actionableTickets,
       prs: actionableFixes + actionableReviews,
       yours: actionableInterventions + lostRuns.length,

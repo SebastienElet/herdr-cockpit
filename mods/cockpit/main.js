@@ -110,8 +110,10 @@ import {
   buildSidebarViewModel,
   isSidebarMode,
 } from "./unified-sidebar-model.js";
+import { launchItemMeta } from "./launch-model.js";
 import { renderActivityView } from "./views-activity.js";
 import { renderHeader } from "./views-header.js";
+import { renderLaunchTab } from "./views-launch.js";
 import { renderSettingsView } from "./views-settings.js";
 import { renderUnifiedSidebar } from "./unified-sidebar.js";
 import { renderYoursTab } from "./views-yours.js";
@@ -125,6 +127,7 @@ const ACTION_TIMEOUT_MS = 20_000;
 const TAB_RENDERERS = {
   arbitrer: renderArbitrerTab,
   file: renderFileTab,
+  launch: renderLaunchTab,
   prs: renderPrsTab,
   tickets: renderTicketsTab,
   yours: renderYoursTab,
@@ -193,6 +196,7 @@ export default class Cockpit extends View {
     this.lastDraftByFp = {};
     this.draftBaseline = null;
     this.drawer = null;
+    this.openLaunchMenuId = null;
     this.previewReqSeq = 0;
     this.hoveredRow = null;
     this.localDeliveries = {};
@@ -689,6 +693,7 @@ export default class Cockpit extends View {
   }
 
   openLaunchDrawer(spec, cx) {
+    this.openLaunchMenuId = null;
     if (this.drawer && this.drawer.actionKey === spec.actionKey) {
       this.drawer = null;
       cx.notify();
@@ -1744,6 +1749,7 @@ export default class Cockpit extends View {
     const prevSecondary = this.nav.secondaryView;
     this.nav = nextNav;
     this.hoveredRow = null;
+    this.openLaunchMenuId = null;
     if (!prevSecondary && nextNav.secondaryView) {
       this.replyInput?.blur?.();
       this.feedbackTitleInput?.blur?.();
@@ -2101,6 +2107,11 @@ export default class Cockpit extends View {
         this.drawer = null;
         nextCx.notify();
       },
+      toggleLaunchMenu: (rowId, nextCx) => {
+        this.openLaunchMenuId =
+          rowId && this.openLaunchMenuId !== rowId ? rowId : null;
+        nextCx.notify();
+      },
       setDrawerTemplate: (tpl, nextCx) => {
         if (this.drawer) this.drawer = { ...this.drawer, template: tpl };
         nextCx.notify();
@@ -2118,6 +2129,11 @@ export default class Cockpit extends View {
       confirmLaunch: (nextCx) => this.confirmLaunch(nextCx),
       openTicketLaunch: (ticket, nextCx) => {
         const blockReason = ticketLaunchBlockReason(vm, ticket);
+        const meta = launchItemMeta(
+          vm?.state,
+          { kind: "ticket", repo: ticket.repo },
+          this.locale,
+        );
         this.openLaunchDrawer(
           {
             actionKey: `launch:${ticket.work_id}`,
@@ -2125,6 +2141,8 @@ export default class Cockpit extends View {
             workId: ticket.work_id,
             repo: ticket.repo,
             title: ticket.title,
+            typeLabel: meta.typeLabel,
+            modeLabel: meta.modeLabel,
             ifUpdatedAt: ticket.updated_at,
             blockReason,
             target: ticket,
@@ -2134,6 +2152,11 @@ export default class Cockpit extends View {
       },
       openReviewLaunch: (review, nextCx) => {
         const blockReason = reviewLaunchBlockReason(vm, review);
+        const meta = launchItemMeta(
+          vm?.state,
+          { kind: "review", repo: review.repo },
+          this.locale,
+        );
         this.openLaunchDrawer(
           {
             actionKey: `launch:${review.work_id}`,
@@ -2141,6 +2164,8 @@ export default class Cockpit extends View {
             workId: review.work_id,
             repo: review.repo,
             title: review.title,
+            typeLabel: meta.typeLabel,
+            modeLabel: meta.modeLabel,
             ifSha: review.head_sha,
             blockReason,
             target: review,
@@ -2153,6 +2178,11 @@ export default class Cockpit extends View {
         if (!prWorkId) return;
         const effectivePr = effectiveTicketPr(vm?.state, ticket);
         const blockReason = fixLaunchBlockReason(vm, ticket);
+        const meta = launchItemMeta(
+          vm?.state,
+          { kind: "fix", pr: effectivePr, repo: ticket.repo },
+          this.locale,
+        );
         this.openLaunchDrawer(
           {
             actionKey: `fix:${ticket.work_id}`,
@@ -2161,6 +2191,9 @@ export default class Cockpit extends View {
             sourceWorkId: ticket.work_id,
             repo: ticket.repo,
             title: `${ticket.title} (PR #${ticket.pr.number})`,
+            typeLabel: meta.typeLabel,
+            modeLabel: meta.modeLabel,
+            branch: effectivePr?.head_ref ?? null,
             ifSha: ticket.pr.head_sha,
             blockReason,
             target: {
@@ -2168,7 +2201,7 @@ export default class Cockpit extends View {
               number: ticket.pr.number,
               title: ticket.title,
               url: ticket.pr.url,
-              branch: ticket.pr.head_ref ?? "auto",
+              branch: effectivePr?.head_ref ?? "auto",
               head_sha: ticket.pr.head_sha,
               failing_checks: formatFixSummaryForPrompt(effectivePr),
             },
@@ -2179,6 +2212,11 @@ export default class Cockpit extends View {
       openPrFixLaunch: (pr, nextCx) => {
         if (!pr?.work_id) return;
         const blockReason = myPrFixLaunchBlockReason(vm, pr);
+        const meta = launchItemMeta(
+          vm?.state,
+          { kind: "fix", pr, repo: pr.repo },
+          this.locale,
+        );
         this.openLaunchDrawer(
           {
             actionKey: `fix:${pr.work_id}`,
@@ -2186,6 +2224,9 @@ export default class Cockpit extends View {
             workId: pr.work_id,
             repo: pr.repo,
             title: `${pr.title} (PR #${pr.number})`,
+            typeLabel: meta.typeLabel,
+            modeLabel: meta.modeLabel,
+            branch: pr.head_ref ?? null,
             ifSha: pr.head_sha,
             blockReason,
             target: {
@@ -2200,6 +2241,20 @@ export default class Cockpit extends View {
           },
           nextCx,
         );
+      },
+      openLaunchItem: (item, nextCx) => {
+        if (!item || item.blockReason) return;
+        if (item.targetKind === "ticket" && item.target) {
+          handlers.openTicketLaunch(item.target, nextCx);
+        } else if (item.targetKind === "review" && item.target) {
+          handlers.openReviewLaunch(item.target, nextCx);
+        } else if (item.targetKind === "pr" && item.target) {
+          handlers.openPrFixLaunch(item.target, nextCx);
+        } else if (item.targetKind === "ticket_pr" && item.target) {
+          handlers.openFixLaunch(item.target, nextCx);
+        } else if (item.targetKind === "queue_entry" && item.target) {
+          handlers.openQueueLaunch(item.target, nextCx);
+        }
       },
       openQueueLaunch: (entry, nextCx) => {
         const resolved = resolveQueueLaunch(vm, entry);
@@ -2244,6 +2299,7 @@ export default class Cockpit extends View {
       secondaryView: this.nav.secondaryView,
       hoveredRow: this.hoveredRow,
       drawer: activeDrawer,
+      openLaunchMenuId: this.openLaunchMenuId,
       originFilter: this.originFilter,
       activityRepoFilter: this.activityRepoFilter,
       activityEventFilter: this.activityEventFilter,

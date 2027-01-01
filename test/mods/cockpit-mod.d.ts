@@ -82,8 +82,9 @@ declare module "*/mods/cockpit/model.js" {
 
   interface LaunchDrawerState {
     readonly actionKey: string;
-    readonly branch?: string | undefined;
+    readonly branch?: string | null | undefined;
     readonly kind: "ticket" | "review" | "fix";
+    readonly modeLabel?: string | null | undefined;
     readonly preview: string | null;
     readonly previewError: string | null;
     readonly previewStatus: "loading" | "ready" | "fallback";
@@ -93,6 +94,7 @@ declare module "*/mods/cockpit/model.js" {
     readonly target: Readonly<Record<string, string | number | undefined>>;
     readonly template: string;
     readonly title: string;
+    readonly typeLabel?: string | null | undefined;
     readonly workId: string;
   }
 
