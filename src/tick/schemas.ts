@@ -1,3 +1,4 @@
+import { MAX_ACTIVITY, activityEntrySchema } from "./schema-activity.ts";
 import {
   arbitratorStatusSchema,
   queueWaitSchema,
@@ -195,6 +196,11 @@ const triageItemSchema = z
 
 const stateSchema = z
   .strictObject({
+    activity: z
+      .array(activityEntrySchema)
+      .max(MAX_ACTIVITY)
+      .readonly()
+      .optional(),
     arbitrator: arbitratorStatusSchema.optional(),
     auto_merged_pull_requests: z
       .array(stateAutoMergedPullRequestSchema)
@@ -266,6 +272,12 @@ export {
   statePruneFailureInfoSchema,
   terminalInterventionReasonCodeSchema,
 } from "./schema-interventions.ts";
+export {
+  activityEntrySchema,
+  activityEventSchema,
+  activityReasonCodeSchema,
+  activityWorkKindSchema,
+} from "./schema-activity.ts";
 export {
   feedbackMotifSchema,
   feedbackSuggestedTargetSchema,

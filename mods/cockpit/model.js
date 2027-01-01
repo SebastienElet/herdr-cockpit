@@ -1479,6 +1479,7 @@ export function buildViewModel(
   return {
     locale: lang,
     state,
+    activity: Array.isArray(state.activity) ? state.activity : [],
     stale,
     ageLabel: formatAge(state.generated_at, nowMs, lang),
     hcSource,

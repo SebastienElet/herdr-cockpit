@@ -11,6 +11,7 @@ import { buildInterventions } from "./interventions.ts";
 import { fixCandidates } from "./fix-candidates.ts";
 import { latestRuns } from "./collect.ts";
 import { plan } from "./plan.ts";
+import { projectActivity } from "./activity.ts";
 import { projectFeedback } from "./feedback.ts";
 import { timestamp } from "../contracts.ts";
 
@@ -255,6 +256,7 @@ function project(
   const built = buildInterventionsFor(snapshot, lists, generatedAt);
   const errors = collectErrors(snapshot, built.errors);
   return {
+    activity: projectActivity(snapshot),
     arbitrator: arbitratorOf(snapshot),
     auto_merged_pull_requests: (snapshot.autoMerges ?? []).slice(
       0,

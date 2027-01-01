@@ -19,6 +19,13 @@ const BYTE_HEX_LEN = 2;
 
 type ReadyTarget = Extract<ResolvedTarget, { ok: true }>;
 
+interface LaunchOutcome {
+  readonly code: number;
+  readonly runId: string | null;
+  readonly branch: string | null;
+  readonly sha: ReadyTarget["sha"];
+}
+
 interface LaunchContext {
   readonly command: LaunchCommand;
   readonly target: ReadyTarget;
@@ -114,8 +121,8 @@ function buildLaunchSpec(
 async function spawnAndRecord(
   context: LaunchContext,
   prepared: PreparedLaunch,
-): Promise<number> {
-  const { command, database, io } = context;
+): Promise<LaunchOutcome> {
+  const { command, database, io, target } = context;
   const launched = await launchTerminal(buildLaunchSpec(context, prepared), io);
   if (!launched.ok) {
     const state = launched.uncertain ? "uncertain" : "abandoned";
@@ -125,7 +132,12 @@ async function spawnAndRecord(
       state,
     });
     io.err(`cockpit-tick: ${launched.error}\n`);
-    return launched.uncertain ? EXIT.uncertain : EXIT.source;
+    return {
+      branch: target.branch,
+      code: launched.uncertain ? EXIT.uncertain : EXIT.source,
+      runId: prepared.runId,
+      sha: target.sha,
+    };
   }
   updateRun(database, {
     now: timestamp(io.now()),
@@ -144,7 +156,12 @@ async function spawnAndRecord(
     worktree: prepared.worktree,
   };
   io.out(`${JSON.stringify(payload)}\n`);
-  return launched.firstMessageSent ? EXIT.ok : EXIT.uncertain;
+  return {
+    branch: target.branch,
+    code: launched.firstMessageSent ? EXIT.ok : EXIT.uncertain,
+    runId: prepared.runId,
+    sha: target.sha,
+  };
 }
 
 function renderLaunchPrompt(
@@ -169,7 +186,7 @@ function renderLaunchPrompt(
   });
 }
 
-async function executeLaunch(context: LaunchContext): Promise<number> {
+async function executeLaunch(context: LaunchContext): Promise<LaunchOutcome> {
   const { command, database, io, paths, target } = context;
   const runId = makeRunId(io.now());
   const promptResult = renderLaunchPrompt({
@@ -181,12 +198,17 @@ async function executeLaunch(context: LaunchContext): Promise<number> {
   });
   if (!promptResult.ok) {
     io.err(`cockpit-tick: ${promptResult.error}\n`);
-    return EXIT.usage;
+    return { branch: null, code: EXIT.usage, runId: null, sha: null };
   }
   const wt = await ensureForLaunch(context);
   if (!wt.ok) {
     io.err(`cockpit-tick: ${wt.message}\n`);
-    return wt.code === "conflict" ? EXIT.conflict : EXIT.source;
+    return {
+      branch: null,
+      code: wt.code === "conflict" ? EXIT.conflict : EXIT.source,
+      runId: null,
+      sha: null,
+    };
   }
   const reserved = reserveRun(database, {
     kind: command.kind,
@@ -198,7 +220,7 @@ async function executeLaunch(context: LaunchContext): Promise<number> {
   });
   if (!reserved.ok) {
     io.err(`cockpit-tick: ${reserved.reason}\n`);
-    return EXIT.conflict;
+    return { branch: null, code: EXIT.conflict, runId: null, sha: null };
   }
   return spawnAndRecord(context, {
     entrySkill: promptResult.entrySkill,
@@ -215,5 +237,5 @@ function withLaunchLock<Result>(
   return withLock(lockPath, LOCK_TIMEOUT_SECONDS, critical);
 }
 
-export type { LaunchContext, ReadyTarget };
+export type { LaunchContext, LaunchOutcome, ReadyTarget };
 export { executeLaunch, makeRunId, renderLaunchPrompt, withLaunchLock };

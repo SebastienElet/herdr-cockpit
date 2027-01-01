@@ -1,7 +1,12 @@
 import type { ConfirmedPr, PruneEntry } from "./prune.ts";
 import type { Envelope, PullRequestItem, Repo } from "../contracts.ts";
+import { appendActivity, parseActivityWorkId } from "../tick/activity.ts";
 import { openRegistry, openRegistryReadOnly } from "../registry.ts";
-import { parseTimestamp, pullRequestFinishedAt } from "../contracts.ts";
+import {
+  parseSha,
+  parseTimestamp,
+  pullRequestFinishedAt,
+} from "../contracts.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
 import type { PullRequestRef } from "../reviews/index.ts";
@@ -135,12 +140,66 @@ async function resolveConfirmedPrs(
   return confirmed;
 }
 
+function readWorktreeRefs(
+  database: Database,
+  repo: Repo,
+): ReadonlyMap<string, string> {
+  const rows = database
+    .query<{ canonical_path: string; branch_or_sha: string }, [string]>(
+      "SELECT canonical_path, branch_or_sha FROM worktrees WHERE repo = ?",
+    )
+    .all(repo);
+  return new Map(rows.map((row) => [row.canonical_path, row.branch_or_sha]));
+}
+
+function recordPruneActivity(
+  entries: readonly PruneEntry[],
+  refs: ReadonlyMap<string, string>,
+  options: PruneRunOptions,
+): void {
+  if (options.dryRun) {
+    return;
+  }
+  const now = options.io.now();
+  for (const entry of entries) {
+    const workId =
+      entry.action === "removed" || entry.action === "failed"
+        ? parseActivityWorkId(entry.work_key)
+        : null;
+    if (workId !== null) {
+      const ref = refs.get(entry.path);
+      const sha = ref === undefined ? null : parseSha(ref);
+      const branch = sha === null ? (ref ?? null) : null;
+      appendActivity(
+        options.stateDirectory,
+        {
+          branch,
+          detail: entry.action === "failed" ? entry.reason : null,
+          event: entry.action === "removed" ? "auto_pruned" : "prune_failed",
+          reason:
+            entry.action === "removed"
+              ? "worktree_removed"
+              : "worktree_prune_failed",
+          repo: entry.repo,
+          run_id: null,
+          sha,
+          work_id: workId,
+        },
+        now,
+      );
+    }
+  }
+}
+
 async function pruneSingleRepo(
   repo: Repo,
   config: RepoConfig,
   context: Readonly<{ database: Database; options: PruneRunOptions }>,
 ): Promise<readonly PruneEntry[]> {
   const { database, options } = context;
+  const refs = options.dryRun
+    ? new Map<string, string>()
+    : readWorktreeRefs(database, repo);
   const confirmed = await resolveConfirmedPrs(
     {
       config,
@@ -152,7 +211,7 @@ async function pruneSingleRepo(
     },
     options.io,
   );
-  return pruneRepoWorktrees(
+  const entries = await pruneRepoWorktrees(
     {
       checkout: config.checkout,
       database,
@@ -164,6 +223,8 @@ async function pruneSingleRepo(
     },
     confirmed,
   );
+  recordPruneActivity(entries, refs, options);
+  return entries;
 }
 
 async function pruneTargetSafely(

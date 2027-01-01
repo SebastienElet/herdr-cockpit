@@ -7,6 +7,10 @@ import type {
   TriageItem,
 } from "../contracts.ts";
 import type {
+  activityEntrySchema,
+  activityEventSchema,
+  activityReasonCodeSchema,
+  activityWorkKindSchema,
   arbitratorStatusSchema,
   feedbackMotifSchema,
   feedbackSuggestedTargetSchema,
@@ -43,6 +47,10 @@ import type { EffectiveRepo } from "../overrides/store.ts";
 import type { Io } from "../tool.ts";
 import type { z } from "zod";
 
+type ActivityEvent = z.infer<typeof activityEventSchema>;
+type ActivityReasonCode = z.infer<typeof activityReasonCodeSchema>;
+type ActivityWorkKind = z.infer<typeof activityWorkKindSchema>;
+type ActivityEntry = z.infer<typeof activityEntrySchema>;
 type RunKind = z.infer<typeof runKindSchema>;
 type RunState = z.infer<typeof runStateSchema>;
 type SourceStatus = z.infer<typeof sourceStatusSchema>;
@@ -128,6 +136,10 @@ interface Sources {
 }
 
 export type {
+  ActivityEntry,
+  ActivityEvent,
+  ActivityReasonCode,
+  ActivityWorkKind,
   ArbitratorStatus,
   ClosedTicketPullRequest,
   FeedbackMotif,

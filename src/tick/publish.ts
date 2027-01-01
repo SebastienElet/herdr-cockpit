@@ -45,6 +45,28 @@ function writeAtomically(path: string, content: string): void {
   renameSync(temporary, path);
 }
 
+function fitActivityWithinLimit(state: State): {
+  readonly content: string;
+  readonly bytes: number;
+} {
+  let content = `${JSON.stringify(state)}\n`;
+  let bytes = Buffer.byteLength(content);
+  if (
+    bytes < MAX_STATE_BYTES ||
+    state.activity === undefined ||
+    state.activity.length === 0
+  ) {
+    return { bytes, content };
+  }
+  const trimmed = [...state.activity];
+  while (bytes >= MAX_STATE_BYTES && trimmed.length > 0) {
+    trimmed.pop();
+    content = `${JSON.stringify({ ...state, activity: trimmed })}\n`;
+    bytes = Buffer.byteLength(content);
+  }
+  return { bytes, content };
+}
+
 function publish(path: string, state: State): Publication {
   const parsed = stateSchema.safeParse(state);
   if (!parsed.success) {
@@ -53,8 +75,7 @@ function publish(path: string, state: State): Publication {
       ok: false,
     };
   }
-  const content = `${JSON.stringify(parsed.data)}\n`;
-  const bytes = Buffer.byteLength(content);
+  const { bytes, content } = fitActivityWithinLimit(parsed.data);
   if (bytes >= MAX_STATE_BYTES) {
     return {
       error: `state.json would be ${bytes} bytes (limit ${MAX_STATE_BYTES})`,
