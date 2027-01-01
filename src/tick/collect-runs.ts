@@ -32,6 +32,7 @@ interface TicketPrContext {
 
 interface TrackedPullRequest {
   readonly pr: TicketPullRequest | null;
+  readonly openItem: PullRequestItem | null;
   readonly closedPr: ClosedTicketPullRequest | null;
   readonly unverified: boolean;
   readonly finishedAt: Timestamp | null;
@@ -41,6 +42,7 @@ interface TrackedPullRequest {
 
 interface CollectedTicketPullRequests {
   readonly map: ReadonlyMap<WorkId, TicketPullRequest>;
+  readonly openItems: ReadonlyMap<WorkId, PullRequestItem>;
   readonly closed: ReadonlyMap<WorkId, ClosedTicketPullRequest>;
   readonly unverified: ReadonlySet<WorkId>;
   readonly finished: ReadonlyMap<WorkId, Timestamp>;
@@ -52,6 +54,7 @@ const EMPTY_TRACKED: TrackedPullRequest = {
   closedPr: null,
   errors: [],
   finishedAt: null,
+  openItem: null,
   pr: null,
   title: null,
   unverified: false,
@@ -130,6 +133,7 @@ function classifyTrackedItem(
       closedPr: null,
       errors: context.errors,
       finishedAt: null,
+      openItem: item,
       pr: base,
       title: item.title,
       unverified: false,
@@ -143,6 +147,7 @@ function classifyTrackedItem(
     },
     errors: context.errors,
     finishedAt: pullRequestFinishedAt(item, context.now),
+    openItem: null,
     pr: null,
     title: item.title,
     unverified: false,
@@ -199,6 +204,23 @@ async function trackPullRequest(
   });
 }
 
+function indexTracked<Value>(
+  paired: readonly Readonly<{
+    readonly result: TrackedPullRequest;
+    readonly run: RunRow;
+  }>[],
+  pick: (
+    entry: Readonly<{ result: TrackedPullRequest; run: RunRow }>,
+  ) => Value | null,
+): Map<WorkId, Value> {
+  return new Map(
+    paired.flatMap((entry) => {
+      const value = pick(entry);
+      return value === null ? [] : [[entry.run.work_id, value] as const];
+    }),
+  );
+}
+
 async function collectTicketPullRequests(
   context: TicketPrContext,
   tracked: readonly RunRow[],
@@ -210,34 +232,13 @@ async function collectTicketPullRequests(
     })),
   );
   return {
-    closed: new Map(
-      paired.flatMap((entry) =>
-        entry.result.closedPr === null
-          ? []
-          : [[entry.run.work_id, entry.result.closedPr] as const],
-      ),
-    ),
+    closed: indexTracked(paired, (entry) => entry.result.closedPr),
     errors: paired.flatMap((entry) => entry.result.errors),
-    finished: new Map(
-      paired.flatMap((entry) =>
-        entry.result.finishedAt === null
-          ? []
-          : [[entry.run.work_id, entry.result.finishedAt] as const],
-      ),
-    ),
-    map: new Map(
-      paired.flatMap((entry) =>
-        entry.result.pr === null
-          ? []
-          : [[entry.run.work_id, entry.result.pr] as const],
-      ),
-    ),
-    titles: new Map(
-      paired.flatMap((entry) =>
-        entry.run.kind === "fix" && entry.result.title !== null
-          ? [[entry.run.work_id, entry.result.title] as const]
-          : [],
-      ),
+    finished: indexTracked(paired, (entry) => entry.result.finishedAt),
+    map: indexTracked(paired, (entry) => entry.result.pr),
+    openItems: indexTracked(paired, (entry) => entry.result.openItem),
+    titles: indexTracked(paired, (entry) =>
+      entry.run.kind === "fix" ? entry.result.title : null,
     ),
     unverified: new Set(
       paired

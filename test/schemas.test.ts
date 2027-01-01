@@ -296,6 +296,40 @@ describe("state.json schema", () => {
     };
     expect(validateState(invalidState)).toBe(false);
   });
+
+  test("accepts optional capacity.repos.<repo>.auto_rebase boolean and rejects non-boolean", () => {
+    const withAutoRebase = {
+      ...stateFixture,
+      capacity: {
+        ...stateFixture.capacity,
+        repos: {
+          ...stateFixture.capacity.repos,
+          "acme/webapp": {
+            ...stateFixture.capacity.repos["acme/webapp"],
+            auto_rebase: true,
+          },
+        },
+      },
+    };
+    expect(
+      validateState(withAutoRebase),
+      JSON.stringify(validateState.errors),
+    ).toBe(true);
+    const invalidAutoRebase = {
+      ...stateFixture,
+      capacity: {
+        ...stateFixture.capacity,
+        repos: {
+          ...stateFixture.capacity.repos,
+          "acme/webapp": {
+            ...stateFixture.capacity.repos["acme/webapp"],
+            auto_rebase: "yes",
+          },
+        },
+      },
+    };
+    expect(validateState(invalidAutoRebase)).toBe(false);
+  });
 });
 
 describe("verdicts/<run_id>.json schema", () => {

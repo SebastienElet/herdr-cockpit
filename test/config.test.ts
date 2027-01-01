@@ -25,6 +25,7 @@ describe("config.toml", () => {
     expect(result.config.max_active).toBe(3);
     const repo = result.config.repos.get(parseRepo("acme/webapp") ?? fail());
     expect(repo).toMatchObject({
+      auto_rebase: false,
       auto_review: false,
       auto_tickets: false,
       max_active: 1,

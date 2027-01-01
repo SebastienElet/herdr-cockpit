@@ -52,6 +52,9 @@ interface Snapshot {
   readonly repos: readonly RepoSnapshot[];
   readonly runs: readonly RunRow[];
   readonly ticketPullRequests: ReadonlyMap<WorkId, TicketPullRequest>;
+  readonly openTicketPullRequests?:
+    | ReadonlyMap<WorkId, PullRequestItem>
+    | undefined;
   readonly closedTicketPullRequests?:
     | ReadonlyMap<WorkId, ClosedTicketPullRequest>
     | undefined;
@@ -185,6 +188,7 @@ async function collect(
     ],
     finishedWorktrees: pullRequests.finished,
     inbox,
+    openTicketPullRequests: pullRequests.openItems,
     repos: snapshots,
     runs,
     ticketPullRequests: pullRequests.map,
