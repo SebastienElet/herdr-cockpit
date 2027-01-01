@@ -1,5 +1,4 @@
 import { EXIT, parseRepo, parseSha, workId } from "../contracts.ts";
-import type { Sha, WorkId } from "../contracts.ts";
 import {
   parseRestorableRunState,
   runClose,
@@ -10,8 +9,11 @@ import {
 } from "./actions.ts";
 import { runLaunch, runLaunchPreview } from "./launch.ts";
 import type { Io } from "../tool.ts";
+import type { Sha } from "../contracts.ts";
 import type { Sources } from "./types.ts";
 import { dispatchArbitrate } from "../arbitrate/dispatch.ts";
+import { dispatchFeedback } from "./feedback-cli.ts";
+import { parseOptionalWorkId } from "./feedback-audit.ts";
 import { runTriage } from "./triage.ts";
 
 const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
@@ -27,12 +29,10 @@ const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
        cockpit-tick arbitrate --repo <owner/name> --mode <prepare|full_auto> [--template <name>] [--space <id>] [--tab <id>]
        cockpit-tick decide|defer --id <D001> --if-revision <rev> --note <text> [--option <key>]
        cockpit-tick triage --action <assign|close> --id <github_issue_work_id>
+       cockpit-tick feedback create --target <cockpit|harness|current_repo> --title <text> [--note <text>] [--fingerprint <fp>] [--repo <owner/name>]
+       cockpit-tick feedback dismiss --fingerprint <fp>
 `;
 
-const GITHUB_WORK =
-  /^github:(?<repo>[^/]+\/[^/]+)\/(?<kind>issues|pull)\/(?<num>[1-9][0-9]*)$/u;
-const BITBUCKET_WORK =
-  /^bitbucket:(?<repo>[^/]+\/[^/]+)\/pull-requests\/(?<num>[1-9][0-9]*)$/u;
 const GITHUB_ISSUE_WORK =
   /^github:(?<repo>[^/]+\/[^/]+)\/issues\/(?<num>[1-9][0-9]*)$/u;
 
@@ -57,14 +57,12 @@ const LAUNCH_FLAGS_BY_VERB = {
 } as const;
 const CLOSE_VALUE_FLAGS = new Set(["--terminal", "--fingerprint", "--state"]);
 const DEFER_BOOL_FLAGS = new Set(["--defer-terminal"]);
-const DISMISS_VALUE_FLAGS = new Set(["--fingerprint"]);
 const REPLY_VALUE_FLAGS = new Set([
   "--id",
   "--terminal",
   "--fingerprint",
   "--answer",
 ]);
-const REPLY_BOOL_FLAGS = new Set(["--confirm-retry"]);
 const INTERRUPT_VALUE_FLAGS = new Set(["--terminal", "--fingerprint"]);
 const RESTORE_VALUE_FLAGS = new Set(["--run", "--state", "--fingerprint"]);
 const TRIAGE_VALUE_FLAGS = new Set(["--action", "--id"]);
@@ -106,34 +104,6 @@ function parseFlags(
   return values;
 }
 
-function parseWorkId(raw: string | undefined): WorkId | null {
-  if (raw === undefined) {
-    return null;
-  }
-  if (raw.startsWith("linear:")) {
-    return workId.linear(raw.slice("linear:".length));
-  }
-  const gh = GITHUB_WORK.exec(raw)?.groups;
-  if (gh !== undefined) {
-    const repo = parseRepo(gh.repo ?? "");
-    if (repo === null) {
-      return null;
-    }
-    const number = Number(gh.num);
-    return gh.kind === "issues"
-      ? workId.githubIssue(repo, number)
-      : workId.githubPullRequest(repo, number);
-  }
-  const bb = BITBUCKET_WORK.exec(raw)?.groups;
-  if (bb !== undefined) {
-    const repo = parseRepo(bb.repo ?? "");
-    return repo === null
-      ? null
-      : workId.bitbucketPullRequest(repo, Number(bb.num));
-  }
-  return null;
-}
-
 function parseShaOption(
   value: string | undefined,
 ): Sha | undefined | "invalid" {
@@ -154,7 +124,7 @@ function dispatchLaunch(
     return usageError(io);
   }
   const kind = verb === "fix" ? "fix" : parsed.get("--kind");
-  const parsedId = parseWorkId(parsed.get("--id"));
+  const parsedId = parseOptionalWorkId(parsed.get("--id"));
   const sha = parseShaOption(parsed.get("--if-sha"));
   if (
     (kind !== "ticket" && kind !== "review" && kind !== "fix") ||
@@ -196,7 +166,7 @@ function dispatchClose(flags: readonly string[], io: Io): Promise<number> {
 }
 
 function dispatchDismiss(flags: readonly string[], io: Io): Promise<number> {
-  const parsed = parseFlags(flags, DISMISS_VALUE_FLAGS);
+  const parsed = parseFlags(flags, new Set(["--fingerprint"]));
   const fingerprint = parsed?.get("--fingerprint") ?? "";
   return parsed === null || fingerprint === ""
     ? usageError(io)
@@ -204,7 +174,11 @@ function dispatchDismiss(flags: readonly string[], io: Io): Promise<number> {
 }
 
 function dispatchReply(flags: readonly string[], io: Io): Promise<number> {
-  const parsed = parseFlags(flags, REPLY_VALUE_FLAGS, REPLY_BOOL_FLAGS);
+  const parsed = parseFlags(
+    flags,
+    REPLY_VALUE_FLAGS,
+    new Set(["--confirm-retry"]),
+  );
   const itemId = parsed?.get("--id") ?? "";
   const terminal = parsed?.get("--terminal") ?? "";
   const fingerprint = parsed?.get("--fingerprint") ?? "";
@@ -259,11 +233,13 @@ function dispatchTriage(flags: readonly string[], io: Io): Promise<number> {
   const groups = GITHUB_ISSUE_WORK.exec(parsed?.get("--id") ?? "")?.groups;
   const repo = parseRepo(groups?.repo ?? "");
   const number = Number(groups?.num ?? "0");
-  return parsed === null ||
+  const invalid =
+    parsed === null ||
     (action !== "assign" && action !== "close") ||
     repo === null ||
     !Number.isInteger(number) ||
-    number < 1
+    number < 1;
+  return invalid
     ? usageError(io)
     : runTriage(
         { action, number, repo, workId: workId.githubIssue(repo, number) },
@@ -276,6 +252,7 @@ const ACTION_HANDLERS: Readonly<
 > = {
   close: dispatchClose,
   dismiss: dispatchDismiss,
+  feedback: dispatchFeedback,
   interrupt: dispatchInterrupt,
   reply: dispatchReply,
   restore: dispatchRestore,

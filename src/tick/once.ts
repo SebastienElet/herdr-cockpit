@@ -11,6 +11,8 @@ import {
 } from "../overrides/store.ts";
 import {
   filterUndismissedPruneFailures,
+  readFeedbackRecordsFromRegistry,
+  readHarnessFingerprint,
   readRegistry,
   reconcileOpenRuns,
   recordResumedInterventions,
@@ -82,6 +84,8 @@ function projectTickState(
   input: Readonly<{
     autoMerges: ReturnType<typeof readRegistry>["autoMerges"];
     deliveries: ReturnType<typeof readRegistry>["deliveries"];
+    feedbackRecords: ReturnType<typeof readFeedbackRecordsFromRegistry>;
+    harnessFingerprint: string | null;
     now: Readonly<Date>;
     previous: State | null;
     reconciled: Awaited<ReturnType<typeof reconcileOpenRuns>>;
@@ -95,6 +99,8 @@ function projectTickState(
       arbitrations: input.reconciled.arbitrations,
       autoMerges: input.autoMerges,
       deliveries: input.deliveries,
+      feedbackRecords: input.feedbackRecords,
+      harnessFingerprint: input.harnessFingerprint,
       pruneFailures: input.reconciled.pruneFailures,
       runs: input.reconciled.runs,
       stateDirectory: input.stateDirectory,
@@ -135,11 +141,17 @@ function projectAndPublishLocked(
       input.reconciled.pruneFailures,
       input.paths.registry,
     );
+    const feedbackRecords = readFeedbackRecordsFromRegistry(
+      input.paths.registry,
+    );
+    const harnessFingerprint = readHarnessFingerprint(input.io.env);
     const previous = readPreviousState(input.paths.state);
     const now = input.io.now();
     const state = projectTickState({
       autoMerges: input.registry.autoMerges,
       deliveries: input.registry.deliveries,
+      feedbackRecords,
+      harnessFingerprint,
       now,
       previous,
       reconciled: { ...input.reconciled, pruneFailures: visiblePruneFailures },

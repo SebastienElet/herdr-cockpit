@@ -1,5 +1,6 @@
 import type {
   ClosedTicketPullRequest,
+  FeedbackRecordRow,
   RunRow,
   Sources,
   StateAutoMergedPullRequest,
@@ -67,6 +68,8 @@ interface Snapshot {
   readonly deliveries?: ReadonlyMap<string, DeliveryRow> | undefined;
   readonly arbitrations?: readonly ArbitrationNote[] | undefined;
   readonly autoMerges?: readonly StateAutoMergedPullRequest[] | undefined;
+  readonly feedbackRecords?: ReadonlyMap<string, FeedbackRecordRow> | undefined;
+  readonly harnessFingerprint?: string | null | undefined;
   readonly pruneFailures?: readonly PruneFailureRow[] | undefined;
   readonly stateDirectory?: string | undefined;
 }

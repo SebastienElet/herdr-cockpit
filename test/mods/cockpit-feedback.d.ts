@@ -1,0 +1,134 @@
+declare module "*/mods/cockpit/feedback-model.js" {
+  type RecordLike = Readonly<Record<string, unknown>>;
+
+  interface FeedbackTargets {
+    readonly cockpit_repo: string;
+    readonly harness_repo: string | null;
+  }
+
+  interface FeedbackCandidate {
+    readonly cockpit_version: string;
+    readonly count: number;
+    readonly fingerprint: string;
+    readonly harness_fingerprint: string | null;
+    readonly last_observed_at: string;
+    readonly motif: string;
+    readonly reason: string;
+    readonly repo: string | null;
+    readonly run_id: string | null;
+    readonly suggested_target: "cockpit" | "harness";
+    readonly title: string;
+    readonly work_id: string | null;
+  }
+
+  interface FeedbackViewModel {
+    readonly candidates: readonly FeedbackCandidate[];
+    readonly cockpit_version: string | null;
+    readonly harness_fingerprint: string | null;
+    readonly targets: FeedbackTargets;
+  }
+
+  interface FeedbackTargetOption {
+    readonly available: boolean;
+    readonly id: "cockpit" | "harness" | "current_repo";
+    readonly repo: string | null;
+  }
+
+  interface FeedbackDraft {
+    readonly cockpitVersion: string | null;
+    readonly count: number;
+    readonly fingerprint: string;
+    readonly harnessFingerprint: string | null;
+    readonly initialTitle: string;
+    readonly key: string;
+    readonly motif: string;
+    readonly reason: string | null;
+    readonly repo: string | null;
+    readonly runId: string | null;
+    readonly suggestedTarget: "cockpit" | "harness";
+    readonly target: "cockpit" | "harness" | "current_repo";
+    readonly workId: string | null;
+  }
+
+  interface CreatedFeedbackReceipt {
+    readonly fingerprint: string;
+    readonly issueUrl: string;
+    readonly targetRepo: string;
+    readonly title: string;
+  }
+
+  const DEFAULT_COCKPIT_FEEDBACK_REPO: string;
+
+  function buildFeedbackViewModel(
+    state: RecordLike | null | undefined,
+  ): FeedbackViewModel;
+
+  function shortHarnessFingerprint(
+    fingerprint: string | null | undefined,
+  ): string | null;
+
+  function feedbackTargetsForDraft(
+    draft: FeedbackDraft | null | undefined,
+    feedbackVm: FeedbackViewModel | null | undefined,
+    state: RecordLike | null | undefined,
+  ): readonly FeedbackTargetOption[];
+
+  function resolveInitialFeedbackTarget(
+    ...args: readonly [
+      suggestedTarget: "cockpit" | "harness",
+      draft: Readonly<{ repo?: string | null }>,
+      feedbackVm: FeedbackViewModel | null | undefined,
+      state: RecordLike | null | undefined,
+    ]
+  ): "cockpit" | "harness" | "current_repo";
+
+  function createFeedbackDraftFromCandidate(
+    candidate: FeedbackCandidate,
+    vm: RecordLike | null | undefined,
+  ): FeedbackDraft;
+
+  function createFeedbackDraftFromIntervention(
+    item: RecordLike,
+    vm: RecordLike | null | undefined,
+  ): FeedbackDraft;
+
+  function buildFeedbackCreateArgs(
+    draft: FeedbackDraft | null | undefined,
+    title: string,
+    note?: string,
+  ): readonly string[] | null;
+
+  function buildFeedbackDismissArgs(
+    candidate: FeedbackCandidate | null | undefined,
+  ): readonly string[] | null;
+
+  function parseFeedbackCreateOutput(
+    stdout: string | null | undefined,
+  ): CreatedFeedbackReceipt | null;
+
+  function formatFeedbackAutoAttachedSummary(
+    draft: FeedbackDraft | null | undefined,
+  ): string;
+
+  export type {
+    CreatedFeedbackReceipt,
+    FeedbackCandidate,
+    FeedbackDraft,
+    FeedbackTargetOption,
+    FeedbackTargets,
+    FeedbackViewModel,
+  };
+  export {
+    DEFAULT_COCKPIT_FEEDBACK_REPO,
+    buildFeedbackCreateArgs,
+    buildFeedbackDismissArgs,
+    buildFeedbackViewModel,
+    createFeedbackDraftFromCandidate,
+    createFeedbackDraftFromIntervention,
+    feedbackTargetsForDraft,
+    formatFeedbackAutoAttachedSummary,
+    parseFeedbackCreateOutput,
+    resolveInitialFeedbackTarget,
+    shortHarnessFingerprint,
+  };
+}

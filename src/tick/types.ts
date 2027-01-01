@@ -8,6 +8,9 @@ import type {
 } from "../contracts.ts";
 import type {
   arbitratorStatusSchema,
+  feedbackMotifSchema,
+  feedbackSuggestedTargetSchema,
+  feedbackTargetSchema,
   fullAutoBlockerCodeSchema,
   interventionCategorySchema,
   interventionDeliverySchema,
@@ -23,6 +26,9 @@ import type {
   sourceStatusSchema,
   stateAgentOptionSchema,
   stateAutoMergedPullRequestSchema,
+  stateFeedbackCandidateSchema,
+  stateFeedbackSchema,
+  stateFeedbackTargetsSchema,
   stateInterventionSchema,
   stateMyPullRequestSchema,
   stateProductInfoSchema,
@@ -70,6 +76,21 @@ type StateProductInfo = z.infer<typeof stateProductInfoSchema>;
 type StateAgentOption = z.infer<typeof stateAgentOptionSchema>;
 type StatePruneFailureInfo = z.infer<typeof statePruneFailureInfoSchema>;
 type StateIntervention = z.infer<typeof stateInterventionSchema>;
+type FeedbackTarget = z.infer<typeof feedbackTargetSchema>;
+type FeedbackSuggestedTarget = z.infer<typeof feedbackSuggestedTargetSchema>;
+type FeedbackMotif = z.infer<typeof feedbackMotifSchema>;
+type StateFeedbackTargets = z.infer<typeof stateFeedbackTargetsSchema>;
+type StateFeedbackCandidate = z.infer<typeof stateFeedbackCandidateSchema>;
+type StateFeedback = z.infer<typeof stateFeedbackSchema>;
+interface FeedbackRecordRow {
+  readonly fingerprint: string;
+  readonly status: "reported" | "dismissed";
+  readonly target: FeedbackTarget | null;
+  readonly target_repo: Repo | null;
+  readonly issue_url: string | null;
+  readonly title: string | null;
+  readonly recorded_at: Timestamp;
+}
 type ArbitratorStatus = z.infer<typeof arbitratorStatusSchema>;
 type State = z.infer<typeof stateSchema>;
 
@@ -109,6 +130,10 @@ interface Sources {
 export type {
   ArbitratorStatus,
   ClosedTicketPullRequest,
+  FeedbackMotif,
+  FeedbackRecordRow,
+  FeedbackSuggestedTarget,
+  FeedbackTarget,
   FullAutoBlockerCode,
   InterventionCategory,
   InterventionDelivery,
@@ -126,6 +151,9 @@ export type {
   State,
   StateAgentOption,
   StateAutoMergedPullRequest,
+  StateFeedback,
+  StateFeedbackCandidate,
+  StateFeedbackTargets,
   StateIntervention,
   StateMyPullRequest,
   StateProductInfo,

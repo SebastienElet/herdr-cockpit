@@ -78,6 +78,8 @@ interface AuditEntry {
   readonly event:
     | "arbitrate_prepared"
     | "arbitrate_full_auto_blocked"
+    | "feedback_reported"
+    | "feedback_dismissed"
     | "intervention_replied"
     | "intervention_closed"
     | "intervention_dismissed"

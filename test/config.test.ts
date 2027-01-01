@@ -59,4 +59,40 @@ describe("config.toml", () => {
     expect(parseConfig("pasued = true").ok).toBe(false);
     expect(parseConfig("paused = ").ok).toBe(false);
   });
+
+  test("applies safe defaults for optional feedback target settings and validates strictly", () => {
+    const defaults = parseConfig(REPO);
+    if (!defaults.ok) {
+      throw new Error(defaults.error);
+    }
+    expect(defaults.config.feedback).toEqual({
+      cockpit_repo: parseRepo("SebastienElet/herdr-cockpit") ?? fail(),
+      harness_repo: null,
+    });
+
+    const configured = parseConfig(
+      `${REPO}
+[feedback]
+cockpit_repo = "acme/cockpit"
+harness_repo = "acme/dotfiles"
+`,
+    );
+    if (!configured.ok) {
+      throw new Error(configured.error);
+    }
+    expect(configured.config.feedback).toEqual({
+      cockpit_repo: parseRepo("acme/cockpit") ?? fail(),
+      harness_repo: parseRepo("acme/dotfiles") ?? fail(),
+    });
+
+    expect(
+      parseConfig(`${REPO}\n[feedback]\ncockpit_repo = "not-a-repo"\n`).ok,
+    ).toBe(false);
+    expect(
+      parseConfig(`${REPO}\n[feedback]\nharness_repo = "bad/repo/extra"\n`).ok,
+    ).toBe(false);
+    expect(parseConfig(`${REPO}\n[feedback]\nunknown = "acme/x"\n`).ok).toBe(
+      false,
+    );
+  });
 });

@@ -11,6 +11,7 @@ import { buildInterventions } from "./interventions.ts";
 import { fixCandidates } from "./fix-candidates.ts";
 import { latestRuns } from "./collect.ts";
 import { plan } from "./plan.ts";
+import { projectFeedback } from "./feedback.ts";
 import { timestamp } from "../contracts.ts";
 
 const MAX_TICKETS = 300;
@@ -226,6 +227,17 @@ function buildInterventionsFor(
   });
 }
 
+function capacityOf(
+  snapshot: Snapshot,
+  repoCapacities: ReadonlyMap<Repo, RepoCapacity>,
+): State["capacity"] {
+  return {
+    active: snapshot.agents.active,
+    max_active: snapshot.config.max_active,
+    repos: Object.fromEntries(repoCapacities),
+  };
+}
+
 function project(
   snapshot: Snapshot,
   previous: State | null,
@@ -241,18 +253,23 @@ function project(
   const repoCapacities = capacities(snapshot);
   const generatedAt = timestamp(now);
   const built = buildInterventionsFor(snapshot, lists, generatedAt);
+  const errors = collectErrors(snapshot, built.errors);
   return {
     arbitrator: arbitratorOf(snapshot),
     auto_merged_pull_requests: (snapshot.autoMerges ?? []).slice(
       0,
       MAX_AUTO_MERGES,
     ),
-    capacity: {
-      active: snapshot.agents.active,
-      max_active: snapshot.config.max_active,
-      repos: Object.fromEntries(repoCapacities),
-    },
-    errors: collectErrors(snapshot, built.errors),
+    capacity: capacityOf(snapshot, repoCapacities),
+    errors,
+    feedback: projectFeedback({
+      errors,
+      generatedAt,
+      interventions: built.items,
+      now,
+      previous,
+      snapshot,
+    }),
     generated_at: generatedAt,
     interventions: built.items,
     my_pull_requests: lists.myPullRequests,

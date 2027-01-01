@@ -1,6 +1,10 @@
 import { div, svg } from "gpui-kit";
 import { Textarea, h_flex, v_flex } from "gpui-base";
 import {
+  renderFeedbackInlineForm,
+  renderFeedbackSection,
+} from "./views-feedback.js";
+import {
   DEFAULT_LOCALE,
   formatQueueWait,
   getCategoryMeta,
@@ -764,7 +768,7 @@ function renderProductConfirmDrawer(t, item, confirm, ui, handlers, busy) {
     );
 }
 
-function renderProductCard(t, item, ui, handlers) {
+function renderProductCard(t, vm, item, ui, handlers) {
   const locale = ui?.locale ?? DEFAULT_LOCALE;
   const rowId = `int-${item.fingerprint}`;
   const product = item.product;
@@ -849,6 +853,15 @@ function renderProductCard(t, item, ui, handlers) {
         .when(showCardActions, (row) =>
           row.child(
             hoverActionsOverlay(t.surface, 0)
+              .child(
+                actionButton(
+                  t,
+                  `prod-report-${item.fingerprint}`,
+                  msg(locale, "feedback.reportIssue"),
+                  busy,
+                  (cx) => handlers.openFeedbackForIntervention(item, cx),
+                ),
+              )
               .child(
                 actionButton(
                   t,
@@ -999,6 +1012,17 @@ function renderProductCard(t, item, ui, handlers) {
       el.child(
         renderProductConfirmDrawer(t, item, confirm, ui, handlers, busy),
       ),
+    )
+    .when(ui.feedbackDraft?.key === `int:${item.fingerprint}`, (el) =>
+      el.child(
+        renderFeedbackInlineForm(
+          t,
+          vm,
+          ui,
+          handlers,
+          `int:${item.fingerprint}`,
+        ),
+      ),
     );
 }
 
@@ -1121,9 +1145,11 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
     );
 }
 
-function renderPruneFailureRow(t, item, ui, handlers) {
-  const locale = ui?.locale ?? DEFAULT_LOCALE;
+function renderPruneFailureRow(t, vm, item, ui, handlers) {
+  const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const rowId = `int-${item.fingerprint}`;
+  const feedbackKey = `int:${item.fingerprint}`;
+  const feedbackOpen = ui.feedbackDraft?.key === feedbackKey;
   const prune = item.pruneFailure;
   const canOpen = Boolean(item.canOpenFolder);
   const isDismissing = ui.busyAction === `dismiss:${item.fingerprint}`;
@@ -1133,7 +1159,8 @@ function renderPruneFailureRow(t, item, ui, handlers) {
     ? msg(locale, "block.actionInProgress")
     : null;
   const titleText = formatInterventionTitle(item, null);
-  const rowBg = isDismissing ? t.selected : hovered ? t.hover : t.surface;
+  const rowBg =
+    isDismissing || feedbackOpen ? t.selected : hovered ? t.hover : t.surface;
 
   const headerRow = h_flex()
     .px(12)
@@ -1246,21 +1273,38 @@ function renderPruneFailureRow(t, item, ui, handlers) {
     .child(
       h_flex()
         .px(12)
-        .pb(10)
+        .pb(feedbackOpen ? 8 : 10)
         .gap(5)
         .flex_wrap()
         .items_center()
         .child(openButton)
-        .child(dismissButton),
+        .child(dismissButton)
+        .child(div().flex_1())
+        .child(
+          actionButton(
+            t,
+            `report-${item.fingerprint}`,
+            msg(locale, "feedback.reportIssue"),
+            anyBusy,
+            (cx) => handlers.openFeedbackForIntervention(item, cx),
+            false,
+            actionBusyReason,
+          ),
+        ),
+    )
+    .when(feedbackOpen, (el) =>
+      el.child(renderFeedbackInlineForm(t, vm, ui, handlers, feedbackKey)),
     );
 }
 
 function renderAgentInterventionRow(t, vm, item, ui, handlers) {
   if (item.pruneFailure) {
-    return renderPruneFailureRow(t, item, ui, handlers);
+    return renderPruneFailureRow(t, vm, item, ui, handlers);
   }
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const rowId = `int-${item.fingerprint}`;
+  const feedbackKey = `int:${item.fingerprint}`;
+  const feedbackOpen = ui.feedbackDraft?.key === feedbackKey;
   const canFocus = Boolean(
     item.terminal_id && !vm.hcDown && !item.terminalMissing,
   );
@@ -1268,7 +1312,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
   const isResuming = ui.busyAction === `resume:${item.fingerprint}`;
   const isClosing = ui.busyAction === `close:${item.fingerprint}`;
   const hovered = ui.hoveredRow === rowId;
-  const expanded = isReplying || isResuming || isClosing;
+  const expanded = isReplying || isResuming || isClosing || feedbackOpen;
   const anyBusy = Boolean(ui.busyAction);
   const actionBusyReason = anyBusy
     ? msg(locale, "block.actionInProgress")
@@ -1300,7 +1344,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
   const canReplyNow =
     item.canInlineReply && !isReplying && item.delivery !== "sending";
   const canClickHeader = canReplyNow || canFocus;
-  const hasActions = canReplyNow || Boolean(item.terminal_id);
+  const hasActions = true;
   const showResumePrimary =
     !canReplyNow && !(canFocus && item.blockedTerminal) && !closeReason;
   const rowBg = expanded ? t.selected : hovered ? t.hover : t.surface;
@@ -1547,8 +1591,23 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
               )
               .child(resumeButton)
               .child(closeButton),
+          )
+          .child(div().flex_1())
+          .child(
+            actionButton(
+              t,
+              `report-${item.fingerprint}`,
+              msg(locale, "feedback.reportIssue"),
+              anyBusy,
+              (cx) => handlers.openFeedbackForIntervention(item, cx),
+              false,
+              actionBusyReason,
+            ),
           ),
       ),
+    )
+    .when(feedbackOpen, (el) =>
+      el.child(renderFeedbackInlineForm(t, vm, ui, handlers, feedbackKey)),
     )
     .when(isReplying && item.canInlineReply, (el) => {
       const isRetry = item.delivery === "uncertain";
@@ -1925,7 +1984,7 @@ export function renderArbitrerTab(t, vm, ui, handlers) {
                   .gap(8)
                   .children(
                     productItems.map((item) =>
-                      renderProductCard(t, item, ui, handlers),
+                      renderProductCard(t, vm, item, ui, handlers),
                     ),
                   )
                   .when(agentItems.length > 0, (col) =>
@@ -1944,6 +2003,11 @@ export function renderArbitrerTab(t, vm, ui, handlers) {
     )
     .when(items.length === 0 && vm.lostRuns.length === 0, (el) =>
       el.child(emptyRow(t, msg(locale, "arbitrer.empty"))),
+    )
+    .when(
+      (vm.feedback?.candidates?.length ?? 0) > 0 ||
+        Boolean(ui.lastCreatedFeedback),
+      (el) => el.child(renderFeedbackSection(t, vm, ui, handlers)),
     );
 }
 

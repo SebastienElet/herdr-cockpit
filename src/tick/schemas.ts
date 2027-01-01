@@ -26,6 +26,7 @@ import {
   urlSchema,
   verdictSchema,
 } from "./schema-primitives.ts";
+import { stateFeedbackSchema } from "./schema-feedback.ts";
 import { z } from "zod";
 
 const MAX_QUEUE = 100;
@@ -208,6 +209,7 @@ const stateSchema = z
       })
       .readonly(),
     errors: z.array(sourceErrorSchema).max(MAX_ERRORS).readonly(),
+    feedback: stateFeedbackSchema.optional(),
     generated_at: timestampSchema,
     interventions: z
       .array(stateInterventionSchema)
@@ -264,6 +266,14 @@ export {
   statePruneFailureInfoSchema,
   terminalInterventionReasonCodeSchema,
 } from "./schema-interventions.ts";
+export {
+  feedbackMotifSchema,
+  feedbackSuggestedTargetSchema,
+  feedbackTargetSchema,
+  stateFeedbackCandidateSchema,
+  stateFeedbackSchema,
+  stateFeedbackTargetsSchema,
+} from "./schema-feedback.ts";
 export {
   queueEntrySchema,
   repoCapacitySchema,

@@ -214,5 +214,9 @@ function filterUndismissedPruneFailures(
 
 export type { ReconcileOutcome };
 export { readRegistry } from "./runs.ts";
-export { recordResumedInterventions } from "./intervention-audit.ts";
+export { readFeedbackRecordsFromRegistry } from "./feedback-store.ts";
+export {
+  readHarnessFingerprint,
+  recordResumedInterventions,
+} from "./intervention-audit.ts";
 export { filterUndismissedPruneFailures, reconcileOpenRuns };
