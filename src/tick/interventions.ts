@@ -24,7 +24,9 @@ import { loadProposals } from "../arbitrate/store.ts";
 const FINGERPRINT_HEX_LEN = 24;
 const MAX_INTERVENTIONS = 50;
 const MAX_TITLE_LEN = 300;
-const BLOCKED_STATUSES = new Set(["blocked", "auth", "trust", "error"]);
+const BLOCKED_STATUS_LIST = ["blocked", "auth", "trust", "error"] as const;
+type BlockedStatus = (typeof BLOCKED_STATUS_LIST)[number];
+const BLOCKED_STATUSES: ReadonlySet<string> = new Set(BLOCKED_STATUS_LIST);
 
 interface ArbitrationNote {
   readonly run: RunRow;
@@ -293,5 +295,5 @@ function buildInterventions(input: BuildInterventionsInput): {
   return attachProposals([...byFingerprint.values()], input.stateDirectory);
 }
 
-export type { ArbitrationNote };
-export { buildInterventions };
+export type { ArbitrationNote, BlockedStatus };
+export { BLOCKED_STATUS_LIST, buildInterventions, hashFingerprint };

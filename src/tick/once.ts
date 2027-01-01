@@ -1,6 +1,10 @@
 import type { Sources, State } from "./types.ts";
 import { publish, readPreviousState } from "./publish.ts";
-import { readRegistry, reconcileOpenRuns } from "./reconcile.ts";
+import {
+  readRegistry,
+  reconcileOpenRuns,
+  recordResumedInterventions,
+} from "./reconcile.ts";
 import { EXIT } from "../contracts.ts";
 import type { Io } from "../tool.ts";
 import { collect } from "./collect.ts";
@@ -16,6 +20,48 @@ function complete(state: State): boolean {
       (repo) => repo.forge.complete && repo.tracker.complete,
     )
   );
+}
+
+function publishAndFinish(
+  input: Readonly<{
+    agents: Parameters<typeof recordResumedInterventions>[1]["agents"];
+    deliveries: Parameters<typeof recordResumedInterventions>[1]["deliveries"];
+    json: boolean;
+    now: Readonly<Date>;
+    path: string;
+    previous: State | null;
+    runs: Parameters<typeof recordResumedInterventions>[1]["runs"];
+    state: State;
+    stateDirectory: string;
+  }>,
+  io: Io,
+): number {
+  const publication = publish(input.path, input.state);
+  if (!publication.ok) {
+    io.err(`cockpit-tick: ${publication.error}\n`);
+    return EXIT.partial;
+  }
+  recordResumedInterventions(
+    {
+      environment: io.env,
+      now: input.now,
+      stateDirectory: input.stateDirectory,
+    },
+    {
+      agents: input.agents,
+      current: input.state,
+      deliveries: input.deliveries,
+      previous: input.previous,
+      runs: input.runs,
+    },
+  );
+  const isComplete = complete(input.state);
+  if (input.json) {
+    io.out(
+      `${JSON.stringify({ bytes: publication.bytes, complete: isComplete, errors: input.state.errors, path: input.path, v: 1 })}\n`,
+    );
+  }
+  return isComplete ? EXIT.ok : EXIT.partial;
 }
 
 async function runOnce(
@@ -38,6 +84,8 @@ async function runOnce(
   const reconciled = options.readOnly
     ? { arbitrations: [], runs: registry.runs }
     : await reconcileOpenRuns(snapshot, paths, io);
+  const previous = readPreviousState(paths.state);
+  const now = io.now();
   const state = project(
     {
       ...snapshot,
@@ -46,21 +94,23 @@ async function runOnce(
       runs: reconciled.runs,
       stateDirectory: paths.stateDirectory,
     },
-    readPreviousState(paths.state),
-    io.now(),
+    previous,
+    now,
   );
-  const publication = publish(paths.state, state);
-  if (!publication.ok) {
-    io.err(`cockpit-tick: ${publication.error}\n`);
-    return EXIT.partial;
-  }
-  const isComplete = complete(state);
-  if (options.json) {
-    io.out(
-      `${JSON.stringify({ bytes: publication.bytes, complete: isComplete, errors: state.errors, path: paths.state, v: 1 })}\n`,
-    );
-  }
-  return isComplete ? EXIT.ok : EXIT.partial;
+  return publishAndFinish(
+    {
+      agents: snapshot.agents,
+      deliveries: registry.deliveries,
+      json: options.json,
+      now,
+      path: paths.state,
+      previous,
+      runs: reconciled.runs,
+      state,
+      stateDirectory: paths.stateDirectory,
+    },
+    io,
+  );
 }
 
 export { runOnce };
