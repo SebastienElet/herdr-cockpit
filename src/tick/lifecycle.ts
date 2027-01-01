@@ -16,6 +16,7 @@ import { readRunResult, readVerdict } from "./runs.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
 import type { TerminalDetails } from "./hc.ts";
+import { recordAutoClosedActivity } from "./activity-close.ts";
 import { timestamp } from "../contracts.ts";
 import { updateRun } from "./run-store.ts";
 
@@ -216,10 +217,11 @@ function markClosed(
   input: Readonly<{
     evidence: CloseEvidence;
     verdict: string | null;
-    now: ReturnType<typeof timestamp>;
+    nowDate: Readonly<Date>;
   }>,
 ): void {
-  const { evidence, now, verdict } = input;
+  const { evidence, nowDate, verdict } = input;
+  const now = timestamp(nowDate);
   updateRun(database, {
     now,
     runId: evidence.run.run_id,
@@ -231,6 +233,15 @@ function markClosed(
       "UPDATE worktrees SET finished_at = ? WHERE work_key = ? AND finished_at IS NULL",
     )
     .run(now, evidence.run.work_id);
+  recordAutoClosedActivity(database, {
+    forgeReview: evidence.forgeReview,
+    kind: evidence.kind,
+    nowDate,
+    pr: evidence.pr,
+    run: evidence.run,
+    stateDirectory: evidence.stateDirectory,
+    verdict,
+  });
 }
 
 async function reconcileRun(
@@ -275,7 +286,7 @@ async function reconcileRun(
   }
   markClosed(database, {
     evidence,
-    now: timestamp(io.now()),
+    nowDate: io.now(),
     verdict: decision.verdict ?? null,
   });
   return decision;

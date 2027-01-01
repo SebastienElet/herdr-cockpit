@@ -1,4 +1,5 @@
 import { EXIT, parseRepo, parseSha, workId } from "../contracts.ts";
+import { dispatchActivity, parseCliFlags } from "./activity-cli.ts";
 import {
   parseRestorableRunState,
   runClose,
@@ -31,6 +32,7 @@ const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
        cockpit-tick triage --action <assign|close> --id <github_issue_work_id>
        cockpit-tick feedback create --target <cockpit|harness|current_repo> --title <text> [--note <text>] [--fingerprint <fp>] [--repo <owner/name>]
        cockpit-tick feedback dismiss --fingerprint <fp>
+       cockpit-tick activity [--repo <owner/name>] [--event <event>] [--limit <n>] [--json]
 `;
 
 const GITHUB_ISSUE_WORK =
@@ -55,7 +57,6 @@ const LAUNCH_FLAGS_BY_VERB = {
     "--branch",
   ]),
 } as const;
-const CLOSE_VALUE_FLAGS = new Set(["--terminal", "--fingerprint", "--state"]);
 const DEFER_BOOL_FLAGS = new Set(["--defer-terminal"]);
 const REPLY_VALUE_FLAGS = new Set([
   "--id",
@@ -63,46 +64,13 @@ const REPLY_VALUE_FLAGS = new Set([
   "--fingerprint",
   "--answer",
 ]);
-const INTERRUPT_VALUE_FLAGS = new Set(["--terminal", "--fingerprint"]);
-const RESTORE_VALUE_FLAGS = new Set(["--run", "--state", "--fingerprint"]);
-const TRIAGE_VALUE_FLAGS = new Set(["--action", "--id"]);
 
 function usageError(io: Io): Promise<number> {
   io.err(ACTIONS_USAGE);
   return Promise.resolve(EXIT.usage);
 }
 
-function parseFlags(
-  argv: readonly string[],
-  valueFlags: ReadonlySet<string>,
-  boolFlags: ReadonlySet<string> = new Set(),
-): ReadonlyMap<string, string> | null {
-  const values = new Map<string, string>();
-  let index = 0;
-  while (index < argv.length) {
-    const token = argv[index] ?? "";
-    if (values.has(token)) {
-      return null;
-    }
-    if (valueFlags.has(token)) {
-      const next = argv[index + 1];
-      if (
-        next === undefined ||
-        (token !== "--answer" && next.startsWith("--"))
-      ) {
-        return null;
-      }
-      values.set(token, next);
-      index += 1;
-    } else if (boolFlags.has(token)) {
-      values.set(token, "true");
-    } else {
-      return null;
-    }
-    index += 1;
-  }
-  return values;
-}
+const parseFlags = parseCliFlags;
 
 function parseShaOption(
   value: string | undefined,
@@ -151,7 +119,11 @@ function dispatchLaunch(
 }
 
 function dispatchClose(flags: readonly string[], io: Io): Promise<number> {
-  const parsed = parseFlags(flags, CLOSE_VALUE_FLAGS, DEFER_BOOL_FLAGS);
+  const parsed = parseFlags(
+    flags,
+    new Set(["--terminal", "--fingerprint", "--state"]),
+    DEFER_BOOL_FLAGS,
+  );
   const terminal = parsed?.get("--terminal") ?? "";
   const fingerprint = parsed?.get("--fingerprint") ?? "";
   const rawState = parsed?.get("--state") ?? "abandoned";
@@ -200,7 +172,11 @@ function dispatchReply(flags: readonly string[], io: Io): Promise<number> {
 }
 
 function dispatchInterrupt(flags: readonly string[], io: Io): Promise<number> {
-  const parsed = parseFlags(flags, INTERRUPT_VALUE_FLAGS, DEFER_BOOL_FLAGS);
+  const parsed = parseFlags(
+    flags,
+    new Set(["--terminal", "--fingerprint"]),
+    DEFER_BOOL_FLAGS,
+  );
   const terminal = parsed?.get("--terminal") ?? "";
   const fingerprint = parsed?.get("--fingerprint") ?? "";
   return parsed === null || terminal === "" || fingerprint === ""
@@ -216,7 +192,10 @@ function dispatchInterrupt(flags: readonly string[], io: Io): Promise<number> {
 }
 
 function dispatchRestore(flags: readonly string[], io: Io): Promise<number> {
-  const parsed = parseFlags(flags, RESTORE_VALUE_FLAGS);
+  const parsed = parseFlags(
+    flags,
+    new Set(["--run", "--state", "--fingerprint"]),
+  );
   const runId = parsed?.get("--run") ?? "";
   const state = parseRestorableRunState(parsed?.get("--state") ?? "");
   return parsed === null || runId === "" || state === null
@@ -228,7 +207,7 @@ function dispatchRestore(flags: readonly string[], io: Io): Promise<number> {
 }
 
 function dispatchTriage(flags: readonly string[], io: Io): Promise<number> {
-  const parsed = parseFlags(flags, TRIAGE_VALUE_FLAGS);
+  const parsed = parseFlags(flags, new Set(["--action", "--id"]));
   const action = parsed?.get("--action");
   const groups = GITHUB_ISSUE_WORK.exec(parsed?.get("--id") ?? "")?.groups;
   const repo = parseRepo(groups?.repo ?? "");
@@ -250,6 +229,7 @@ function dispatchTriage(flags: readonly string[], io: Io): Promise<number> {
 const ACTION_HANDLERS: Readonly<
   Record<string, (flags: readonly string[], io: Io) => Promise<number>>
 > = {
+  activity: (flags, io) => dispatchActivity(flags, io, ACTIONS_USAGE),
   close: dispatchClose,
   dismiss: dispatchDismiss,
   feedback: dispatchFeedback,

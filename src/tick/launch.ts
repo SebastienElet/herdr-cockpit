@@ -1,4 +1,5 @@
 import {
+  type LaunchOutcome,
   type ReadyTarget,
   executeLaunch,
   renderLaunchPrompt,
@@ -17,16 +18,20 @@ import { resolvePaths } from "../paths.ts";
 
 const PREVIEW_RUN_ID = "<run_id>";
 
-function runLaunch(
+function failedLaunch(code: number): LaunchOutcome {
+  return { branch: null, code, runId: null, sha: null };
+}
+
+function runLaunchWithOutcome(
   command: LaunchCommand,
   sources: Sources,
   io: Io,
-): Promise<number> {
+): Promise<LaunchOutcome> {
   const paths = resolvePaths(io.env);
   const loaded = loadConfig(paths.config);
   if (!loaded.ok) {
     io.err(`cockpit-tick: ${loaded.error}\n`);
-    return Promise.resolve(EXIT.usage);
+    return Promise.resolve(failedLaunch(EXIT.usage));
   }
   return withLaunchLock(paths.lock, async () => {
     const database = openRegistry(paths.registry);
@@ -44,23 +49,32 @@ function runLaunch(
       );
       if (!target.ok) {
         io.err(`cockpit-tick: ${target.error}\n`);
-        return target.code;
+        return failedLaunch(target.code);
       }
       const agents = await collectAgents([...effective.repos.keys()], io);
       if (!agents.status.ok) {
         io.err(`cockpit-tick: hc unavailable (${agents.status.error})\n`);
-        return EXIT.source;
+        return failedLaunch(EXIT.source);
       }
       const capError = checkCapacity(effective, target.repo, agents);
       if (capError !== null) {
         io.err(`cockpit-tick: ${capError}\n`);
-        return EXIT.conflict;
+        return failedLaunch(EXIT.conflict);
       }
       return await executeLaunch({ command, database, io, paths, target });
     } finally {
       database.close();
     }
   });
+}
+
+async function runLaunch(
+  command: LaunchCommand,
+  sources: Sources,
+  io: Io,
+): Promise<number> {
+  const outcome = await runLaunchWithOutcome(command, sources, io);
+  return outcome.code;
 }
 
 function writePreviewPrompt(
@@ -137,4 +151,4 @@ async function runLaunchPreview(
   }
 }
 
-export { runLaunch, runLaunchPreview };
+export { runLaunch, runLaunchPreview, runLaunchWithOutcome };

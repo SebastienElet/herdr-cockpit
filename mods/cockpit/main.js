@@ -90,6 +90,7 @@ import {
   buildSidebarViewModel,
   isSidebarMode,
 } from "./unified-sidebar-model.js";
+import { renderActivityView } from "./views-activity.js";
 import { renderUnifiedSidebar } from "./unified-sidebar.js";
 
 const FALLBACK_POLL_MS = 10_000;
@@ -120,6 +121,10 @@ export default class Cockpit extends View {
       ? null
       : this.createFeedbackNoteInput("");
     this.activeTab = this.validTab(modProps?.tab) ?? "arbitrer";
+    this.activityOpen = false;
+    this.activityRepoFilter = "all";
+    this.activityEventFilter = "all";
+    this.expandedActivityKey = null;
     this.originFilter = "all";
     this.ticketsActionableOnly = true;
     this.prsActionableOnly = true;
@@ -1802,6 +1807,38 @@ export default class Cockpit extends View {
           ),
       )
       .child(div().flex_1())
+      .when(Boolean(vm), (row) =>
+        row.child(
+          h_flex()
+            .id("header-toggle-activity")
+            .role("button")
+            .px(7)
+            .py(2)
+            .gap(4)
+            .rounded(5)
+            .flex_none()
+            .items_center()
+            .cursor_pointer()
+            .text_size(11)
+            .font_medium()
+            .tooltip(msg(this.locale, "header.activityTip"))
+            .when(this.activityOpen, (el) =>
+              el.bg(t.selected).text_color(t.foreground),
+            )
+            .when(!this.activityOpen, (el) =>
+              el
+                .text_color(t.dim)
+                .hover((s) => s.bg(t.hover).text_color(t.foreground)),
+            )
+            .on_click((_e, cx) => {
+              this.activityOpen = !this.activityOpen;
+              this.hoveredRow = null;
+              cx.notify();
+            })
+            .child(msg(this.locale, "header.activity"))
+            .child(this.activityOpen ? "▴" : "▾"),
+        ),
+      )
       .child(
         div()
           .id("cockpit-refresh")
@@ -1861,7 +1898,7 @@ export default class Cockpit extends View {
       .items_end()
       .children(
         tabs.map((tab, index) => {
-          const selected = this.activeTab === tab.id;
+          const selected = !this.activityOpen && this.activeTab === tab.id;
           const count = vm ? vm.counts[tab.id] : 0;
           const countColor = selected ? t.muted : t.dim;
           const showLeftFoot = selected && index > 0 && !compact;
@@ -1888,6 +1925,7 @@ export default class Cockpit extends View {
             )
             .on_click((_e, cx) => {
               this.activeTab = tab.id;
+              this.activityOpen = false;
               this.hoveredRow = null;
               cx.notify();
             })
@@ -1997,6 +2035,21 @@ export default class Cockpit extends View {
       },
       setOrigin: (origin, nextCx) => {
         this.originFilter = origin;
+        nextCx.notify();
+      },
+      setActivityRepo: (repo, nextCx) => {
+        this.activityRepoFilter = repo;
+        this.expandedActivityKey = null;
+        nextCx.notify();
+      },
+      setActivityEvent: (event, nextCx) => {
+        this.activityEventFilter = event;
+        this.expandedActivityKey = null;
+        nextCx.notify();
+      },
+      toggleActivityRow: (rowKey, nextCx) => {
+        this.expandedActivityKey =
+          this.expandedActivityKey === rowKey ? null : rowKey;
         nextCx.notify();
       },
       toggleSection: (id, nextCx) => {
@@ -2210,6 +2263,9 @@ export default class Cockpit extends View {
       hoveredRow: this.hoveredRow,
       drawer: activeDrawer,
       originFilter: this.originFilter,
+      activityRepoFilter: this.activityRepoFilter,
+      activityEventFilter: this.activityEventFilter,
+      expandedActivityKey: this.expandedActivityKey,
       foldedSections: this.foldedSections,
       actionableOnly:
         this.activeTab === "tickets"
@@ -2231,7 +2287,7 @@ export default class Cockpit extends View {
       replyDraft: this.replyInput.value(),
     };
 
-    const firstTabActive = this.activeTab === TABS[0].id;
+    const firstTabActive = !this.activityOpen && this.activeTab === TABS[0].id;
     return v_flex()
       .id("cockpit-root")
       .size_full()
@@ -2276,8 +2332,9 @@ export default class Cockpit extends View {
               .track_scroll(this.scroll)
               .when(!vm, (el) => el.child(this.renderEmptyState(t)))
               .when(Boolean(vm), (el) => {
-                const body =
-                  this.activeTab === "arbitrer"
+                const body = this.activityOpen
+                  ? renderActivityView(t, vm, ui, handlers)
+                  : this.activeTab === "arbitrer"
                     ? renderArbitrerTab(t, vm, ui, handlers)
                     : this.activeTab === "file"
                       ? renderFileTab(t, vm, ui, handlers)

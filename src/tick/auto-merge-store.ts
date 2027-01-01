@@ -1,9 +1,21 @@
-import type { Repo, Sha, Timestamp, WorkId } from "../contracts.ts";
+import type {
+  PullRequestItem,
+  Repo,
+  Sha,
+  Timestamp,
+  WorkId,
+} from "../contracts.ts";
 import type { Database } from "bun:sqlite";
+import type { StateMyPullRequest } from "./types.ts";
+import { appendActivity } from "./activity.ts";
+import { openRegistry } from "../registry.ts";
+import { timestamp } from "../contracts.ts";
+import { withLock } from "../lock.ts";
 
 const MAX_AUTO_MERGES = 50;
 const RETENTION_MS = 2_592_000_000;
 const MAX_TITLE_LENGTH = 300;
+const LOCK_TIMEOUT_SECONDS = 10;
 
 interface AutoMergedPullRequestRow {
   readonly work_id: WorkId;
@@ -68,5 +80,57 @@ function recordAutoMerge(
     .immediate();
 }
 
+async function persistAutoMerge(
+  pr: StateMyPullRequest,
+  fresh: PullRequestItem,
+  context: Readonly<{
+    lockPath: string;
+    now: Readonly<Date>;
+    registryPath: string;
+    stateDirectory: string;
+  }>,
+): Promise<void> {
+  await withLock(context.lockPath, LOCK_TIMEOUT_SECONDS, () => {
+    const database = openRegistry(context.registryPath);
+    try {
+      recordAutoMerge(
+        database,
+        {
+          head_sha: pr.head_sha,
+          merged_at: timestamp(context.now),
+          number: pr.number,
+          repo: pr.repo,
+          title: fresh.title,
+          url: fresh.url,
+          work_id: pr.work_id,
+        },
+        context.now,
+      );
+    } finally {
+      database.close();
+    }
+    return Promise.resolve();
+  });
+  appendActivity(
+    context.stateDirectory,
+    {
+      branch: pr.head_ref ?? fresh.head_ref,
+      event: "auto_merged",
+      reason: "auto_merge_ready",
+      repo: pr.repo,
+      run_id: pr.run_id,
+      sha: pr.head_sha,
+      work_id: pr.work_id,
+    },
+    context.now,
+  );
+}
+
 export type { AutoMergedPullRequestRow };
-export { MAX_AUTO_MERGES, hasAutoMerge, listAutoMerges, recordAutoMerge };
+export {
+  MAX_AUTO_MERGES,
+  hasAutoMerge,
+  listAutoMerges,
+  persistAutoMerge,
+  recordAutoMerge,
+};

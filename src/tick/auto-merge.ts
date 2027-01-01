@@ -2,17 +2,14 @@ import type { EffectiveConfig, EffectiveRepo } from "../overrides/store.ts";
 import type { PullRequestItem, Repo, Sha, WorkId } from "../contracts.ts";
 import type { Sources, State, StateMyPullRequest } from "./types.ts";
 import { effectiveConfig, readOverrides } from "../overrides/store.ts";
-import { hasAutoMerge, recordAutoMerge } from "./auto-merge-store.ts";
+import { hasAutoMerge, persistAutoMerge } from "./auto-merge-store.ts";
 import type { Io } from "../tool.ts";
 import { loadConfig } from "../config.ts";
 import { openRegistry } from "../registry.ts";
 import { readPreviousState } from "./publish.ts";
 import { resolvePaths } from "../paths.ts";
-import { timestamp } from "../contracts.ts";
-import { withLock } from "../lock.ts";
 
 const MERGE_TIMEOUT_MS = 30_000;
-const LOCK_TIMEOUT_SECONDS = 10;
 const ACTIVE_RUN_STATES = new Set([
   "reserved",
   "launching",
@@ -99,35 +96,6 @@ function mergeErrorDetail(result: Awaited<ReturnType<Io["runTool"]>>): string {
   return "unexpected ok";
 }
 
-async function persistAutoMerge(
-  pr: StateMyPullRequest,
-  fresh: PullRequestItem,
-  context: Readonly<{ io: Io; lockPath: string; registryPath: string }>,
-): Promise<void> {
-  const now = context.io.now();
-  await withLock(context.lockPath, LOCK_TIMEOUT_SECONDS, () => {
-    const database = openRegistry(context.registryPath);
-    try {
-      recordAutoMerge(
-        database,
-        {
-          head_sha: pr.head_sha,
-          merged_at: timestamp(now),
-          number: pr.number,
-          repo: pr.repo,
-          title: fresh.title,
-          url: fresh.url,
-          work_id: pr.work_id,
-        },
-        now,
-      );
-    } finally {
-      database.close();
-    }
-    return Promise.resolve();
-  });
-}
-
 async function mergeSinglePullRequest(
   pr: StateMyPullRequest,
   repoConfig: EffectiveRepo,
@@ -136,6 +104,7 @@ async function mergeSinglePullRequest(
     io: Io;
     lockPath: string;
     registryPath: string;
+    stateDirectory: string;
   }>,
 ): Promise<boolean> {
   const { io, sources } = context;
@@ -171,7 +140,7 @@ async function mergeSinglePullRequest(
     );
     return false;
   }
-  await persistAutoMerge(pr, fresh, context);
+  await persistAutoMerge(pr, fresh, { ...context, now: io.now() });
   return true;
 }
 
@@ -235,6 +204,7 @@ async function autoMerge(sources: Sources, io: Io): Promise<number> {
         lockPath: paths.lock,
         registryPath: paths.registry,
         sources,
+        stateDirectory: paths.stateDirectory,
       }))
     ) {
       merged += 1;

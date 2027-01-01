@@ -17,6 +17,45 @@ const TITLE_REASON_SEP = " — ";
 
 const MESSAGES = {
   en: {
+    "activity.allEvents": "All events",
+    "activity.allRepos": "All repos",
+    "activity.empty": "No automatic activity recorded yet.",
+    "activity.emptyFiltered": "No activity matches the active filters.",
+    "activity.event.auto_closed": "Auto-closed",
+    "activity.event.auto_launched": "Auto-launched",
+    "activity.event.auto_merged": "Auto-merged",
+    "activity.event.auto_pruned": "Auto-pruned",
+    "activity.event.auto_skipped": "Auto-skipped",
+    "activity.event.prune_failed": "Prune failed",
+    "activity.filterLabel": "Filter",
+    "activity.hintExpand":
+      "Click a row to expand technical detail (run_id, branch/SHA, exact rule).",
+    "activity.kind.fix": "fix",
+    "activity.kind.review": "review",
+    "activity.kind.ticket": "ticket",
+    "activity.last24h": "Last 24h · {count} events",
+    "activity.last24hOne": "Last 24h · 1 event",
+    "activity.reason.auto_codex_fix": "Codex findings · auto_merge",
+    "activity.reason.auto_merge_ready": "CI + Codex clear",
+    "activity.reason.auto_rebase": "merge conflict · auto_rebase",
+    "activity.reason.auto_rebase_disabled": "auto_rebase off",
+    "activity.reason.auto_review": "auto_review",
+    "activity.reason.auto_review_disabled": "auto_review off",
+    "activity.reason.auto_tickets": "auto_tickets",
+    "activity.reason.auto_tickets_disabled": "auto_tickets off",
+    "activity.reason.fix_pushed": "fix pushed",
+    "activity.reason.global_cap_reached": "machine cap reached",
+    "activity.reason.no_change": "no_change · worktree finished",
+    "activity.reason.paused": "paused",
+    "activity.reason.pr_opened": "PR opened",
+    "activity.reason.public_repo_guard": "public repo guard",
+    "activity.reason.repo_cap_reached": "repo cap reached",
+    "activity.reason.source_unavailable": "source unavailable",
+    "activity.reason.tick_launch_cap_reached": "tick launch cap reached",
+    "activity.reason.untrusted_repo_guard": "untrusted repo guard",
+    "activity.reason.verdict_observed": "verdict observed",
+    "activity.reason.worktree_prune_failed": "worktree prune failed",
+    "activity.reason.worktree_removed": "worktree removed",
     "age.days": "{n} d",
     "age.never": "never",
     "arbitrator.button": "Arbitrator",
@@ -127,6 +166,8 @@ const MESSAGES = {
     "fix.conflict": "Conflict",
     "fix.seeForge": "see forge",
     "header.activeAgentsTip": "Active agents on this Mac ({active}/{max})",
+    "header.activity": "Activity",
+    "header.activityTip": "Toggle automatic activity timeline",
     "header.auto": "Auto",
     "header.autoActiveTip": "Auto active — click to pause",
     "header.autoPausedTip": "Auto paused — click to enable",
@@ -275,6 +316,46 @@ const MESSAGES = {
     "undo.undoing": "Undoing…",
   },
   fr: {
+    "activity.allEvents": "Tous les événements",
+    "activity.allRepos": "Tous les dépôts",
+    "activity.empty": "Aucune activité automatique enregistrée.",
+    "activity.emptyFiltered":
+      "Aucune activité ne correspond aux filtres actifs.",
+    "activity.event.auto_closed": "Clos auto",
+    "activity.event.auto_launched": "Lancé auto",
+    "activity.event.auto_merged": "Fusionné auto",
+    "activity.event.auto_pruned": "Nettoyé auto",
+    "activity.event.auto_skipped": "Ignoré auto",
+    "activity.event.prune_failed": "Échec nettoyage",
+    "activity.filterLabel": "Filtre",
+    "activity.hintExpand":
+      "Cliquez sur une ligne pour afficher le détail technique (run_id, branche/SHA, règle exacte).",
+    "activity.kind.fix": "correctif",
+    "activity.kind.review": "revue",
+    "activity.kind.ticket": "ticket",
+    "activity.last24h": "Dernières 24 h · {count} événements",
+    "activity.last24hOne": "Dernières 24 h · 1 événement",
+    "activity.reason.auto_codex_fix": "remarques Codex · auto_merge",
+    "activity.reason.auto_merge_ready": "CI + Codex OK",
+    "activity.reason.auto_rebase": "conflit de fusion · auto_rebase",
+    "activity.reason.auto_rebase_disabled": "auto_rebase désactivé",
+    "activity.reason.auto_review": "auto_review",
+    "activity.reason.auto_review_disabled": "auto_review désactivé",
+    "activity.reason.auto_tickets": "auto_tickets",
+    "activity.reason.auto_tickets_disabled": "auto_tickets désactivé",
+    "activity.reason.fix_pushed": "correctif poussé",
+    "activity.reason.global_cap_reached": "plafond machine atteint",
+    "activity.reason.no_change": "no_change · worktree terminé",
+    "activity.reason.paused": "en pause",
+    "activity.reason.pr_opened": "PR ouverte",
+    "activity.reason.public_repo_guard": "garde dépôt public",
+    "activity.reason.repo_cap_reached": "plafond dépôt atteint",
+    "activity.reason.source_unavailable": "source indisponible",
+    "activity.reason.tick_launch_cap_reached": "plafond de lancement atteint",
+    "activity.reason.untrusted_repo_guard": "garde dépôt non fiable",
+    "activity.reason.verdict_observed": "verdict observé",
+    "activity.reason.worktree_prune_failed": "échec suppression worktree",
+    "activity.reason.worktree_removed": "worktree supprimé",
     "age.days": "{n} j",
     "age.never": "jamais",
     "arbitrator.button": "Arbitre",
@@ -386,6 +467,8 @@ const MESSAGES = {
     "fix.conflict": "Conflit",
     "fix.seeForge": "voir la forge",
     "header.activeAgentsTip": "Agents actifs sur ce Mac ({active}/{max})",
+    "header.activity": "Activité",
+    "header.activityTip": "Afficher ou masquer l'historique automatique",
     "header.auto": "Auto",
     "header.autoActiveTip": "Auto actif — cliquer pour mettre en pause",
     "header.autoPausedTip": "Auto en pause — cliquer pour activer",
@@ -961,6 +1044,19 @@ export function formatInterventionSummary(item, locale = DEFAULT_LOCALE) {
       : appendReasonContext(copy.description, detail),
     title: formatReasonTitle(key, reason.work_title ?? null, copy.label),
   };
+}
+
+export function formatActivityEvent(event, locale = DEFAULT_LOCALE) {
+  const key = `activity.event.${event}`;
+  const label = msg(locale, key);
+  return label === key ? String(event ?? "") : label;
+}
+
+export function formatActivityReason(entry, locale = DEFAULT_LOCALE) {
+  const reason = entry?.reason;
+  const key = `activity.reason.${reason}`;
+  const label = msg(locale, key);
+  return label === key ? String(reason ?? "") : label;
 }
 
 export function formatFullAutoBlockers(arbitrator, locale = DEFAULT_LOCALE) {
