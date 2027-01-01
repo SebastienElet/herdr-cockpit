@@ -469,6 +469,15 @@ export function renderBanners(
   return banners;
 }
 
+function drawerTypeLabel(drawer, locale) {
+  if (typeof drawer?.typeLabel === "string" && drawer.typeLabel.length > 0) {
+    return drawer.typeLabel;
+  }
+  if (drawer?.kind === "review") return msg(locale, "launch.type.review");
+  if (drawer?.kind === "fix") return msg(locale, "launch.type.fix");
+  return msg(locale, "launch.type.ticket");
+}
+
 export function renderLaunchDrawer(t, drawer, ui, handlers) {
   if (!drawer) return null;
   const locale = ui?.locale ?? DEFAULT_LOCALE;
@@ -477,32 +486,33 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
   const promptExpanded = Boolean(drawer.promptExpanded);
   const isFallback = drawer.previewStatus === "fallback";
   const isLoadingPreview = drawer.previewStatus === "loading";
+  const metaParts = [
+    shortRepo(drawer.repo),
+    drawerTypeLabel(drawer, locale),
+    drawer.modeLabel || null,
+  ].filter(Boolean);
+  const branchText =
+    typeof drawer.branch === "string" && drawer.branch.length > 0
+      ? drawer.branch
+      : null;
   return drawerBox(t, "launch-drawer", t.input)
     .child(
-      h_flex()
-        .gap(6)
-        .items_center()
+      v_flex()
+        .gap(2)
         .child(
           div()
-            .text_size(12)
+            .text_size(12.5)
             .font_medium()
             .text_color(t.foreground)
-            .truncate()
-            .flex_1()
-            .child(`${drawer.kind} · ${shortRepo(drawer.repo)}`),
+            .child(cleanText(drawer.title)),
         )
         .child(
-          actionButton(
-            t,
-            "drawer-cancel",
-            msg(locale, "common.close"),
-            busy,
-            (cx) => handlers.closeDrawer(cx),
-          ),
+          div()
+            .text_size(11.5)
+            .text_color(t.muted)
+            .truncate()
+            .child(metaParts.join(" · ")),
         ),
-    )
-    .child(
-      div().text_size(12).text_color(t.muted).child(cleanText(drawer.title)),
     )
     .child(
       h_flex()
@@ -526,6 +536,28 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
             ),
           ),
         ),
+    )
+    .when(Boolean(branchText), (el) =>
+      el.child(
+        h_flex()
+          .id("drawer-branch")
+          .gap(6)
+          .items_center()
+          .child(
+            div()
+              .text_size(11)
+              .text_color(t.dim)
+              .flex_none()
+              .child(msg(locale, "launch.branch")),
+          )
+          .child(
+            div()
+              .text_size(11.5)
+              .text_color(t.muted)
+              .truncate()
+              .child(branchText),
+          ),
+      ),
     )
     .child(
       v_flex()
@@ -610,6 +642,15 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
         .gap(6)
         .items_center()
         .justify_end()
+        .child(
+          actionButton(
+            t,
+            "drawer-cancel",
+            msg(locale, "common.cancel"),
+            busy,
+            (cx) => handlers.closeDrawer(cx),
+          ),
+        )
         .child(
           actionButton(
             t,

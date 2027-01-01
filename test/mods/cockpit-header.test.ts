@@ -92,7 +92,7 @@ describe("cockpit header redesign and secondary view navigation (#78)", () => {
     expect(stepped).toEqual({ activeTab: "file", secondaryView: null });
 
     const wrappedBack = stepTab(createNavigationState("arbitrer"), -1);
-    expect(wrappedBack).toEqual({ activeTab: "yours", secondaryView: null });
+    expect(wrappedBack).toEqual({ activeTab: "launch", secondaryView: null });
 
     const invalidSelected = selectTab(stepped, "does-not-exist");
     expect(invalidSelected).toBe(stepped);
