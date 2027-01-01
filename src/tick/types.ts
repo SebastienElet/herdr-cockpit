@@ -14,7 +14,9 @@ import type {
   WorkId,
 } from "../contracts.ts";
 import type { EffectiveRepo } from "../overrides/store.ts";
+import type { InterventionProposal } from "../arbitrate/store.ts";
 import type { Io } from "../tool.ts";
+import type { ProductOption } from "../arbitrate/inbox.ts";
 
 type RunKind = "ticket" | "review" | "fix" | "arbitrate";
 type RunState =
@@ -111,6 +113,15 @@ type InterventionDelivery =
   | "uncertain"
   | "stale";
 
+interface StateProductInfo {
+  readonly id: string;
+  readonly project: string;
+  readonly revision: string;
+  readonly affects: readonly string[];
+  readonly unlocks: readonly string[];
+  readonly options: readonly ProductOption[];
+}
+
 interface StateIntervention {
   readonly fingerprint: string;
   readonly category: InterventionCategory;
@@ -121,6 +132,14 @@ interface StateIntervention {
   readonly body: string;
   readonly delivery: InterventionDelivery;
   readonly observed_at: Timestamp;
+  readonly product?: StateProductInfo | null;
+  readonly proposal?: InterventionProposal | null;
+}
+
+interface ArbitratorStatus {
+  readonly full_auto_available: boolean;
+  readonly full_auto_blockers: readonly string[];
+  readonly active_repos: readonly Repo[];
 }
 
 interface State {
@@ -146,6 +165,7 @@ interface State {
   readonly tickets: readonly StateTicket[];
   readonly reviews: readonly StateReview[];
   readonly runs: readonly RunRow[];
+  readonly arbitrator?: ArbitratorStatus;
   readonly interventions: readonly StateIntervention[];
   readonly errors: readonly SourceError[];
 }
@@ -173,7 +193,9 @@ interface Sources {
 
 export type {
   InterventionCategory,
+  ArbitratorStatus,
   InterventionDelivery,
+  StateProductInfo,
   QueueEntry,
   RepoCapacity,
   RunKind,

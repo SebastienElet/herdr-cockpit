@@ -107,6 +107,7 @@ function parseTimestamp(value: string): Timestamp | null {
 }
 
 const workId = {
+  arbitrate: (repo: Repo): WorkId => `arbitrate:${repo}` as WorkId,
   bitbucketPullRequest: (repo: Repo, number: number): WorkId =>
     `bitbucket:${repo}/pull-requests/${number}` as WorkId,
   githubIssue: (repo: Repo, number: number): WorkId =>
