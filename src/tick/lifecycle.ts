@@ -8,6 +8,7 @@ import { closeTerminal, getTerminal } from "./hc-actions.ts";
 import { readRunResult, readVerdict } from "./runs.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
+import type { TerminalDetails } from "./hc.ts";
 import { timestamp } from "../contracts.ts";
 import { updateRun } from "./run-store.ts";
 
@@ -25,7 +26,11 @@ interface CloseEvidence {
 type ClosureDecision =
   | { readonly action: "keep" }
   | { readonly action: "close"; readonly verdict?: string | null | undefined }
-  | { readonly action: "arbitrate"; readonly reason: string };
+  | {
+      readonly action: "arbitrate";
+      readonly reason: string;
+      readonly terminal?: TerminalDetails | undefined;
+    };
 
 function evaluateReview(evidence: CloseEvidence): ClosureDecision {
   const { run } = evidence;
@@ -107,6 +112,30 @@ function evaluateClosure(
   return evaluateTicket(evidence);
 }
 
+function markClosed(
+  database: Database,
+  input: Readonly<{
+    evidence: CloseEvidence;
+    verdict: string | null;
+    now: ReturnType<typeof timestamp>;
+  }>,
+): void {
+  const { evidence, now, verdict } = input;
+  updateRun(database, {
+    now,
+    runId: evidence.run.run_id,
+    state: "closed",
+    verdict,
+  });
+  if (evidence.kind === "review") {
+    database
+      .query(
+        "UPDATE worktrees SET finished_at = ? WHERE work_key = ? AND finished_at IS NULL",
+      )
+      .run(now, evidence.run.work_id);
+  }
+}
+
 async function reconcileRun(
   evidence: CloseEvidence,
   database: Database,
@@ -128,30 +157,25 @@ async function reconcileRun(
     });
     return { action: "arbitrate", reason: "Terminal introuvable" };
   }
+  const { kind: _kind, ...details } = lookup;
   const decision = evaluateClosure(
     { state: lookup.state, status: lookup.status },
     evidence,
   );
   if (decision.action !== "close") {
-    return decision;
+    return decision.action === "arbitrate"
+      ? { ...decision, terminal: details }
+      : decision;
   }
   const closed = await closeTerminal(run.terminal_id, io);
   if (!closed.ok) {
-    return { action: "arbitrate", reason: closed.error };
+    return { action: "arbitrate", reason: closed.error, terminal: details };
   }
-  updateRun(database, {
+  markClosed(database, {
+    evidence,
     now: timestamp(io.now()),
-    runId: run.run_id,
-    state: "closed",
     verdict: decision.verdict ?? null,
   });
-  if (evidence.kind === "review") {
-    database
-      .query(
-        "UPDATE worktrees SET finished_at = ? WHERE work_key = ? AND finished_at IS NULL",
-      )
-      .run(timestamp(io.now()), run.work_id);
-  }
   return decision;
 }
 

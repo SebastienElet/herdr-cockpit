@@ -42,6 +42,7 @@ interface Snapshot {
   readonly repos: readonly RepoSnapshot[];
   readonly runs: readonly RunRow[];
   readonly ticketPullRequests: ReadonlyMap<WorkId, TicketPullRequest>;
+  readonly trackedPullRequestTitles?: ReadonlyMap<WorkId, string> | undefined;
   readonly verdicts: ReadonlyMap<string, VerdictFile>;
   readonly errors: readonly SourceError[];
   readonly deliveries?: ReadonlyMap<string, DeliveryRow> | undefined;
@@ -119,6 +120,7 @@ function latestRuns(runs: readonly RunRow[]): RunRow[] {
 
 interface Tracked {
   readonly pr: TicketPullRequest | null;
+  readonly title: string | null;
   readonly errors: readonly SourceError[];
 }
 
@@ -145,15 +147,15 @@ async function trackPullRequest(
 ): Promise<Tracked> {
   const config = context.config.repos.get(run.repo);
   if (config === undefined) {
-    return { errors: [], pr: null };
+    return { errors: [], pr: null, title: null };
   }
   const result = readRunResult(context.stateDirectory, run.run_id);
   if (result.kind === "invalid") {
-    return { errors: [result.error], pr: null };
+    return { errors: [result.error], pr: null, title: null };
   }
   const number = trackedPrNumber(result, run);
   if (number === null) {
-    return { errors: [], pr: null };
+    return { errors: [], pr: null, title: null };
   }
   const target = { config, number, repo: run.repo };
   const envelope = await withBudget(
@@ -174,13 +176,18 @@ async function trackPullRequest(
             review: item.review_decision,
             url: item.url,
           },
+    title: item?.title ?? null,
   };
 }
 
 async function collectTicketPullRequests(
   context: CollectContext,
   runs: readonly RunRow[],
-): Promise<{ map: Map<WorkId, TicketPullRequest>; errors: SourceError[] }> {
+): Promise<{
+  map: Map<WorkId, TicketPullRequest>;
+  titles: Map<WorkId, string>;
+  errors: SourceError[];
+}> {
   const tracked = latestRuns(runs).filter(
     (run) => run.kind === "ticket" || run.kind === "fix",
   );
@@ -188,13 +195,21 @@ async function collectTicketPullRequests(
     tracked.map((run) => trackPullRequest(context, run)),
   );
   const map = new Map<WorkId, TicketPullRequest>();
+  const titles = new Map<WorkId, string>();
   for (const [index, result] of results.entries()) {
     const run = tracked[index];
     if (run !== undefined && result.pr !== null) {
       map.set(run.work_id, result.pr);
+      if (run.kind === "fix" && result.title !== null) {
+        titles.set(run.work_id, result.title);
+      }
     }
   }
-  return { errors: results.flatMap((result) => result.errors), map };
+  return {
+    errors: results.flatMap((result) => result.errors),
+    map,
+    titles,
+  };
 }
 
 function collectVerdicts(
@@ -245,6 +260,7 @@ async function collect(
     repos: snapshots,
     runs,
     ticketPullRequests: pullRequests.map,
+    trackedPullRequestTitles: pullRequests.titles,
     verdicts: verdicts.map,
   };
 }

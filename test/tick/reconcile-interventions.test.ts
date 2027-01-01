@@ -54,6 +54,7 @@ interface StateSummary {
   readonly interventions: readonly {
     readonly fingerprint: string;
     readonly title: string;
+    readonly body: string;
     readonly delivery: string;
   }[];
 }
@@ -298,7 +299,10 @@ describe("PR #12 review fixes", () => {
         return Promise.resolve({
           kind: "ok",
           stderr: "",
-          stdout: JSON.stringify({ state: "live", status: "done" }),
+          stdout: JSON.stringify({
+            state: "live",
+            status: { msg: "Aucune modification requise", state: "done" },
+          }),
         });
       }
       if (argv[1] === "kill") {
@@ -351,18 +355,17 @@ describe("PR #12 review fixes", () => {
       await Bun.file(statePath).text(),
     ) as StateSummary;
     expect(validateState(published)).toBe(true);
-    expect(published.interventions.map((item) => item.title)).toContain(
-      "agent-55 : blocked",
+    const stuckItem = published.interventions.find(
+      (item) => item.title === "#12 · Stuck ticket — Terminé sans PR",
     );
-    expect(
-      published.interventions.some((item) =>
-        item.title.includes("Terminé sans PR"),
-      ),
-    ).toBe(true);
+    expect(stuckItem?.body).toBe(
+      "Terminal terminé sans PR liée ni fichier résultat (statut done : Aucune modification requise).",
+    );
 
     const blockedItem = published.interventions.find(
-      (item) => item.title === "agent-55 : blocked",
+      (item) => item.title === "agent-55 — Bloqué",
     );
+    expect(blockedItem).toBeDefined();
     const db2 = openRegistry(dbPath);
     if (blockedItem !== undefined) {
       writeDelivery(db2, {

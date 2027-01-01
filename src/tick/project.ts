@@ -124,6 +124,20 @@ function buildQueue(
   });
 }
 
+function projectedLists(projections: readonly RepoProjection[]): Readonly<{
+  reviews: readonly State["reviews"][number][];
+  tickets: readonly State["tickets"][number][];
+}> {
+  return {
+    reviews: projections
+      .flatMap((item) => item.reviews.items)
+      .slice(0, MAX_REVIEWS),
+    tickets: projections
+      .flatMap((item) => item.tickets.items)
+      .slice(0, MAX_TICKETS),
+  };
+}
+
 function project(
   snapshot: Snapshot,
   previous: State | null,
@@ -135,14 +149,17 @@ function project(
   const projections = snapshot.repos.map((entry) =>
     projectRepo(entry, { previous, runs, snapshot }),
   );
+  const { reviews, tickets } = projectedLists(projections);
   const repoCapacities = capacities(snapshot);
   const generatedAt = timestamp(now);
   const built = buildInterventions({
     arbitrations: snapshot.arbitrations ?? [],
     deliveries: snapshot.deliveries ?? new Map(),
     now: generatedAt,
+    reviews,
     snapshot,
     stateDirectory: snapshot.stateDirectory ?? "",
+    tickets,
   });
   return {
     arbitrator: arbitratorOf(snapshot),
@@ -156,18 +173,14 @@ function project(
     interventions: built.items,
     paused: snapshot.config.paused,
     queue: buildQueue({ projections, repoCapacities, runs, snapshot }),
-    reviews: projections
-      .flatMap((item) => item.reviews.items)
-      .slice(0, MAX_REVIEWS),
+    reviews,
     runs: snapshot.runs,
     sources: sourcesOf(
       projections,
       snapshot.agents.status,
       snapshot.inbox?.status ?? DEFAULT_INBOX,
     ),
-    tickets: projections
-      .flatMap((item) => item.tickets.items)
-      .slice(0, MAX_TICKETS),
+    tickets,
     v: 1,
   };
 }
