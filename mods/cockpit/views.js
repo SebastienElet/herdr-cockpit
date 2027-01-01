@@ -10,6 +10,7 @@ import {
   CATEGORY_ORDER,
   SOURCE_ICONS,
   TEMPLATES,
+  TRIAGE_SECTION_ID,
   arbitrateBlockReason,
   cleanText,
   closeActionBlockReason,
@@ -41,6 +42,7 @@ import {
   shortSha,
   templateDisplayName,
   ticketLaunchBlockReason,
+  triageActionBlockReason,
 } from "./model.js";
 
 export function iconFor(t, key, color = t.dim, size = 13) {
@@ -2273,6 +2275,8 @@ export function renderFileTab(t, vm, ui, handlers) {
 export function renderTicketsTab(t, vm, ui, handlers) {
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const { tickets } = vm.state;
+  const triageItems = vm.triage ?? [];
+  const triageFolded = ui.foldedSections?.has(TRIAGE_SECTION_ID) ?? true;
   const busyCfg = Boolean(ui.busyConfig);
 
   const enriched = tickets.map((ticket) => {
@@ -2538,6 +2542,134 @@ export function renderTicketsTab(t, vm, ui, handlers) {
       );
   };
 
+  const drawTriageRow = (item) => {
+    const rowId = `triage-${item.work_id}`;
+    const hovered = ui.hoveredRow === rowId;
+    const busyAssign = ui.busyAction === `triage:assign:${item.work_id}`;
+    const busyClose = ui.busyAction === `triage:close:${item.work_id}`;
+    const busyThis = busyAssign || busyClose;
+    const showActions = hovered || busyThis;
+    const blockReason = triageActionBlockReason(item, ui.busyAction, locale);
+    const rowError = ui.triageErrors?.[item.work_id] ?? null;
+    const rowBg = busyThis ? t.selected : hovered ? t.hover : t.surface;
+    const subParts = [
+      shortRepo(item.repo),
+      item.author ? `@${item.author}` : null,
+      ...(item.labels ?? []).slice(0, 3),
+    ].filter(Boolean);
+    const excerpt = cleanText(item.body_excerpt);
+    const dot = rowError
+      ? statusDot(
+          rowError.level === "warn" ? t.working : t.blocked,
+          rowError.message,
+        )
+      : null;
+
+    return listRow(t, rowId, {
+      hovered,
+      expanded: busyThis,
+      onHover: handlers.setHoveredRow,
+      tooltip: `${item.repo} #${item.number}`,
+      onClick: (cx) => handlers.openUrl(item.url, cx),
+    })
+      .child(
+        v_flex()
+          .flex_1()
+          .min_w(0)
+          .gap(3)
+          .child(
+            h_flex()
+              .gap(7)
+              .items_center()
+              .min_w(0)
+              .child(pill(t, `#${item.number}`, t.muted, t.raised))
+              .child(
+                div()
+                  .flex_1()
+                  .min_w(0)
+                  .truncate()
+                  .text_size(12.5)
+                  .font_medium()
+                  .text_color(t.foreground)
+                  .child(cleanText(item.title)),
+              ),
+          )
+          .child(
+            div()
+              .text_size(11.5)
+              .text_color(t.dim)
+              .truncate()
+              .child(subParts.join(" · ")),
+          )
+          .when(Boolean(excerpt), (col) =>
+            col.child(
+              div()
+                .text_size(11)
+                .text_color(t.muted)
+                .truncate()
+                .child(oneLine(excerpt, ui.compact ? 70 : 120)),
+            ),
+          )
+          .when(Boolean(rowError), (col) =>
+            col.child(
+              div()
+                .text_size(11)
+                .text_color(rowError.level === "warn" ? t.working : t.blocked)
+                .child(rowError.message),
+            ),
+          ),
+      )
+      .child(
+        h_flex()
+          .gap(8)
+          .flex_none()
+          .items_center()
+          .when(showActions, (el) => el.opacity(0))
+          .child(
+            div()
+              .text_size(11)
+              .text_color(t.dim)
+              .child(formatAge(item.created_at, ui.nowMs, locale)),
+          )
+          .when(Boolean(dot), (r) => r.child(dot)),
+      )
+      .when(showActions, (row) =>
+        row.child(
+          hoverActionsOverlay(rowBg)
+            .child(
+              actionButton(
+                t,
+                `triage-assign-${item.work_id}`,
+                busyAssign
+                  ? msg(locale, "tickets.triageAssigning")
+                  : msg(locale, "tickets.triageAssign"),
+                Boolean(blockReason),
+                (cx) => handlers.triageIssue("assign", item, cx),
+                !blockReason,
+                blockReason,
+              ).when(!blockReason, (btn) =>
+                btn.tooltip(msg(locale, "tickets.triageAssignTip")),
+              ),
+            )
+            .child(
+              actionButton(
+                t,
+                `triage-close-${item.work_id}`,
+                busyClose
+                  ? msg(locale, "tickets.triageClosing")
+                  : msg(locale, "tickets.triageClose"),
+                Boolean(blockReason),
+                (cx) => handlers.triageIssue("close", item, cx),
+                false,
+                blockReason,
+              ).when(!blockReason, (btn) =>
+                btn.tooltip(msg(locale, "tickets.triageCloseTip")),
+              ),
+            ),
+        ),
+      );
+  };
+
   const toggleAll =
     others.length > 0
       ? div()
@@ -2593,6 +2725,28 @@ export function renderTicketsTab(t, vm, ui, handlers) {
             ),
           )
           .child(groupCard(t, running.map(drawRow))),
+      ),
+    )
+    .when(triageItems.length > 0, (el) =>
+      el.child(
+        v_flex()
+          .child(
+            sectionHeader(
+              t,
+              "sec-tkt-triage",
+              msg(locale, "tickets.triage"),
+              triageItems.length,
+              null,
+              div()
+                .text_size(11)
+                .text_color(t.dim)
+                .child(triageFolded ? "▸" : "▾"),
+              (cx) => handlers.toggleSection(TRIAGE_SECTION_ID, cx),
+            ),
+          )
+          .when(!triageFolded, (sec) =>
+            sec.child(groupCard(t, triageItems.map(drawTriageRow))),
+          ),
       ),
     )
     .when(!ui.actionableOnly && others.length > 0, (el) =>
