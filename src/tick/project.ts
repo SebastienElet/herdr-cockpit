@@ -29,7 +29,10 @@ function capacities(snapshot: Snapshot): Map<Repo, RepoCapacity> {
   );
 }
 
-function collectErrors(snapshot: Snapshot): SourceError[] {
+function collectErrors(
+  snapshot: Snapshot,
+  extra: readonly SourceError[],
+): SourceError[] {
   const hcError: SourceError[] =
     snapshot.agents.status.error === null
       ? []
@@ -47,6 +50,7 @@ function collectErrors(snapshot: Snapshot): SourceError[] {
       ...entry.tickets.errors,
     ]),
     ...snapshot.errors,
+    ...extra,
   ]
     .slice(0, MAX_ERRORS)
     .map((error) => ({
@@ -133,6 +137,13 @@ function project(
   );
   const repoCapacities = capacities(snapshot);
   const generatedAt = timestamp(now);
+  const built = buildInterventions({
+    arbitrations: snapshot.arbitrations ?? [],
+    deliveries: snapshot.deliveries ?? new Map(),
+    now: generatedAt,
+    snapshot,
+    stateDirectory: snapshot.stateDirectory ?? "",
+  });
   return {
     arbitrator: arbitratorOf(snapshot),
     capacity: {
@@ -140,15 +151,9 @@ function project(
       max_active: snapshot.config.max_active,
       repos: Object.fromEntries(repoCapacities),
     },
-    errors: collectErrors(snapshot),
+    errors: collectErrors(snapshot, built.errors),
     generated_at: generatedAt,
-    interventions: buildInterventions({
-      arbitrations: snapshot.arbitrations ?? [],
-      deliveries: snapshot.deliveries ?? new Map(),
-      now: generatedAt,
-      snapshot,
-      stateDirectory: snapshot.stateDirectory ?? "",
-    }),
+    interventions: built.items,
     paused: snapshot.config.paused,
     queue: buildQueue({ projections, repoCapacities, runs, snapshot }),
     reviews: projections

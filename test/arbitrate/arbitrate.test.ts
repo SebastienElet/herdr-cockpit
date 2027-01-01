@@ -362,4 +362,107 @@ describe("Lot 6 arbitration and product-discovery", () => {
     expect(audit).toContain("product_decided");
     expect(audit).toContain("product_conflict");
   });
+
+  test("rejects a second arbitrate before tick once and drops cross-repo proposals", async () => {
+    const { runTool } = makeTool(0);
+    await tick(emptySources)(
+      ["once", "--read-only"],
+      captureIo({ env: env(), runTool }),
+    );
+    const state1 = JSON.parse(
+      readFileSync(join(stateDir(), "state.json"), "utf8"),
+    ) as State;
+    const webappItem = state1.interventions.find(
+      (item) => item.origin === "product" && item.product?.id === "D001",
+    );
+
+    // First prepare reserves in registry.sqlite; second call before tick once must fail (exit 5).
+    expect(
+      await run(
+        "cockpit-tick",
+        ["arbitrate", "--repo", "acme/webapp", "--mode", "prepare"],
+        captureIo({ env: env(), runTool }),
+      ),
+    ).toBe(0);
+    const secondIo = captureIo({ env: env(), runTool });
+    expect(
+      await run(
+        "cockpit-tick",
+        ["arbitrate", "--repo", "acme/webapp", "--mode", "prepare"],
+        secondIo,
+      ),
+    ).toBe(5);
+    expect(secondIo.stderr()).toContain("active run");
+
+    // A proposal tagged with another repo must not attach even with matching fingerprint; corrupt JSON surfaces in errors.
+    mkdirSync(join(stateDir(), "proposals"), { recursive: true });
+    writeFileSync(
+      join(stateDir(), "proposals", "cross-repo.json"),
+      JSON.stringify({
+        batch_id: "arb-20261231T223100Z-def456",
+        created_at: NOW,
+        items: [
+          {
+            fingerprint: webappItem?.fingerprint,
+            option_key: "B",
+            rationale: "Wrong repo batch.",
+            sources: [{ date: "2026-12-29", label: "other" }],
+            suggested_answer: "Cross-repo leak",
+          },
+        ],
+        repo: "acme/billing-api",
+        v: 1,
+      }),
+    );
+    writeFileSync(join(stateDir(), "proposals", "corrupt.json"), "{bad");
+    await tick(emptySources)(
+      ["once", "--read-only"],
+      captureIo({ env: env(), runTool }),
+    );
+    const state2 = JSON.parse(
+      readFileSync(join(stateDir(), "state.json"), "utf8"),
+    ) as State;
+    const reloaded = state2.interventions.find(
+      (item) => item.fingerprint === webappItem?.fingerprint,
+    );
+    expect(reloaded?.proposal).toBeUndefined();
+    expect(
+      state2.errors.some((error) => error.source === "proposal:corrupt.json"),
+    ).toBe(true);
+  });
+
+  test("marks run abandoned and exits 3 when hc run fails cleanly", async () => {
+    const base = makeTool(0).runTool;
+    await tick(emptySources)(
+      ["once", "--read-only"],
+      captureIo({ env: env(), runTool: base }),
+    );
+    const failingHc: RunTool = (argv, options) => {
+      if (argv[0] === "hc" && argv[1] === "run") {
+        return Promise.resolve({
+          code: 1,
+          kind: "failed",
+          stderr: "template not found",
+          stdout: "",
+        });
+      }
+      return base(argv, options);
+    };
+    const firstIo = captureIo({ env: env(), runTool: failingHc });
+    expect(
+      await run(
+        "cockpit-tick",
+        ["arbitrate", "--repo", "acme/webapp", "--mode", "prepare"],
+        firstIo,
+      ),
+    ).toBe(3);
+    // Because the failed launch was marked abandoned, a retry with healthy hc is unblocked.
+    expect(
+      await run(
+        "cockpit-tick",
+        ["arbitrate", "--repo", "acme/webapp", "--mode", "prepare"],
+        captureIo({ env: env(), runTool: base }),
+      ),
+    ).toBe(0);
+  });
 });

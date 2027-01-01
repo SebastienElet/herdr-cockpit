@@ -1,4 +1,4 @@
-import type { Repo, Timestamp } from "../contracts.ts";
+import type { Repo, SourceError, Timestamp } from "../contracts.ts";
 import type { RunRow, StateIntervention } from "./types.ts";
 import type { DeliveryRow } from "./run-store.ts";
 import type { LiveTerminal } from "./hc.ts";
@@ -162,20 +162,34 @@ function inferArbitrations(
 function attachProposals(
   items: readonly StateIntervention[],
   stateDirectory: string,
-): StateIntervention[] {
+): { items: StateIntervention[]; errors: readonly SourceError[] } {
   if (stateDirectory === "") {
-    return [...items];
+    return { errors: [], items: [...items] };
   }
-  const { byFingerprint } = loadProposals(
+  const { byFingerprint, errors } = loadProposals(
     stateDirectory,
     new Set(items.map((item) => item.fingerprint)),
   );
   const enriched: StateIntervention[] = [];
   for (const item of items) {
     const proposal = byFingerprint.get(item.fingerprint);
-    enriched.push(proposal === undefined ? item : { ...item, proposal });
+    const sameRepo =
+      proposal !== undefined &&
+      item.repo !== null &&
+      proposal.repo === item.repo;
+    enriched.push(sameRepo ? { ...item, proposal } : item);
   }
-  return enriched;
+  const byRepo = (repo: Repo | null): string => repo ?? "";
+  return {
+    errors,
+    items: enriched
+      .toSorted(
+        (left, right) =>
+          byRepo(left.repo).localeCompare(byRepo(right.repo)) ||
+          left.fingerprint.localeCompare(right.fingerprint),
+      )
+      .slice(0, MAX_INTERVENTIONS),
+  };
 }
 
 function buildInterventions(
@@ -186,7 +200,7 @@ function buildInterventions(
     stateDirectory: string;
     now: Timestamp;
   }>,
-): StateIntervention[] {
+): { items: StateIntervention[]; errors: readonly SourceError[] } {
   const { deliveries, now, snapshot } = input;
   const runByTerminal = new Map<string, RunRow>(
     snapshot.runs
@@ -218,14 +232,7 @@ function buildInterventions(
     const item = productIntervention(decision, now);
     byFingerprint.set(item.fingerprint, item);
   }
-  const byRepo = (repo: Repo | null): string => repo ?? "";
-  return attachProposals([...byFingerprint.values()], input.stateDirectory)
-    .toSorted(
-      (left, right) =>
-        byRepo(left.repo).localeCompare(byRepo(right.repo)) ||
-        left.fingerprint.localeCompare(right.fingerprint),
-    )
-    .slice(0, MAX_INTERVENTIONS);
+  return attachProposals([...byFingerprint.values()], input.stateDirectory);
 }
 
 export type { ArbitrationNote };
