@@ -140,6 +140,7 @@ interface RepoCapacity {
   readonly max_active: number;
   readonly active: number;
   readonly public: boolean;
+  readonly trusted?: boolean | undefined;
   readonly auto_tickets: boolean;
   readonly auto_review: boolean;
   readonly auto_rebase?: boolean | undefined;

@@ -331,6 +331,40 @@ describe("state.json schema", () => {
     expect(validateState(invalidAutoRebase)).toBe(false);
   });
 
+  test("accepts optional capacity.repos.<repo>.trusted boolean and rejects non-boolean", () => {
+    const withTrusted = {
+      ...stateFixture,
+      capacity: {
+        ...stateFixture.capacity,
+        repos: {
+          ...stateFixture.capacity.repos,
+          "acme/webapp": {
+            ...stateFixture.capacity.repos["acme/webapp"],
+            trusted: false,
+          },
+        },
+      },
+    };
+    expect(
+      validateState(withTrusted),
+      JSON.stringify(validateState.errors),
+    ).toBe(true);
+    const invalidTrusted = {
+      ...stateFixture,
+      capacity: {
+        ...stateFixture.capacity,
+        repos: {
+          ...stateFixture.capacity.repos,
+          "acme/webapp": {
+            ...stateFixture.capacity.repos["acme/webapp"],
+            trusted: "yes",
+          },
+        },
+      },
+    };
+    expect(validateState(invalidTrusted)).toBe(false);
+  });
+
   test("accepts optional auto_merge, forge, codex_review and auto_merged_pull_requests while enforcing bounds and types", () => {
     const valid = {
       ...stateFixture,
