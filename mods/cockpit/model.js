@@ -674,6 +674,31 @@ export function validProposalFor(item) {
   return proposal;
 }
 
+export function pruneFailureInfo(item) {
+  const info = item?.prune_failure;
+  if (
+    !info ||
+    typeof info !== "object" ||
+    typeof info.path !== "string" ||
+    info.path.length === 0
+  ) {
+    return null;
+  }
+  const reason =
+    typeof info.reason === "string" && info.reason.trim().length > 0
+      ? cleanText(info.reason)
+      : formatBodyText(item.body);
+  return {
+    path: info.path,
+    reason,
+  };
+}
+
+export function interventionBadgeLabel(item) {
+  if (item?.pruneFailure || pruneFailureInfo(item)) return null;
+  return item?.terminal_id ?? "hc";
+}
+
 export function isArbitrableItem(item, repo = null) {
   if (!item || item.delivery === "applied") return false;
   if (repo !== null && item.repo !== repo) return false;
@@ -765,10 +790,13 @@ export function buildViewModel(
       termStatus === "trust" ||
       termStatus === "error";
     const proposal = validProposalFor(item);
+    const pruneFailure = pruneFailureInfo(item);
     return {
       ...item,
       delivery,
       proposal,
+      pruneFailure,
+      canOpenFolder: Boolean(pruneFailure && pruneFailure.path.startsWith("/")),
       terminalMissing: Boolean(
         item.terminal_id && !hcDown && !liveIds.has(item.terminal_id),
       ),

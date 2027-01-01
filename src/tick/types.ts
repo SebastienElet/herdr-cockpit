@@ -171,6 +171,11 @@ interface StateProductInfo {
   readonly options: readonly ProductOption[];
 }
 
+interface StatePruneFailureInfo {
+  readonly path: string;
+  readonly reason: string;
+}
+
 interface StateIntervention {
   readonly fingerprint: string;
   readonly category: InterventionCategory;
@@ -181,6 +186,7 @@ interface StateIntervention {
   readonly body: string;
   readonly delivery: InterventionDelivery;
   readonly observed_at: Timestamp;
+  readonly prune_failure?: StatePruneFailureInfo | null;
   readonly product?: StateProductInfo | null;
   readonly proposal?: InterventionProposal | null;
 }
@@ -265,6 +271,7 @@ export type {
   InterventionCategory,
   InterventionDelivery,
   StateProductInfo,
+  StatePruneFailureInfo,
   QueueEntry,
   RepoCapacity,
   RunKind,

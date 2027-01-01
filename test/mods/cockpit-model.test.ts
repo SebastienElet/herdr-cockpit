@@ -5,9 +5,11 @@ import {
   arbitrateBlockReason,
   buildPromptPreview,
   buildViewModel,
+  interventionBadgeLabel,
   mergeDeliveryState,
   parseState,
   pickNextFocusTarget,
+  pruneFailureInfo,
   resolveQueueLaunch,
 } from "../../mods/cockpit/model.js";
 import { describe, expect, test } from "bun:test";
@@ -108,6 +110,67 @@ describe("cockpit UI mod model and assets", () => {
       { branch: "issue-70", key: "#70", repo: "acme/webapp" },
     );
     expect(preview).toBe("Implement #70 in acme/webapp on issue-70");
+  });
+
+  test("projects prune failure interventions without hc badge, with full cause and openable folder, and updates arbitrer counter", () => {
+    const parsed = parseState(STATE_FIXTURE_TEXT);
+    const longReason = `fatal: cannot remove worktree due to a locked directory with a detailed explanation ${"extra ".repeat(25)}end`;
+    const wtPath = "/Users/tester/.herdr/worktrees/webapp/issue-47";
+    const pruneItem = {
+      body: `${longReason}\nWorktree : ${wtPath}`,
+      category: "human_action",
+      delivery: "none",
+      fingerprint: "abcdef0123456789abcdef01",
+      observed_at: "2026-12-31T22:29:00Z",
+      origin: "agent",
+      prune_failure: {
+        path: wtPath,
+        reason: longReason,
+      },
+      repo: "acme/webapp",
+      terminal_id: null,
+      title: "Worktree issue-47 — Échec wt prune",
+    };
+    const withPrune = {
+      ...parsed.state,
+      interventions: [pruneItem],
+      runs: [],
+    };
+    const vmWith = buildViewModel(withPrune, [], FIXTURE_NOW_MS);
+    expect(vmWith).not.toBeNull();
+    const interventions = (vmWith?.interventions ?? []) as readonly Record<
+      string,
+      unknown
+    >[];
+    expect(interventions).toHaveLength(1);
+    expect(pruneFailureInfo(interventions[0])).toEqual({
+      path: wtPath,
+      reason: longReason,
+    });
+    expect(interventions[0]?.canOpenFolder).toBe(true);
+    expect(interventions[0]?.canInlineReply).toBe(false);
+    expect(interventionBadgeLabel(interventions[0])).toBeNull();
+    expect(
+      interventionBadgeLabel({
+        pruneFailure: null,
+        terminal_id: "t1n",
+      }),
+    ).toBe("t1n");
+    const countsWith = vmWith?.counts as
+      | { readonly arbitrer: number }
+      | undefined;
+    expect(countsWith?.arbitrer).toBe(1);
+
+    const withoutPrune = {
+      ...parsed.state,
+      interventions: [],
+      runs: [],
+    };
+    const vmWithout = buildViewModel(withoutPrune, [], FIXTURE_NOW_MS);
+    const countsWithout = vmWithout?.counts as
+      | { readonly arbitrer: number }
+      | undefined;
+    expect(countsWithout?.arbitrer).toBe(0);
   });
 
   test("mod.json, icons, and macOS LaunchAgent plist are present and valid", async () => {

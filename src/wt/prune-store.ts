@@ -17,6 +17,7 @@ interface PruneFailureRow {
   readonly work_key: string;
   readonly reason: string;
   readonly failed_at: Timestamp;
+  readonly dismissed_fingerprint?: string | null | undefined;
 }
 
 interface RawPruneFailureRow {
@@ -25,6 +26,7 @@ interface RawPruneFailureRow {
   readonly work_key: string;
   readonly reason: string;
   readonly failed_at: string;
+  readonly dismissed_fingerprint: string | null;
 }
 
 interface RecordPruneFailureInput {
@@ -53,7 +55,7 @@ function recordPruneFailure(
 ): void {
   database
     .query(
-      "INSERT INTO prune_failures (canonical_path, repo, work_key, reason, failed_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (canonical_path) DO UPDATE SET repo = excluded.repo, work_key = excluded.work_key, reason = excluded.reason, failed_at = excluded.failed_at",
+      "INSERT INTO prune_failures (canonical_path, repo, work_key, reason, failed_at, dismissed_fingerprint) VALUES (?, ?, ?, ?, ?, NULL) ON CONFLICT (canonical_path) DO UPDATE SET repo = excluded.repo, work_key = excluded.work_key, reason = excluded.reason, failed_at = excluded.failed_at",
     )
     .run(
       canonical(entry.canonicalPath),
@@ -92,30 +94,36 @@ function listRepoWorktrees(database: Database, repo: Repo): WorktreeRow[] {
     .all(repo);
 }
 
+function parsePruneFailureRow(
+  item: RawPruneFailureRow,
+): PruneFailureRow | null {
+  const repo = parseRepo(item.repo);
+  const failedAt = parseTimestamp(item.failed_at);
+  if (repo === null || failedAt === null) {
+    return null;
+  }
+  return {
+    canonical_path: item.canonical_path,
+    dismissed_fingerprint: item.dismissed_fingerprint,
+    failed_at: failedAt,
+    reason: item.reason,
+    repo,
+    work_key: item.work_key,
+  };
+}
+
 function listPruneFailures(
   database: Database,
   limit = MAX_PRUNE_FAILURES,
 ): PruneFailureRow[] {
   const raw = database
     .query<RawPruneFailureRow, [number]>(
-      "SELECT canonical_path, repo, work_key, reason, failed_at FROM prune_failures ORDER BY failed_at DESC LIMIT ?",
+      "SELECT canonical_path, repo, work_key, reason, failed_at, dismissed_fingerprint FROM prune_failures ORDER BY (dismissed_fingerprint IS NOT NULL) ASC, failed_at DESC LIMIT ?",
     )
     .all(limit);
-  const rows: PruneFailureRow[] = [];
-  for (const item of raw) {
-    const repo = parseRepo(item.repo);
-    const failedAt = parseTimestamp(item.failed_at);
-    if (repo !== null && failedAt !== null) {
-      rows.push({
-        canonical_path: item.canonical_path,
-        failed_at: failedAt,
-        reason: item.reason,
-        repo,
-        work_key: item.work_key,
-      });
-    }
-  }
-  return rows;
+  return raw
+    .map((item) => parsePruneFailureRow(item))
+    .filter((row): row is PruneFailureRow => row !== null);
 }
 
 function purgeMissingRepoPruneFailures(

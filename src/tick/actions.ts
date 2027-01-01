@@ -122,6 +122,8 @@ function runInterrupt(command: InterruptCommand, io: Io): Promise<number> {
 }
 
 export type { CloseCommand, InterruptCommand };
+export type { DismissCommand } from "./dismiss.ts";
 export type { ReplyCommand } from "./reply.ts";
 export { runClose, runInterrupt };
+export { runDismiss } from "./dismiss.ts";
 export { runReply } from "./reply.ts";

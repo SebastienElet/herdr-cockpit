@@ -638,8 +638,15 @@ describe("human_action intervention formatting", () => {
     expect(single?.repo).toBe(REPO);
     expect(single?.fingerprint).toBe(sameWithSpaces?.fingerprint);
     expect(single?.title.length).toBeLessThanOrEqual(180);
-    expect(single?.body.length).toBeLessThanOrEqual(500);
-    expect(single?.body).toContain("issue-19");
-    expect(single?.body).toContain("fatal: cannot remove worktree");
+    expect(single?.body.length).toBeLessThanOrEqual(4000);
+    const trimmedReason = longReason.trim();
+    expect(single?.body.startsWith(trimmedReason)).toBe(true);
+    expect(single?.body.indexOf(trimmedReason)).toBeLessThan(
+      single?.body.indexOf(longPath) ?? -1,
+    );
+    expect(single?.prune_failure).toEqual({
+      path: longPath,
+      reason: trimmedReason,
+    });
   });
 });

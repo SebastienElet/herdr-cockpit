@@ -50,6 +50,14 @@ declare module "*/mods/cockpit/model.js" {
     repo: string | null,
   ): string | null;
 
+  function pruneFailureInfo(
+    item: StateRecord | null | undefined,
+  ): { readonly path: string; readonly reason: string } | null;
+
+  function interventionBadgeLabel(
+    item: StateRecord | null | undefined,
+  ): string | null;
+
   export {
     SOURCE_ICONS,
     STALE_MS,
@@ -57,9 +65,11 @@ declare module "*/mods/cockpit/model.js" {
     arbitrateBlockReason,
     buildPromptPreview,
     buildViewModel,
+    interventionBadgeLabel,
     mergeDeliveryState,
     parseState,
     pickNextFocusTarget,
+    pruneFailureInfo,
     resolveQueueLaunch,
   };
 }

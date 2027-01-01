@@ -1141,7 +1141,7 @@ describe("wt prune --auto (real git)", () => {
       const version = upgraded
         .query<{ user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(version).toBe(3);
+      expect(version).toBe(4);
       const count = upgraded
         .query<{ count: number }, []>("SELECT count(*) AS count FROM worktrees")
         .get()?.count;
@@ -1156,6 +1156,237 @@ describe("wt prune --auto (real git)", () => {
     } finally {
       upgraded.close();
     }
+  });
+
+  test("migrates an existing v3 registry.sqlite to v4 while preserving existing prune_failures rows", () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "reg-v3-")));
+    const dbPath = join(base, "registry.sqlite");
+    const legacy = new Database(dbPath, { create: true, strict: true });
+    legacy.run(`
+      CREATE TABLE prune_failures (
+        canonical_path TEXT PRIMARY KEY,
+        repo TEXT NOT NULL,
+        work_key TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        failed_at TEXT NOT NULL
+      ) STRICT;
+      INSERT INTO prune_failures VALUES ('/tmp/wt-v3', 'acme/webapp', 'github:acme/webapp/issues/47', 'fatal: busy', '2026-12-31T20:00:00.000Z');
+      PRAGMA user_version = 3;
+    `);
+    legacy.close();
+
+    const upgraded = openRegistry(dbPath);
+    try {
+      const version = upgraded
+        .query<{ user_version: number }, []>("PRAGMA user_version")
+        .get()?.user_version;
+      expect(version).toBe(4);
+      const failures = listPruneFailures(upgraded);
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toMatchObject({
+        canonical_path: "/tmp/wt-v3",
+        dismissed_fingerprint: null,
+        reason: "fatal: busy",
+      });
+    } finally {
+      upgraded.close();
+    }
+  });
+
+  test("cockpit-tick dismiss rejects missing or unknown fingerprint and hides alert immediately without deleting worktree", async () => {
+    const { base, coreLock, dbPath, env, repoDir, wtPath, wtSha } =
+      await seedRepoWithWorktree("feat/dismiss-me");
+    const { statePath, tickTool } = setupTickHarness(base, repoDir);
+    const fullReason = `fatal: cannot remove worktree because a long descriptive error explains why cleanup stopped ${"context ".repeat(20)}at the end`;
+    await runPruneOnce({
+      checkout: repoDir,
+      coreLock,
+      dbPath,
+      env,
+      runTool: makeFailingRemoveTool(fullReason),
+      wtSha,
+    });
+
+    const initialState = await runTickState({ env, statePath, tickTool });
+    const [alert] = initialState.interventions;
+    const fp = alert?.fingerprint ?? fail("fingerprint");
+    expect(alert?.prune_failure).toEqual({
+      path: wtPath,
+      reason: fullReason.replaceAll(/\s+/gu, " ").trim(),
+    });
+    expect(alert?.body.startsWith("fatal: cannot remove worktree")).toBe(true);
+    expect(
+      await tickTool(["dismiss"], captureIo({ env, runTool: makeHcTool([]) })),
+    ).toBe(2);
+    expect(
+      await tickTool(
+        ["dismiss", "--fingerprint", "000000000000000000000000"],
+        captureIo({ env, runTool: makeHcTool([]) }),
+      ),
+    ).toBe(5);
+
+    const dismissIo = captureIo({ env, runTool: makeHcTool([]) });
+    expect(await tickTool(["dismiss", "--fingerprint", fp], dismissIo)).toBe(0);
+    expect(JSON.parse(dismissIo.stdout())).toMatchObject({
+      already_dismissed: false,
+      dismissed: true,
+      fingerprint: fp,
+      repo: REPO,
+      v: 1,
+    });
+    expect(existsSync(wtPath)).toBe(true);
+    expect(
+      (JSON.parse(await Bun.file(statePath).text()) as State).interventions,
+    ).toHaveLength(0);
+    const auditRaw = readFileSync(
+      join(base, "state", "herdr-cockpit", "arbitration-audit.jsonl"),
+      "utf8",
+    );
+    expect(auditRaw).not.toContain(wtPath);
+    expect(auditRaw).toContain("intervention_dismissed");
+  });
+
+  test("cockpit-tick dismiss is idempotent and persists across read-only and full refreshes", async () => {
+    const { base, coreLock, dbPath, env, repoDir, wtPath, wtSha } =
+      await seedRepoWithWorktree("feat/dismiss-refresh");
+    const { statePath, tickTool } = setupTickHarness(base, repoDir);
+    await runPruneOnce({
+      checkout: repoDir,
+      coreLock,
+      dbPath,
+      env,
+      runTool: makeFailingRemoveTool("fatal: permission denied"),
+      wtSha,
+    });
+    const initial = await runTickState({ env, statePath, tickTool });
+    const fp = initial.interventions[0]?.fingerprint ?? fail("fp");
+    expect(
+      await tickTool(
+        ["dismiss", "--fingerprint", fp],
+        captureIo({ env, runTool: makeHcTool([]) }),
+      ),
+    ).toBe(0);
+    const secondIo = captureIo({ env, runTool: makeHcTool([]) });
+    expect(await tickTool(["dismiss", "--fingerprint", fp], secondIo)).toBe(0);
+    expect(JSON.parse(secondIo.stdout())).toMatchObject({
+      already_dismissed: true,
+      dismissed: true,
+      fingerprint: fp,
+      v: 1,
+    });
+    const afterReadOnly = await runTickState({
+      env,
+      readOnly: true,
+      statePath,
+      tickTool,
+    });
+    const afterFullTick = await runTickState({ env, statePath, tickTool });
+    expect(afterReadOnly.interventions).toHaveLength(0);
+    expect(afterFullTick.interventions).toHaveLength(0);
+    expect(existsSync(wtPath)).toBe(true);
+  });
+
+  test("dismissed prune failure stays hidden on identical retry, resurfaces on new reason, and purges after manual deletion", async () => {
+    const { base, coreLock, dbPath, env, repoDir, wtPath, wtSha } =
+      await seedRepoWithWorktree("feat/dismiss-retry");
+    const { statePath, tickTool } = setupTickHarness(base, repoDir);
+    const runFail = (reason: string): ReturnType<typeof runPruneOnce> =>
+      runPruneOnce({
+        checkout: repoDir,
+        coreLock,
+        dbPath,
+        env,
+        runTool: makeFailingRemoveTool(reason),
+        wtSha,
+      });
+
+    await runFail("fatal: directory not empty");
+    const initial = await runTickState({ env, statePath, tickTool });
+    expect(
+      await tickTool(
+        [
+          "dismiss",
+          "--fingerprint",
+          initial.interventions[0]?.fingerprint ?? "",
+        ],
+        captureIo({ env, runTool: makeHcTool([]) }),
+      ),
+    ).toBe(0);
+
+    await runFail("fatal: directory not empty");
+    const afterSameRetry = await runTickState({ env, statePath, tickTool });
+    expect(afterSameRetry.interventions).toHaveLength(0);
+
+    await runFail("fatal: different permission error");
+    const afterNewReason = await runTickState({ env, statePath, tickTool });
+    expect(afterNewReason.interventions).toHaveLength(1);
+    expect(afterNewReason.interventions[0]?.prune_failure?.reason).toBe(
+      "fatal: different permission error",
+    );
+
+    expect(
+      await tickTool(
+        [
+          "dismiss",
+          "--fingerprint",
+          afterNewReason.interventions[0]?.fingerprint ?? "",
+        ],
+        captureIo({ env, runTool: makeHcTool([]) }),
+      ),
+    ).toBe(0);
+    rmSync(wtPath, { force: true, recursive: true });
+    await runTickState({ env, statePath, tickTool });
+    const dbAfterManualDel = openRegistry(dbPath);
+    try {
+      expect(listPruneFailures(dbAfterManualDel)).toHaveLength(0);
+    } finally {
+      dbAfterManualDel.close();
+    }
+  });
+
+  test("in-flight cockpit-tick once does not resurrect a prune failure dismissed during collection", async () => {
+    const { base, coreLock, dbPath, env, repoDir, wtSha } =
+      await seedRepoWithWorktree("feat/dismiss-race");
+    const { statePath, tickTool } = setupTickHarness(base, repoDir);
+    await runPruneOnce({
+      checkout: repoDir,
+      coreLock,
+      dbPath,
+      env,
+      runTool: makeFailingRemoveTool("fatal: directory busy"),
+      wtSha,
+    });
+    const before = await runTickState({ env, statePath, tickTool });
+    const fp = before.interventions[0]?.fingerprint ?? fail("fingerprint");
+
+    const collectStarted = Promise.withResolvers<boolean>();
+    const releaseCollect = Promise.withResolvers<boolean>();
+    const slowTick = tick({
+      getPullRequest: () => emptyEnvelope(`forge:${REPO}`),
+      listReviews: async () => {
+        collectStarted.resolve(true);
+        await releaseCollect.promise;
+        return emptyEnvelope(`forge:${REPO}`);
+      },
+      listTickets: () => emptyEnvelope(`tracker:${REPO}`),
+    });
+
+    const inFlight = slowTick(
+      ["once", "--json"],
+      captureIo({ env, runTool: makeHcTool([]) }),
+    );
+    await collectStarted.promise;
+    expect(
+      await tickTool(
+        ["dismiss", "--fingerprint", fp],
+        captureIo({ env, runTool: makeHcTool([]) }),
+      ),
+    ).toBe(0);
+    releaseCollect.resolve(true);
+    expect(await inFlight).toBe(0);
+
+    const published = JSON.parse(await Bun.file(statePath).text()) as State;
+    expect(published.interventions).toHaveLength(0);
   });
 });
 
