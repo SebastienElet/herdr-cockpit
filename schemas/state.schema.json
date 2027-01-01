@@ -295,6 +295,13 @@
                       "none"
                     ]
                   },
+                  "state": {
+                    "enum": [
+                      "open",
+                      "merged",
+                      "closed"
+                    ]
+                  },
                   "mergeable": {
                     "$ref": "#/$defs/mergeable"
                   },

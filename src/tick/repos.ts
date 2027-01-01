@@ -12,7 +12,7 @@ import type {
   ObservedReview,
   PullRequestItem,
   Repo,
-  Timestamp,
+  TicketItem,
   TriageItem,
   WorkId,
 } from "../contracts.ts";
@@ -140,6 +140,17 @@ function toMyPullRequest(
   };
 }
 
+function toTicket(item: TicketItem, context: ProjectionContext): StateTicket {
+  const pr = context.snapshot.ticketPullRequests.get(item.work_id) ?? null;
+  return {
+    ...item,
+    pr,
+    run_id: context.runs.get(item.work_id)?.run_id ?? null,
+    state:
+      item.state === "ready" && pr?.state === "open" ? "started" : item.state,
+  };
+}
+
 function combineForgeStatus(
   reviews: SourceStatus,
   mine: SourceStatus | null,
@@ -198,11 +209,7 @@ function projectRepo(
         );
   const tickets = resolveMapped(
     entry.tickets,
-    (item): StateTicket => ({
-      ...item,
-      pr: context.snapshot.ticketPullRequests.get(item.work_id) ?? null,
-      run_id: context.runs.get(item.work_id)?.run_id ?? null,
-    }),
+    (item) => toTicket(item, context),
     { items: byRepo(prev?.tickets), status: prevSources?.tracker },
   );
   const triage =
@@ -245,28 +252,24 @@ interface CandidateGates {
   readonly unverifiedPullRequests?: ReadonlySet<WorkId> | undefined;
 }
 
-function isStrictlyAfter(candidateTs: Timestamp, cutoffTs: Timestamp): boolean {
-  return Date.parse(candidateTs) > Date.parse(cutoffTs);
-}
-
 function ticketQueueable(
   item: StateTicket,
   runs: ReadonlyMap<string, RunRow>,
   gates: CandidateGates,
 ): boolean {
-  if (item.state !== "ready" || item.pr !== null) {
-    return false;
-  }
-  if (NON_QUEUEABLE_RUN_STATES.has(runs.get(item.work_id)?.state ?? "")) {
-    return false;
-  }
-  if (gates.unverifiedPullRequests?.has(item.work_id) === true) {
+  if (
+    item.state !== "ready" ||
+    item.pr !== null ||
+    NON_QUEUEABLE_RUN_STATES.has(runs.get(item.work_id)?.state ?? "") ||
+    gates.unverifiedPullRequests?.has(item.work_id) === true
+  ) {
     return false;
   }
   const closedPr = gates.closedPullRequests?.get(item.work_id);
-  return closedPr === undefined
-    ? true
-    : isStrictlyAfter(item.updated_at, closedPr.cutoff_at);
+  return (
+    closedPr === undefined ||
+    Date.parse(item.updated_at) > Date.parse(closedPr.cutoff_at)
+  );
 }
 
 function candidates(
