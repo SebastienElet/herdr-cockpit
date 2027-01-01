@@ -6,6 +6,11 @@ import {
   listSafeCaches,
   liveTerminalPaths,
 } from "./prune-checks.ts";
+import {
+  deletePruneFailure,
+  purgeMissingRepoPruneFailures,
+  recordPruneFailure,
+} from "./prune-store.ts";
 import { git, listCheckouts, resolveRepo } from "./git.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
@@ -13,6 +18,7 @@ import type { Repo } from "../contracts.ts";
 import type { WorktreeRow } from "./prune-checks.ts";
 import { join } from "node:path";
 import { rmSync } from "node:fs";
+import { timestamp } from "../contracts.ts";
 import { withLock } from "../lock.ts";
 
 const GRACE_MS = 1_800_000;
@@ -83,6 +89,49 @@ function makeEntry(
   };
 }
 
+function failRemoval(
+  context: PruneContext,
+  row: WorktreeRow,
+  detail: Readonly<{ reason: string; caches?: readonly string[] }>,
+): PruneEntry {
+  recordPruneFailure(context.database, {
+    canonicalPath: row.canonical_path,
+    failedAt: timestamp(context.io.now()),
+    reason: detail.reason,
+    repo: row.repo,
+    workKey: row.work_key,
+  });
+  return makeEntry(row, "failed", detail);
+}
+
+function cleanCaches(
+  worktreePath: string,
+  caches: readonly string[],
+): string | null {
+  try {
+    for (const name of caches) {
+      rmSync(join(worktreePath, name), { force: true, recursive: true });
+    }
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+function deleteWorktreeRecords(
+  database: Database,
+  canonicalPath: string,
+): void {
+  database
+    .transaction(() => {
+      database
+        .query("DELETE FROM worktrees WHERE canonical_path = ?")
+        .run(canonicalPath);
+      deletePruneFailure(database, canonicalPath);
+    })
+    .immediate();
+}
+
 async function performRemoval(
   row: WorktreeRow,
   caches: readonly string[],
@@ -98,8 +147,9 @@ async function performRemoval(
       reason: "terminal appeared or hc unavailable before remove",
     });
   }
-  for (const name of caches) {
-    rmSync(join(row.canonical_path, name), { force: true, recursive: true });
+  const cacheError = cleanCaches(row.canonical_path, caches);
+  if (cacheError !== null) {
+    return failRemoval(context, row, { caches, reason: cacheError });
   }
   const removed = await git(
     {
@@ -110,11 +160,9 @@ async function performRemoval(
     context.io,
   );
   if (!removed.ok) {
-    return makeEntry(row, "failed", { caches, reason: removed.err });
+    return failRemoval(context, row, { caches, reason: removed.err });
   }
-  context.database
-    .query("DELETE FROM worktrees WHERE canonical_path = ?")
-    .run(row.canonical_path);
+  deleteWorktreeRecords(context.database, row.canonical_path);
   return makeEntry(row, "removed", { caches, reason: "pruned" });
 }
 
@@ -179,19 +227,12 @@ function isGraceElapsed(
   return !Number.isNaN(parsed) && nowMs - parsed >= graceMs;
 }
 
-async function pruneRepoWorktrees(
-  context: PruneContext,
+async function pruneEligibleRows(
+  env: RepoPruneEnv,
+  checkouts: readonly Checkout[],
   confirmedPrShas: ReadonlyMap<string, string>,
-): Promise<readonly PruneEntry[]> {
-  const repoInfo = await resolveRepo(context.checkout, context.io);
-  if (typeof repoInfo === "string") {
-    return [];
-  }
-  const checkouts = await listCheckouts(repoInfo, context.io);
-  if (typeof checkouts === "string") {
-    return [];
-  }
-  const defaultBranch = await defaultBranchName(repoInfo, context.io);
+): Promise<PruneEntry[]> {
+  const { context } = env;
   const rows = context.database
     .query<WorktreeRow, [string]>(
       "SELECT canonical_path, repo, work_key, branch_or_sha, created_at, finished_at FROM worktrees WHERE repo = ? ORDER BY created_at ASC",
@@ -199,7 +240,6 @@ async function pruneRepoWorktrees(
     .all(context.repo);
   const nowMs = context.io.now().getTime();
   const graceMs = context.graceMs ?? GRACE_MS;
-  const env: RepoPruneEnv = { context, defaultBranch, repoInfo };
   const results: PruneEntry[] = [];
   for (const row of rows.filter((item) =>
     isGraceElapsed(item.finished_at, nowMs, graceMs),
@@ -209,9 +249,7 @@ async function pruneRepoWorktrees(
     );
     if (checkout === undefined) {
       if (!context.dryRun) {
-        context.database
-          .query("DELETE FROM worktrees WHERE canonical_path = ?")
-          .run(row.canonical_path);
+        deleteWorktreeRecords(context.database, row.canonical_path);
       }
     } else {
       results.push(
@@ -227,6 +265,33 @@ async function pruneRepoWorktrees(
     }
   }
   return results;
+}
+
+async function pruneRepoWorktrees(
+  context: PruneContext,
+  confirmedPrShas: ReadonlyMap<string, string>,
+): Promise<readonly PruneEntry[]> {
+  const repoInfo = await resolveRepo(context.checkout, context.io);
+  if (typeof repoInfo === "string") {
+    return [];
+  }
+  const checkouts = await listCheckouts(repoInfo, context.io);
+  if (typeof checkouts === "string") {
+    return [];
+  }
+  if (!context.dryRun) {
+    purgeMissingRepoPruneFailures(
+      context.database,
+      context.repo,
+      new Set(checkouts.map((item) => canonical(item.path))),
+    );
+  }
+  const defaultBranch = await defaultBranchName(repoInfo, context.io);
+  return pruneEligibleRows(
+    { context, defaultBranch, repoInfo },
+    checkouts,
+    confirmedPrShas,
+  );
 }
 
 export type { PruneContext, PruneEntry };
