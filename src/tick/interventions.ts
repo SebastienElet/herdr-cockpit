@@ -268,14 +268,17 @@ function buildInterventions(input: BuildInterventionsInput): {
     }
   }
   const byFingerprint = new Map<string, StateIntervention>();
+  const add = (item: StateIntervention): void => {
+    byFingerprint.set(item.fingerprint, item);
+  };
   for (const term of snapshot.agents.terminals) {
-    if (term.state === "live" && BLOCKED_STATUSES.has(term.status ?? "")) {
-      const item = terminalIntervention(
-        term,
-        runByTerminal.get(term.address),
-        context,
-      );
-      byFingerprint.set(item.fingerprint, item);
+    const run = runByTerminal.get(term.address);
+    if (
+      term.state === "live" &&
+      BLOCKED_STATUSES.has(term.status ?? "") &&
+      run?.state !== "abandoned"
+    ) {
+      add(terminalIntervention(term, run, context));
     }
   }
   const notes =
@@ -283,12 +286,10 @@ function buildInterventions(input: BuildInterventionsInput): {
       ? input.arbitrations
       : inferArbitrations(snapshot, input.stateDirectory, terminalByAddress);
   for (const note of notes) {
-    const item = runIntervention(note, context);
-    byFingerprint.set(item.fingerprint, item);
+    add(runIntervention(note, context));
   }
   for (const decision of snapshot.inbox?.decisions ?? []) {
-    const item = productIntervention(decision, now);
-    byFingerprint.set(item.fingerprint, item);
+    add(productIntervention(decision, now));
   }
   return attachProposals([...byFingerprint.values()], input.stateDirectory);
 }

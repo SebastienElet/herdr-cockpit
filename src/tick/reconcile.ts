@@ -59,7 +59,12 @@ function reconcileOpenRuns(
     const database = openRegistry(paths.registry);
     const arbitrations: ArbitrationNote[] = [];
     try {
-      for (const run of active) {
+      const currentActive = database
+        .query<Snapshot["runs"][number], []>(
+          "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE state = 'active' AND terminal_id IS NOT NULL ORDER BY updated_at DESC, attempt DESC",
+        )
+        .all();
+      for (const run of currentActive) {
         const evidence = evidenceFor(run, snapshot, paths.stateDirectory);
         if (evidence !== null) {
           const decision = await reconcileRun(evidence, database, io);
@@ -76,7 +81,7 @@ function reconcileOpenRuns(
       }
       const runs = database
         .query<Snapshot["runs"][number], []>(
-          "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs ORDER BY updated_at DESC LIMIT 100",
+          "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs ORDER BY updated_at DESC, attempt DESC LIMIT 100",
         )
         .all();
       return { arbitrations, runs };

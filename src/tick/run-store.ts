@@ -59,7 +59,7 @@ function findRunByTerminal(
 ): RunRow | null {
   const row = database
     .query<RunRow, [string]>(
-      "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE terminal_id = ? ORDER BY updated_at DESC LIMIT 1",
+      "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE terminal_id = ? ORDER BY updated_at DESC, attempt DESC LIMIT 1",
     )
     .get(terminalId);
   return row ?? null;
@@ -68,7 +68,7 @@ function findRunByTerminal(
 function listOpenRuns(database: Database): RunRow[] {
   return database
     .query<RunRow, []>(
-      "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE state IN ('reserved','launching','active','uncertain') ORDER BY updated_at DESC",
+      "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE state IN ('reserved','launching','active','uncertain') ORDER BY updated_at DESC, attempt DESC",
     )
     .all();
 }
