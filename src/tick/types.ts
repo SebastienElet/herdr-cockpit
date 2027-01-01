@@ -4,6 +4,7 @@ import type {
   Forge,
   ObservedReview,
   PullRequestItem,
+  PullRequestState,
   Repo,
   ReviewDecision,
   Sha,
@@ -57,6 +58,7 @@ interface TicketPullRequest {
   readonly head_sha: Sha;
   readonly ci: Ci;
   readonly review: ReviewDecision;
+  readonly state?: PullRequestState | undefined;
 }
 
 interface ClosedTicketPullRequest extends TicketPullRequest {

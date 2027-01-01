@@ -208,11 +208,13 @@ describe("cockpit-tick once --read-only", () => {
     const tracked = state.tickets.find(
       (item) => item.work_id === workId.githubIssue(WEBAPP, 17),
     );
+    expect(tracked?.state).toBe("started");
     expect(tracked?.pr).toEqual({
       ci: "fail",
       head_sha: PR_SHA,
       number: 102,
       review: "pending",
+      state: "open",
       url: `https://github.com/${WEBAPP}/pull/102`,
     });
     expect(tracked?.run_id).toBe(RUN_ID);

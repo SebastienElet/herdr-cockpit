@@ -291,6 +291,13 @@
                       "pending",
                       "none"
                     ]
+                  },
+                  "state": {
+                    "enum": [
+                      "open",
+                      "merged",
+                      "closed"
+                    ]
                   }
                 }
               }

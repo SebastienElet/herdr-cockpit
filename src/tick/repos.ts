@@ -120,10 +120,13 @@ function toTicket(
   entry: RepoSnapshot["tickets"]["items"][number],
   context: ProjectionContext,
 ): StateTicket {
+  const pr = context.snapshot.ticketPullRequests.get(entry.work_id) ?? null;
   return {
     ...entry,
-    pr: context.snapshot.ticketPullRequests.get(entry.work_id) ?? null,
+    pr,
     run_id: context.runs.get(entry.work_id)?.run_id ?? null,
+    state:
+      entry.state === "ready" && pr?.state === "open" ? "started" : entry.state,
   };
 }
 

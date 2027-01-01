@@ -108,6 +108,7 @@ function toTicketPr(item: PullRequestItem): TicketPullRequest {
     head_sha: item.head_sha,
     number: item.number,
     review: item.review_decision,
+    state: item.state,
     url: item.url,
   };
 }
