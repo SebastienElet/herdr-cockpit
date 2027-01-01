@@ -255,7 +255,7 @@ describe("cockpit UI mod model and assets", () => {
     expect(freshVm).not.toBeNull();
     expect(freshVm?.stale).toBe(false);
     expect(freshVm?.hcDown).toBe(false);
-    expect(pickNextFocusTarget(freshVm)?.tab).toBe("arbitrer");
+    expect(pickNextFocusTarget(freshVm)?.tab).toBe("yours");
     expect(arbitrateBlockReason(freshVm, "acme/webapp")).toBeNull();
 
     const queue = parsed.state?.queue as readonly Record<string, unknown>[];
@@ -634,7 +634,7 @@ describe("cockpit UI mod model and assets", () => {
     expect(preview).toBe("Implement #70 in acme/webapp on issue-70");
   });
 
-  test("projects prune failure interventions without hc badge, with full cause and openable folder, and updates arbitrer counter", () => {
+  test("projects prune failure interventions without hc badge, with full cause and openable folder, and updates yours counter", () => {
     const parsed = parseState(STATE_FIXTURE_TEXT);
     const longReason = `fatal: cannot remove worktree due to a locked directory with a detailed explanation ${"extra ".repeat(25)}end`;
     const wtPath = "/Users/tester/.herdr/worktrees/webapp/issue-47";
@@ -678,10 +678,8 @@ describe("cockpit UI mod model and assets", () => {
         terminal_id: "t1n",
       }),
     ).toBeNull();
-    const countsWith = vmWith?.counts as
-      | { readonly arbitrer: number }
-      | undefined;
-    expect(countsWith?.arbitrer).toBe(1);
+    const countsWith = vmWith?.counts as { readonly yours: number } | undefined;
+    expect(countsWith?.yours).toBe(1);
 
     const withoutPrune = {
       ...parsed.state,
@@ -690,9 +688,9 @@ describe("cockpit UI mod model and assets", () => {
     };
     const vmWithout = buildViewModel(withoutPrune, [], FIXTURE_NOW_MS);
     const countsWithout = vmWithout?.counts as
-      | { readonly arbitrer: number }
+      | { readonly yours: number }
       | undefined;
-    expect(countsWithout?.arbitrer).toBe(0);
+    expect(countsWithout?.yours).toBe(0);
   });
 
   test("mod.json, icons, and macOS LaunchAgent plist are present and valid", async () => {

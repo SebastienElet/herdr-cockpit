@@ -90,12 +90,8 @@ import {
 import {
   actionButton,
   iconFor,
-  renderArbitrerTab,
   renderBanners,
-  renderFileTab,
   renderLaunchDrawer,
-  renderPrsTab,
-  renderTicketsTab,
 } from "./views.js";
 import {
   buildHeaderModel,
@@ -128,12 +124,8 @@ const LAUNCH_TIMEOUT_MS = 95_000;
 const ACTION_TIMEOUT_MS = 20_000;
 
 const TAB_RENDERERS = {
-  arbitrer: renderArbitrerTab,
-  file: renderFileTab,
-  launch: renderLaunchTab,
-  prs: renderPrsTab,
-  tickets: renderTicketsTab,
   yours: renderYoursTab,
+  launch: renderLaunchTab,
 };
 
 const SECONDARY_VIEW_RENDERERS = {
@@ -168,9 +160,6 @@ export default class Cockpit extends View {
     this.activityRepoFilter = "all";
     this.activityEventFilter = "all";
     this.expandedActivityKey = null;
-    this.originFilter = "all";
-    this.ticketsActionableOnly = true;
-    this.prsActionableOnly = true;
     this.foldedSections = new Set(DEFAULT_FOLDED_SECTIONS);
     this.expandedDecisions = new Set();
     this.resolvedTriage = {};
@@ -1774,7 +1763,7 @@ export default class Cockpit extends View {
     );
     const target = pickNextFocusTarget(vm);
     if (!target) return;
-    this.nav = selectTab(this.nav, target.tab, TABS);
+    this.applyNavigationChange(selectTab(this.nav, target.tab, TABS), cx);
     if (target.kind === "terminal" && !vm.hcDown)
       this.focusTerminal(target.terminal);
     else this.handle.focus();
@@ -1798,7 +1787,7 @@ export default class Cockpit extends View {
       prevSecondary &&
       !nextNav.secondaryView &&
       nextNav.activeTab === prevTab &&
-      (nextNav.activeTab === "arbitrer" || nextNav.activeTab === "yours")
+      nextNav.activeTab === "yours"
     ) {
       if (this.replyingFp || this.productConfirm) {
         this.replyInput?.focus?.();
@@ -2042,10 +2031,6 @@ export default class Cockpit extends View {
         else if (this.hoveredRow === id) this.hoveredRow = null;
         nextCx.notify();
       },
-      setOrigin: (origin, nextCx) => {
-        this.originFilter = origin;
-        nextCx.notify();
-      },
       setActivityRepo: (repo, nextCx) => {
         this.activityRepoFilter = repo;
         this.expandedActivityKey = null;
@@ -2076,12 +2061,6 @@ export default class Cockpit extends View {
       openUrl: (url, nextCx) => {
         if (typeof url === "string" && url.startsWith("https://"))
           nextCx.open_url(url);
-      },
-      setActionableOnly: (value, nextCx) => {
-        if (this.nav.activeTab === "tickets")
-          this.ticketsActionableOnly = value;
-        else if (this.nav.activeTab === "prs") this.prsActionableOnly = value;
-        nextCx.notify();
       },
       openSecondary: (viewId, nextCx) => this.openSecondaryView(viewId, nextCx),
       toggleSecondary: (viewId, nextCx) =>
@@ -2339,16 +2318,11 @@ export default class Cockpit extends View {
       hoveredRow: this.hoveredRow,
       drawer: activeDrawer,
       openLaunchMenuId: this.openLaunchMenuId,
-      originFilter: this.originFilter,
       activityRepoFilter: this.activityRepoFilter,
       activityEventFilter: this.activityEventFilter,
       expandedActivityKey: this.expandedActivityKey,
       foldedSections: this.foldedSections,
       expandedDecisions: this.expandedDecisions,
-      actionableOnly:
-        this.nav.activeTab === "tickets"
-          ? this.ticketsActionableOnly
-          : this.prsActionableOnly,
       busyAction: this.busyAction,
       busyConfig: this.busyConfig,
       triageErrors: this.triageErrors,

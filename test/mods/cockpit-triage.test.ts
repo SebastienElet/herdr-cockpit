@@ -1,7 +1,6 @@
 import {
   DEFAULT_FOLDED_SECTIONS,
   TRIAGE_OPTIMISTIC_TTL_MS,
-  TRIAGE_SECTION_ID,
   applyResolvedTriage,
   buildViewModel,
   formatTriageError,
@@ -12,6 +11,8 @@ import {
   triageActionBlockReason,
 } from "../../mods/cockpit/model.js";
 import { describe, expect, test } from "bun:test";
+import { LAUNCH_TRIAGE_SECTION_ID } from "../../mods/cockpit/launch-model.js";
+import { YOURS_TRIAGE_SECTION_ID } from "../../mods/cockpit/yours-model.js";
 import { join } from "node:path";
 import { msg } from "../../mods/cockpit/i18n.js";
 import { readFileSync } from "node:fs";
@@ -49,10 +50,10 @@ const SAMPLE_TRIAGE_ITEMS = [
 ] as const;
 
 describe("cockpit UI mod triage section in Tickets (#49)", () => {
-  test("folds the triage section by default and exposes localized EN/FR copy", () => {
-    expect(TRIAGE_SECTION_ID).toBe("tkt-triage");
-    expect(DEFAULT_FOLDED_SECTIONS).toContain(TRIAGE_SECTION_ID);
-    expect(DEFAULT_FOLDED_SECTIONS).toContain("external_wait");
+  test("folds the triage section by default in For you, keeps it expanded in To launch, and exposes localized EN/FR copy", () => {
+    expect(YOURS_TRIAGE_SECTION_ID).toBe("yours-triage");
+    expect(DEFAULT_FOLDED_SECTIONS).toContain(YOURS_TRIAGE_SECTION_ID);
+    expect(DEFAULT_FOLDED_SECTIONS).not.toContain(LAUNCH_TRIAGE_SECTION_ID);
 
     expect(msg("en", "tickets.triage")).toBe("To triage");
     expect(msg("en", "tickets.triageAssign")).toBe("Assign to me");
@@ -67,13 +68,13 @@ describe("cockpit UI mod triage section in Tickets (#49)", () => {
     expect(msg("fr", "tickets.triageClosing")).toBe("Fermeture…");
   });
 
-  test("projects state.json:triage into the view model without altering ready ticket count and surfaces triage source failures", () => {
+  test("projects state.json:triage into the view model without altering launch/yours counts and surfaces triage source failures", () => {
     const baseState = parseState(STATE_FIXTURE_TEXT).state;
     const withoutTriageVm = buildViewModel(baseState, [], FIXTURE_NOW_MS);
     expect(withoutTriageVm?.triage).toEqual([]);
-    const baseTicketCount = (
-      withoutTriageVm?.counts as { readonly tickets: number } | undefined
-    )?.tickets;
+    const baseCounts = withoutTriageVm?.counts as
+      | { readonly launch: number; readonly yours: number }
+      | undefined;
 
     const withTriageState = {
       ...baseState,
@@ -108,9 +109,7 @@ describe("cockpit UI mod triage section in Tickets (#49)", () => {
 
     const vm = buildViewModel(withTriageState, [], FIXTURE_NOW_MS);
     expect(vm?.triage).toEqual(SAMPLE_TRIAGE_ITEMS);
-    expect(
-      (vm?.counts as { readonly tickets: number } | undefined)?.tickets,
-    ).toBe(baseTicketCount);
+    expect(vm?.counts).toEqual(baseCounts);
 
     const failedSources = (vm?.failedSources ?? []) as readonly {
       readonly id: string;

@@ -347,11 +347,7 @@ const MESSAGES = {
     "sidebar.unreadableState": "state.json unreadable",
     "state.hcUnknown": "hc unknown",
     "state.unsupportedVersion": "Unsupported state.json version",
-    "tab.arbitrer": "Arbitrate",
-    "tab.file": "Queue",
     "tab.launch": "To launch",
-    "tab.prs": "PRs",
-    "tab.tickets": "Tickets",
     "tab.yours": "For you",
     "tickets.blocked": "Blocked",
     "tickets.blockedCount": "Blocked ({count})",
@@ -736,11 +732,7 @@ const MESSAGES = {
     "sidebar.unreadableState": "state.json illisible",
     "state.hcUnknown": "hc inconnu",
     "state.unsupportedVersion": "Version de state.json non prise en charge",
-    "tab.arbitrer": "Arbitrer",
-    "tab.file": "File",
     "tab.launch": "À lancer",
-    "tab.prs": "PRs",
-    "tab.tickets": "Tickets",
     "tab.yours": "À toi",
     "tickets.blocked": "Bloqué",
     "tickets.blockedCount": "Bloqué ({count})",
@@ -1019,10 +1011,6 @@ export function msg(locale, key, params = null) {
 
 export function getTabs(locale = DEFAULT_LOCALE) {
   return [
-    { id: "arbitrer", label: msg(locale, "tab.arbitrer") },
-    { id: "file", label: msg(locale, "tab.file") },
-    { id: "tickets", label: msg(locale, "tab.tickets") },
-    { id: "prs", label: msg(locale, "tab.prs") },
     { id: "yours", label: msg(locale, "tab.yours") },
     { id: "launch", label: msg(locale, "tab.launch") },
   ];

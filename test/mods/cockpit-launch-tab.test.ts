@@ -624,15 +624,8 @@ function makeMultiLimitState(): ReadonlyDict {
 }
 
 describe("cockpit To launch tab (#80)", () => {
-  test("registers the launch tab in getTabs (en/fr) without removing transitional tabs", () => {
-    expect(getTabs("en").map((tab) => tab.id)).toEqual([
-      "arbitrer",
-      "file",
-      "tickets",
-      "prs",
-      "yours",
-      "launch",
-    ]);
+  test("registers the launch tab in getTabs (en/fr) alongside yours", () => {
+    expect(getTabs("en").map((tab) => tab.id)).toEqual(["yours", "launch"]);
     expect(getTabs("en").find((tab) => tab.id === "launch")?.label).toBe(
       "To launch",
     );

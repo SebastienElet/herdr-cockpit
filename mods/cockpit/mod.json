@@ -17,7 +17,7 @@
         "name": "cockpit"
       },
       "group": "Cockpit",
-      "words": "tickets reviews prs queue file arbitrate arbitrer"
+      "words": "yours toi launch lancer tickets reviews prs queue arbitrate arbitrer"
     },
     {
       "title": "Cockpit: Open in new tab",
@@ -48,7 +48,7 @@
       "title": "Cockpit: Focus next urgent item",
       "command": "cockpit.focus-next",
       "group": "Cockpit",
-      "words": "next urgent arbitrate arbitrer focus"
+      "words": "next urgent yours toi launch lancer focus"
     },
     {
       "title": "Cockpit: Preview unified work list (window)",

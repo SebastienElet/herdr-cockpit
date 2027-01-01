@@ -23,50 +23,7 @@ declare module "*/mods/cockpit/views.js" {
     ]
   ): unknown;
 
-  function renderArbitrerTab(
-    ...args: readonly [
-      theme: ThemeMap,
-      viewModel: unknown,
-      uiState: unknown,
-      handlers: unknown,
-    ]
-  ): unknown;
-
-  function renderFileTab(
-    ...args: readonly [
-      theme: ThemeMap,
-      viewModel: unknown,
-      uiState: unknown,
-      handlers: unknown,
-    ]
-  ): unknown;
-
-  function renderTicketsTab(
-    ...args: readonly [
-      theme: ThemeMap,
-      viewModel: unknown,
-      uiState: unknown,
-      handlers: unknown,
-    ]
-  ): unknown;
-
-  function renderPrsTab(
-    ...args: readonly [
-      theme: ThemeMap,
-      viewModel: unknown,
-      uiState: unknown,
-      handlers: unknown,
-    ]
-  ): unknown;
-
-  export {
-    renderArbitrerTab,
-    renderBanners,
-    renderFileTab,
-    renderLaunchDrawer,
-    renderPrsTab,
-    renderTicketsTab,
-  };
+  export { renderBanners, renderLaunchDrawer };
 }
 
 declare module "*/mods/cockpit/main.js" {

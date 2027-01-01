@@ -526,7 +526,7 @@ function makeCockpitInstance(locale: "en" | "fr" = "fr"): Readonly<{
   }
   const cx = makeCx();
   const cockpit = new CockpitViewClass();
-  cockpit.init({ locale, tab: "arbitrer" }, cx);
+  cockpit.init({ locale, tab: "yours" }, cx);
   cockpit.parsed = {
     error: null,
     kind: "ready",
@@ -696,7 +696,7 @@ describe("cockpit History secondary view (#83)", () => {
   test("opens History from header without adding a tab, highlights header link, and restores active tab on back", () => {
     expect(getTabs("fr").some((tab) => tab.id === "history")).toBe(false);
     const { cockpit, cx } = makeCockpitInstance("fr");
-    cockpit.selectTab("tickets", cx);
+    cockpit.selectTab("launch", cx);
 
     const beforeTree = cockpit.render(cx);
     const headerBefore = findById(beforeTree, "header-secondary-history");
@@ -706,7 +706,7 @@ describe("cockpit History secondary view (#83)", () => {
 
     headerBefore?.onClick?.({}, cx);
     expect(cockpit.nav).toEqual({
-      activeTab: "tickets",
+      activeTab: "launch",
       secondaryView: "history",
     });
 
@@ -718,7 +718,7 @@ describe("cockpit History secondary view (#83)", () => {
 
     findById(historyTree, "secondary-back")?.onClick?.({}, cx);
     expect(cockpit.nav).toEqual({
-      activeTab: "tickets",
+      activeTab: "launch",
       secondaryView: null,
     });
   });
@@ -753,7 +753,7 @@ describe("cockpit History secondary view (#83)", () => {
 
     cockpit.onKeyDown({ key: "escape" }, cx);
     expect(cockpit.nav).toEqual({
-      activeTab: "arbitrer",
+      activeTab: "yours",
       secondaryView: null,
     });
     expect(cockpit.replyingFp).toBe("fp-agent-1");

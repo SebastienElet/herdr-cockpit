@@ -3,6 +3,28 @@ import { TABS } from "./model.js";
 
 export const COMPACT_HEADER_WIDTH = 340;
 export const SECONDARY_VIEW_IDS = ["history", "settings"];
+export const LEGACY_TAB_REDIRECTS = Object.freeze({
+  arbitrate: "yours",
+  arbitrer: "yours",
+  file: "launch",
+  prs: "launch",
+  queue: "launch",
+  tickets: "launch",
+});
+
+export function resolveTabId(tabId, tabs = TABS) {
+  if (typeof tabId !== "string" || !Array.isArray(tabs) || tabs.length === 0) {
+    return null;
+  }
+  if (tabs.some((tab) => tab.id === tabId)) return tabId;
+  const normalized = tabId.trim().toLowerCase();
+  if (tabs.some((tab) => tab.id === normalized)) return normalized;
+  const redirected = LEGACY_TAB_REDIRECTS[normalized];
+  if (redirected && tabs.some((tab) => tab.id === redirected)) {
+    return redirected;
+  }
+  return null;
+}
 
 export function isSecondaryViewRegistered(viewId, registeredViews) {
   return Boolean(
@@ -19,9 +41,7 @@ export function availableSecondaryViews(registeredViews) {
 }
 
 export function createNavigationState(initialTab = null, tabs = TABS) {
-  const validTab = tabs.some((tab) => tab.id === initialTab)
-    ? initialTab
-    : (tabs[0]?.id ?? "arbitrer");
+  const validTab = resolveTabId(initialTab, tabs) ?? tabs[0]?.id ?? "yours";
   return {
     activeTab: validTab,
     secondaryView: null,
@@ -29,17 +49,19 @@ export function createNavigationState(initialTab = null, tabs = TABS) {
 }
 
 export function selectTab(nav, tabId, tabs = TABS) {
-  if (!tabs.some((tab) => tab.id === tabId)) return nav;
-  if (nav.activeTab === tabId && nav.secondaryView === null) return nav;
+  const resolved = resolveTabId(tabId, tabs);
+  if (!resolved) return nav;
+  if (nav.activeTab === resolved && nav.secondaryView === null) return nav;
   return {
-    activeTab: tabId,
+    activeTab: resolved,
     secondaryView: null,
   };
 }
 
 export function stepTab(nav, delta, tabs = TABS) {
   if (!Array.isArray(tabs) || tabs.length === 0) return nav;
-  const current = tabs.findIndex((tab) => tab.id === nav.activeTab);
+  const activeId = resolveTabId(nav?.activeTab, tabs);
+  const current = activeId ? tabs.findIndex((tab) => tab.id === activeId) : -1;
   const base = current >= 0 ? current : 0;
   const nextIndex = (base + delta + tabs.length) % tabs.length;
   return {
@@ -91,6 +113,17 @@ export function resolveActiveView(
       kind: "tab",
       render: tabRenderers[activeTab],
     };
+  }
+  if (typeof activeTab === "string") {
+    const normalized = activeTab.trim().toLowerCase();
+    const redirected = LEGACY_TAB_REDIRECTS[normalized] ?? normalized;
+    if (typeof tabRenderers?.[redirected] === "function") {
+      return {
+        id: redirected,
+        kind: "tab",
+        render: tabRenderers[redirected],
+      };
+    }
   }
   const fallbackId = Object.keys(tabRenderers ?? {}).find(
     (id) => typeof tabRenderers[id] === "function",

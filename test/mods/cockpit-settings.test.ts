@@ -251,7 +251,7 @@ const { applyOptimisticConfig, buildViewModel } =
   await import("../../mods/cockpit/model.js");
 const { buildFeedbackViewModel, feedbackTargetsForDraft } =
   await import("../../mods/cockpit/feedback-model.js");
-const { renderFileTab } = await import("../../mods/cockpit/views.js");
+const { renderLaunchTab } = await import("../../mods/cockpit/views-launch.js");
 const { buildSettingsModel, renderSettingsView } =
   await import("../../mods/cockpit/views-settings.js");
 const { default: Cockpit } = await import("../../mods/cockpit/main.js");
@@ -453,7 +453,7 @@ function makeCockpitView(
 
 describe("cockpit Settings secondary view (#79)", () => {
   test("header gear icon opens Settings and '‹ Cockpit' returns to the previous tab", () => {
-    const view = makeCockpitView("fr", "file", makeState());
+    const view = makeCockpitView("fr", "launch", makeState());
     const vm = makeVm({}, "fr");
     const headerBefore = view.renderHeader(TEST_THEME, vm);
     const gearBtn = findById(headerBefore, "header-secondary-settings");
@@ -461,7 +461,10 @@ describe("cockpit Settings secondary view (#79)", () => {
     expect(gearBtn?.tooltip).toBe("Réglages du cockpit");
 
     expect(clickNode(headerBefore, "header-secondary-settings")).toBe(true);
-    expect(view.nav).toEqual({ activeTab: "file", secondaryView: "settings" });
+    expect(view.nav).toEqual({
+      activeTab: "launch",
+      secondaryView: "settings",
+    });
 
     let backClicked = false;
     const settingsTree = renderSettingsView(
@@ -481,11 +484,14 @@ describe("cockpit Settings secondary view (#79)", () => {
     );
     expect(clickNode(settingsTree, "secondary-back")).toBe(true);
     expect(backClicked).toBe(true);
-    expect(view.nav).toEqual({ activeTab: "file", secondaryView: null });
+    expect(view.nav).toEqual({ activeTab: "launch", secondaryView: null });
 
     const headerWithCap = view.renderHeader(TEST_THEME, vm);
     expect(clickNode(headerWithCap, "header-capacity")).toBe(true);
-    expect(view.nav).toEqual({ activeTab: "file", secondaryView: "settings" });
+    expect(view.nav).toEqual({
+      activeTab: "launch",
+      secondaryView: "settings",
+    });
   });
 
   test("General section adjusts global capacity (− 3/10 +) and toggles Automation", () => {
@@ -819,38 +825,43 @@ trusted = true
     ).toBe("Not configured");
   });
 
-  test("File tab no longer displays global capacity counter or moved settings", () => {
+  test("To launch tab no longer displays global capacity counter or moved settings", () => {
     const vm = makeVm({}, "fr");
-    const fileTree = renderFileTab(
+    const launchTree = renderLaunchTab(
       TEST_THEME,
       vm,
       {
         busyAction: null,
         busyConfig: null,
         drawer: null,
+        foldedSections: new Set(),
         hoveredRow: null,
         locale: "fr",
         nowMs: NOW_MS,
+        openLaunchMenuId: null,
       },
       {
-        openQueueLaunch: noop,
-        setConfig: noop,
+        openLaunchItem: noop,
+        openUrl: noop,
         setHoveredRow: noop,
+        toggleLaunchMenu: noop,
         togglePin: noop,
+        toggleSection: noop,
+        triageIssue: noop,
       },
     );
 
-    expect(findById(fileTree, "sec-cap")).toBeNull();
-    expect(findById(fileTree, "cap-mac-dec")).toBeNull();
-    expect(findById(fileTree, "cap-mac-inc")).toBeNull();
-    expect(findById(fileTree, "cap-repo-acme/private-gh")).toBeNull();
-    expect(findById(fileTree, "auto-tkt-acme/private-gh")).toBeNull();
-    expect(findById(fileTree, "auto-rev-acme/private-gh")).toBeNull();
-    expect(findById(fileTree, "auto-merge-acme/private-gh")).toBeNull();
-    expect(nodeText(unwrapNode(fileTree))).not.toContain("3/10");
-    expect(findById(fileTree, "sec-queue")).not.toBeNull();
+    expect(findById(launchTree, "sec-cap")).toBeNull();
+    expect(findById(launchTree, "cap-mac-dec")).toBeNull();
+    expect(findById(launchTree, "cap-mac-inc")).toBeNull();
+    expect(findById(launchTree, "cap-repo-acme/private-gh")).toBeNull();
+    expect(findById(launchTree, "auto-tkt-acme/private-gh")).toBeNull();
+    expect(findById(launchTree, "auto-rev-acme/private-gh")).toBeNull();
+    expect(findById(launchTree, "auto-merge-acme/private-gh")).toBeNull();
+    expect(nodeText(unwrapNode(launchTree))).not.toContain("3/10");
+    expect(findById(launchTree, "launch-items-list")).not.toBeNull();
     expect(
-      findById(fileTree, "q-1-github:acme/private-gh/issues/79"),
+      findById(launchTree, "launch-ticket-github:acme/private-gh/issues/79"),
     ).not.toBeNull();
   });
 
