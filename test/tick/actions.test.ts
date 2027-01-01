@@ -123,7 +123,7 @@ describe("lifecycle closure (ticket, review, fix)", () => {
         { state: "live", status: "done" },
         { kind: "review", run, stateDirectory: stateDir },
       ),
-    ).toEqual({ action: "arbitrate", reason: "Review sans verdict" });
+    ).toEqual({ action: "arbitrate", reason: "review_no_verdict" });
 
     writeFileSync(
       join(stateDir, "verdicts", `${run.run_id}.json`),
@@ -163,7 +163,7 @@ describe("lifecycle closure (ticket, review, fix)", () => {
           stateDirectory: noFileDir,
         },
       ),
-    ).toEqual({ action: "arbitrate", reason: "Review sans verdict" });
+    ).toEqual({ action: "arbitrate", reason: "review_no_verdict" });
 
     const postStartForge = {
       observed_at: TS_3,
@@ -211,7 +211,7 @@ describe("lifecycle closure (ticket, review, fix)", () => {
         { state: "live", status: "done" },
         { kind: "fix", pr: samePr, run, stateDirectory: stateDir },
       ),
-    ).toEqual({ action: "arbitrate", reason: "Fix sans push" });
+    ).toEqual({ action: "arbitrate", reason: "fix_no_push" });
 
     expect(
       evaluateClosure(

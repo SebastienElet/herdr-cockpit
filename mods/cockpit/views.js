@@ -1,7 +1,12 @@
 import { div, svg } from "gpui-kit";
 import { Textarea, h_flex, v_flex } from "gpui-base";
 import {
-  CATEGORY_META,
+  DEFAULT_LOCALE,
+  formatQueueWait,
+  getCategoryMeta,
+  msg,
+} from "./i18n.js";
+import {
   CATEGORY_ORDER,
   SOURCE_ICONS,
   TEMPLATES,
@@ -278,19 +283,27 @@ function ciDotColor(t, ci) {
   return { label: "CI —", color: t.dim };
 }
 
-function verdictText(t, verdict, headSha) {
+function verdictText(t, verdict, headSha, locale = DEFAULT_LOCALE) {
   if (!verdict) return null;
   const stale = verdict.sha !== headSha;
-  const prefix = stale ? "SHA obsolète · " : "";
+  const prefix = stale ? msg(locale, "prs.staleShaPrefix") : "";
   if (verdict.value === "changes-needed")
-    return { label: `${prefix}Corrections demandées`, color: t.blocked };
+    return {
+      label: `${prefix}${msg(locale, "fix.changesRequested")}`,
+      color: t.blocked,
+    };
   if (verdict.value === "approved") {
     return {
-      label: stale ? "Approuvée (ancien SHA)" : "Approuvée",
+      label: stale
+        ? msg(locale, "prs.approvedOldSha")
+        : msg(locale, "prs.approved"),
       color: stale ? t.working : t.done,
     };
   }
-  return { label: `${prefix}Commentée`, color: t.working };
+  return {
+    label: `${prefix}${msg(locale, "prs.commented")}`,
+    color: t.working,
+  };
 }
 
 /**
@@ -349,6 +362,7 @@ export function renderBanners(
   pendingUndo = null,
   onUndoStop = null,
 ) {
+  const locale = vm?.locale ?? DEFAULT_LOCALE;
   const banners = [];
   if (pendingUndo && pendingUndo.status !== "finalizing") {
     const undoing = pendingUndo.status === "undoing";
@@ -363,21 +377,23 @@ export function renderBanners(
         .bg(t.surface)
         .border_1()
         .border_color(hexColor(`${t.working}66`))
-        .child(badge(t, "ARRÊTÉ", t.working))
+        .child(badge(t, msg(locale, "undo.badge"), t.working))
         .child(
           div()
             .flex_1()
             .min_w(0)
             .text_size(11.5)
             .text_color(t.foreground)
-            .child(formatUndoBannerMessage(pendingUndo)),
+            .child(formatUndoBannerMessage(pendingUndo, locale)),
         )
         .when(Boolean(onUndoStop), (row) =>
           row.child(
             actionButton(
               t,
               "banner-undo-cancel",
-              undoing ? "Annulation…" : "Annuler",
+              undoing
+                ? msg(locale, "undo.undoing")
+                : msg(locale, "undo.button"),
               undoing,
               (cx) => onUndoStop(cx),
               true,
@@ -395,10 +411,10 @@ export function renderBanners(
           : t.done;
     const tag =
       actionNotice.level === "error"
-        ? "ERREUR"
+        ? msg(locale, "banner.error")
         : actionNotice.level === "warn"
-          ? "ATTENTION"
-          : "ACTION";
+          ? msg(locale, "banner.warn")
+          : msg(locale, "banner.action");
     banners.push(
       noticeBanner(
         t,
@@ -416,15 +432,17 @@ export function renderBanners(
         t,
         "banner-stale",
         t.working,
-        "OBSOLÈTE",
-        `État daté de ${vm.ageLabel} (> 15 min). Actualisez avant d'agir.`,
+        msg(locale, "banner.staleTag"),
+        msg(locale, "banner.staleBody", { age: vm.ageLabel }),
       ),
     );
   }
   if (vm.failedSources.length > 0) {
     const title = vm.hcDown
-      ? "Herdr Core indisponible — actions terminaux désactivées"
-      : `Source en erreur (${vm.failedSources.length})`;
+      ? msg(locale, "banner.hcDownTitle")
+      : msg(locale, "banner.sourceErrorTitle", {
+          count: vm.failedSources.length,
+        });
     banners.push(
       v_flex()
         .id("banner-sources")
@@ -454,7 +472,7 @@ export function renderBanners(
                   .text_size(11)
                   .text_color(t.muted)
                   .child(
-                    `${src.label} (${formatAge(src.observed_at, nowMs)}) : ${oneLine(src.error ?? "indisponible", compact ? 64 : 110)}`,
+                    `${src.label} (${formatAge(src.observed_at, nowMs, locale)}): ${oneLine(src.error ?? msg(locale, "banner.unavailable"), compact ? 64 : 110)}`,
                   ),
               ),
           ),
@@ -466,6 +484,7 @@ export function renderBanners(
 
 export function renderLaunchDrawer(t, drawer, ui, handlers) {
   if (!drawer) return null;
+  const locale = ui?.locale ?? DEFAULT_LOCALE;
   const blocked = Boolean(drawer.blockReason);
   const busy = ui.busyAction === drawer.actionKey;
   return drawerBox(t, "launch-drawer", t.input)
@@ -483,8 +502,12 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
             .child(`${drawer.kind} · ${shortRepo(drawer.repo)}`),
         )
         .child(
-          actionButton(t, "drawer-cancel", "Fermer", busy, (cx) =>
-            handlers.closeDrawer(cx),
+          actionButton(
+            t,
+            "drawer-cancel",
+            msg(locale, "common.close"),
+            busy,
+            (cx) => handlers.closeDrawer(cx),
           ),
         ),
     )
@@ -496,7 +519,12 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
         .gap(4)
         .flex_wrap()
         .items_center()
-        .child(div().text_size(11).text_color(t.dim).child("Profil"))
+        .child(
+          div()
+            .text_size(11)
+            .text_color(t.dim)
+            .child(msg(locale, "launch.profile")),
+        )
         .children(
           TEMPLATES.map((tpl) =>
             chipButton(t, `tpl-${tpl}`, tpl, drawer.template === tpl, (cx) =>
@@ -525,8 +553,12 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
                 .child(drawer.promptPath),
             )
             .child(
-              actionButton(t, "drawer-edit-prompt", "Éditer", false, () =>
-                handlers.editPrompt(drawer.promptPath),
+              actionButton(
+                t,
+                "drawer-edit-prompt",
+                msg(locale, "common.edit"),
+                false,
+                () => handlers.editPrompt(drawer.promptPath),
               ),
             ),
         )
@@ -543,7 +575,7 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
         div()
           .text_size(11)
           .text_color(t.blocked)
-          .child(`Bloqué : ${drawer.blockReason}`),
+          .child(msg(locale, "launch.blocked", { reason: drawer.blockReason })),
       ),
     )
     .child(
@@ -555,7 +587,9 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
           actionButton(
             t,
             "drawer-confirm",
-            busy ? "Lancement…" : "Confirmer",
+            busy
+              ? msg(locale, "launch.launching")
+              : msg(locale, "common.confirm"),
             blocked || busy,
             (cx) => handlers.confirmLaunch(cx),
             true,
@@ -565,7 +599,7 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
     );
 }
 
-function renderProposalBlock(t, proposal) {
+function renderProposalBlock(t, proposal, locale) {
   const sources = (proposal.sources ?? [])
     .filter((src) => src?.label && src?.date)
     .map((src) => `${src.label} (${src.date})`)
@@ -587,11 +621,16 @@ function renderProposalBlock(t, proposal) {
             .text_size(11)
             .font_medium()
             .text_color(t.foreground)
-            .child("Proposition arbitre"),
+            .child(msg(locale, "proposal.title")),
         )
         .when(Boolean(proposal.option_key), (row) =>
           row.child(
-            pill(t, `Option ${proposal.option_key}`, t.foreground, t.raised),
+            pill(
+              t,
+              msg(locale, "proposal.option", { key: proposal.option_key }),
+              t.foreground,
+              t.raised,
+            ),
           ),
         )
         .when(Boolean(sources), (row) =>
@@ -615,12 +654,17 @@ function renderProposalBlock(t, proposal) {
           .text_size(11.5)
           .line_height(1.4)
           .text_color(t.foreground)
-          .child(`Brouillon : ${cleanText(proposal.suggested_answer)}`),
+          .child(
+            msg(locale, "proposal.draft", {
+              text: cleanText(proposal.suggested_answer),
+            }),
+          ),
       ),
     );
 }
 
 function renderProductConfirmDrawer(t, item, confirm, ui, handlers, busy) {
+  const locale = ui?.locale ?? DEFAULT_LOCALE;
   const product = item.product;
   const noteEmpty = ui.replyDraft.trim().length === 0;
   return drawerBox(t, `prod-drawer-${item.fingerprint}`, t.input)
@@ -631,8 +675,13 @@ function renderProductConfirmDrawer(t, item, confirm, ui, handlers, busy) {
         .text_color(t.foreground)
         .child(
           confirm.action === "defer"
-            ? `Reporter ${product.id} dans inbox.md`
-            : `Décider ${product.id}${confirm.optionKey ? ` · Option ${confirm.optionKey}` : ""} dans inbox.md`,
+            ? msg(locale, "product.deferInInbox", { id: product.id })
+            : msg(locale, "product.decideInInbox", {
+                id: product.id,
+                option: confirm.optionKey
+                  ? ` · ${msg(locale, "proposal.option", { key: confirm.optionKey })}`
+                  : "",
+              }),
         ),
     )
     .child(
@@ -651,7 +700,7 @@ function renderProductConfirmDrawer(t, item, confirm, ui, handlers, busy) {
           actionButton(
             t,
             `prod-cancel-${item.fingerprint}`,
-            "Annuler",
+            msg(locale, "common.cancel"),
             busy,
             (cx) => handlers.cancelProductConfirm(cx),
           ),
@@ -661,10 +710,10 @@ function renderProductConfirmDrawer(t, item, confirm, ui, handlers, busy) {
             t,
             `prod-confirm-${item.fingerprint}`,
             busy
-              ? "Écriture…"
+              ? msg(locale, "product.writing")
               : confirm.action === "defer"
-                ? "Confirmer report"
-                : "Confirmer décision",
+                ? msg(locale, "product.confirmDefer")
+                : msg(locale, "product.confirmDecide"),
             busy || noteEmpty,
             (cx) => handlers.submitProductDecision(item, cx),
             true,
@@ -674,6 +723,7 @@ function renderProductConfirmDrawer(t, item, confirm, ui, handlers, busy) {
 }
 
 function renderProductCard(t, item, ui, handlers) {
+  const locale = ui?.locale ?? DEFAULT_LOCALE;
   const rowId = `int-${item.fingerprint}`;
   const product = item.product;
   const options = product?.options ?? [];
@@ -724,7 +774,9 @@ function renderProductCard(t, item, ui, handlers) {
               .text_color(t.muted)
               .border_1()
               .border_color(t.border)
-              .child(`Débloque ${unlocks.join(", ")}`),
+              .child(
+                msg(locale, "product.unlocks", { items: unlocks.join(", ") }),
+              ),
           ),
         )
         .when(unlocks.length === 0 && affects.length > 0, (row) =>
@@ -738,7 +790,9 @@ function renderProductCard(t, item, ui, handlers) {
               .text_color(t.muted)
               .border_1()
               .border_color(t.border)
-              .child(`Impacte ${affects.join(", ")}`),
+              .child(
+                msg(locale, "product.affects", { items: affects.join(", ") }),
+              ),
           ),
         )
         .child(div().flex_1())
@@ -748,7 +802,7 @@ function renderProductCard(t, item, ui, handlers) {
             .text_color(t.dim)
             .flex_none()
             .when(showCardActions, (el) => el.opacity(0))
-            .child(formatAge(item.observed_at, ui.nowMs)),
+            .child(formatAge(item.observed_at, ui.nowMs, locale)),
         )
         .when(showCardActions, (row) =>
           row.child(
@@ -757,7 +811,7 @@ function renderProductCard(t, item, ui, handlers) {
                 actionButton(
                   t,
                   `prod-defer-${item.fingerprint}`,
-                  "Différer",
+                  msg(locale, "product.defer"),
                   busy,
                   (cx) => handlers.openProductConfirm(item, "defer", null, cx),
                 ),
@@ -766,7 +820,9 @@ function renderProductCard(t, item, ui, handlers) {
                 actionButton(
                   t,
                   `prod-decide-${item.fingerprint}`,
-                  item.proposal ? "Valider" : "Décider",
+                  item.proposal
+                    ? msg(locale, "product.approve")
+                    : msg(locale, "product.decide"),
                   busy,
                   (cx) =>
                     handlers.openProductConfirm(
@@ -803,7 +859,7 @@ function renderProductCard(t, item, ui, handlers) {
         ),
     )
     .when(Boolean(item.proposal), (el) =>
-      el.child(renderProposalBlock(t, item.proposal)),
+      el.child(renderProposalBlock(t, item.proposal, locale)),
     )
     .when(options.length > 0, (el) =>
       el.child(
@@ -870,8 +926,16 @@ function renderProductCard(t, item, ui, handlers) {
                               .text_size(10.5)
                               .font_medium()
                               .text_color(t.muted)
-                              .tooltip(`Source datée du ${opt.source_date}`)
-                              .child(`Recommandé · ${opt.source_date}`),
+                              .tooltip(
+                                msg(locale, "product.datedSourceTip", {
+                                  date: opt.source_date,
+                                }),
+                              )
+                              .child(
+                                msg(locale, "product.recommended", {
+                                  date: opt.source_date,
+                                }),
+                              ),
                           ),
                       ),
                     )
@@ -898,8 +962,9 @@ function renderProductCard(t, item, ui, handlers) {
 
 function renderArbitratorDrawer(t, vm, ui, handlers) {
   if (!ui.arbitrateDrawerOpen) return null;
+  const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const repo = ui.arbitrateRepo;
-  const blockReason = arbitrateBlockReason(vm, repo);
+  const blockReason = arbitrateBlockReason(vm, repo, locale);
   const busy = ui.busyAction === "arbitrate";
   return drawerBox(t, "arbitrator-bar", t.input)
     .child(
@@ -912,11 +977,15 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
             .font_medium()
             .text_size(12)
             .text_color(t.foreground)
-            .child("Arbitre · par dépôt"),
+            .child(msg(locale, "arbitrator.drawerTitle")),
         )
         .child(
-          actionButton(t, "arb-close", "Fermer", false, (cx) =>
-            handlers.toggleArbitrateDrawer(cx),
+          actionButton(
+            t,
+            "arb-close",
+            msg(locale, "common.close"),
+            false,
+            (cx) => handlers.toggleArbitrateDrawer(cx),
           ),
         ),
     )
@@ -925,7 +994,12 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
         .gap(4)
         .flex_wrap()
         .items_center()
-        .child(div().text_size(11).text_color(t.dim).child("Dépôt"))
+        .child(
+          div()
+            .text_size(11)
+            .text_color(t.dim)
+            .child(msg(locale, "arbitrator.repo")),
+        )
         .children(
           vm.arbitratableRepos.map((candidate) =>
             chipButton(
@@ -947,7 +1021,9 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
           actionButton(
             t,
             "arb-run-prepare",
-            busy ? "Préparation…" : "Avec validation",
+            busy
+              ? msg(locale, "arbitrator.preparing")
+              : msg(locale, "arbitrator.withConfirm"),
             Boolean(blockReason) || busy,
             (cx) => handlers.runArbitrate(repo, cx),
             !blockReason,
@@ -958,7 +1034,7 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
           actionButton(
             t,
             "arb-full-auto",
-            "Full auto (verrouillé)",
+            msg(locale, "arbitrator.fullAutoLocked"),
             true,
             null,
             false,
@@ -972,7 +1048,9 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
           .text_size(11)
           .line_height(1.4)
           .text_color(t.blocked)
-          .child(`Avec validation désactivé : ${blockReason}`),
+          .child(
+            msg(locale, "arbitrator.disabledReason", { reason: blockReason }),
+          ),
       ),
     )
     .child(
@@ -987,7 +1065,7 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
           div()
             .text_size(10.5)
             .text_color(t.dim)
-            .child("Full auto verrouillé — prérequis P0 :"),
+            .child(msg(locale, "arbitrator.fullAutoPrereqs")),
         )
         .children(
           vm.arbitrator.full_auto_blockers.map((blocker) =>
@@ -1002,13 +1080,16 @@ function renderArbitratorDrawer(t, vm, ui, handlers) {
 }
 
 function renderPruneFailureRow(t, item, ui, handlers) {
+  const locale = ui?.locale ?? DEFAULT_LOCALE;
   const rowId = `int-${item.fingerprint}`;
   const prune = item.pruneFailure;
   const canOpen = Boolean(item.canOpenFolder);
   const isDismissing = ui.busyAction === `dismiss:${item.fingerprint}`;
   const hovered = ui.hoveredRow === rowId;
   const anyBusy = Boolean(ui.busyAction);
-  const actionBusyReason = anyBusy ? "Action en cours" : null;
+  const actionBusyReason = anyBusy
+    ? msg(locale, "block.actionInProgress")
+    : null;
   const titleText = formatInterventionTitle(item, null);
   const rowBg = isDismissing ? t.selected : hovered ? t.hover : t.surface;
 
@@ -1057,7 +1138,7 @@ function renderPruneFailureRow(t, item, ui, handlers) {
           div()
             .text_size(11)
             .text_color(t.dim)
-            .child(formatAge(item.observed_at, ui.nowMs)),
+            .child(formatAge(item.observed_at, ui.nowMs, locale)),
         )
         .child(statusDot(t.blocked)),
     );
@@ -1065,29 +1146,31 @@ function renderPruneFailureRow(t, item, ui, handlers) {
   let openButton = actionButton(
     t,
     `open-wt-${item.fingerprint}`,
-    "Ouvrir le dossier",
+    msg(locale, "prune.openFolder"),
     !canOpen,
     (cx) => handlers.openFolder(prune.path, cx),
     true,
-    canOpen ? null : "Chemin du worktree indisponible",
+    canOpen ? null : msg(locale, "prune.pathUnavailable"),
   );
   if (canOpen) {
-    openButton = openButton.tooltip(`Ouvrir ${prune.path}`);
+    openButton = openButton.tooltip(
+      msg(locale, "prune.openPathTip", { path: prune.path }),
+    );
   }
 
   let dismissButton = actionButton(
     t,
     `dismiss-${item.fingerprint}`,
-    isDismissing ? "Masquage…" : "Masquer",
+    isDismissing
+      ? msg(locale, "prune.dismissing")
+      : msg(locale, "prune.dismiss"),
     anyBusy,
     (cx) => handlers.dismissPruneFailure(item, cx),
     false,
     actionBusyReason,
   );
   if (!anyBusy) {
-    dismissButton = dismissButton.tooltip(
-      "Masquer cette alerte sans supprimer le worktree",
-    );
+    dismissButton = dismissButton.tooltip(msg(locale, "prune.dismissTip"));
   }
 
   return v_flex()
@@ -1134,6 +1217,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
   if (item.pruneFailure) {
     return renderPruneFailureRow(t, item, ui, handlers);
   }
+  const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const rowId = `int-${item.fingerprint}`;
   const canFocus = Boolean(
     item.terminal_id && !vm.hcDown && !item.terminalMissing,
@@ -1144,8 +1228,10 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
   const hovered = ui.hoveredRow === rowId;
   const expanded = isReplying || isResuming || isClosing;
   const anyBusy = Boolean(ui.busyAction);
-  const actionBusyReason = anyBusy ? "Action en cours" : null;
-  const closeReason = closeActionBlockReason(vm, ui.busyAction);
+  const actionBusyReason = anyBusy
+    ? msg(locale, "block.actionInProgress")
+    : null;
+  const closeReason = closeActionBlockReason(vm, ui.busyAction, locale);
   const draftEmpty = ui.replyDraft.trim().length === 0;
   const keyText = interventionBadgeLabel(item);
   const titleText = formatInterventionTitle(item, keyText);
@@ -1153,10 +1239,10 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
   const showBody = bodyText.length > 0;
   const metaParts = [
     item.repo ? shortRepo(item.repo) : null,
-    item.terminalMissing ? "Terminal disparu" : null,
-    item.blockedTerminal ? "Blocage CLI" : null,
+    item.terminalMissing ? msg(locale, "intervention.terminalMissing") : null,
+    item.blockedTerminal ? msg(locale, "intervention.cliBlocked") : null,
     item.delivery && item.delivery !== "none"
-      ? `Remise : ${item.delivery}`
+      ? msg(locale, "intervention.delivery", { state: item.delivery })
       : null,
   ].filter(Boolean);
   const dotColor =
@@ -1178,7 +1264,9 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
   let resumeButton = actionButton(
     t,
     `resume-${item.fingerprint}`,
-    isResuming ? "Reprise…" : "Reprendre",
+    isResuming
+      ? msg(locale, "intervention.resuming")
+      : msg(locale, "intervention.resume"),
     Boolean(closeReason),
     (cx) =>
       handlers.closeRun(item.terminal_id, item.fingerprint, cx, "to_resume"),
@@ -1186,15 +1274,15 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
     closeReason,
   );
   if (!closeReason) {
-    resumeButton = resumeButton.tooltip(
-      "Fermer le terminal et rendre le ticket ré-enfilable (to_resume)",
-    );
+    resumeButton = resumeButton.tooltip(msg(locale, "intervention.resumeTip"));
   }
 
   let closeButton = actionButton(
     t,
     `close-${item.fingerprint}`,
-    isClosing ? "Clôture…" : "Clore",
+    isClosing
+      ? msg(locale, "intervention.closing")
+      : msg(locale, "intervention.closeRun"),
     Boolean(closeReason),
     (cx) =>
       handlers.closeRun(item.terminal_id, item.fingerprint, cx, "abandoned"),
@@ -1202,9 +1290,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
     closeReason,
   );
   if (!closeReason) {
-    closeButton = closeButton.tooltip(
-      "Fermer le terminal et abandonner le run (abandoned)",
-    );
+    closeButton = closeButton.tooltip(msg(locale, "intervention.closeRunTip"));
   }
 
   let headerRow = h_flex()
@@ -1270,7 +1356,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
           div()
             .text_size(11)
             .text_color(t.dim)
-            .child(formatAge(item.observed_at, ui.nowMs)),
+            .child(formatAge(item.observed_at, ui.nowMs, locale)),
         )
         .child(statusDot(dotColor)),
     );
@@ -1305,7 +1391,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
         div()
           .px(12)
           .pb(hasActions || isReplying ? 8 : 10)
-          .child(renderProposalBlock(t, item.proposal)),
+          .child(renderProposalBlock(t, item.proposal, locale)),
       ),
     )
     .when(hasActions, (el) =>
@@ -1321,7 +1407,9 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
               actionButton(
                 t,
                 `reply-${item.fingerprint}`,
-                item.proposal ? "Pré-remplir" : "Répondre",
+                item.proposal
+                  ? msg(locale, "intervention.prefill")
+                  : msg(locale, "intervention.reply"),
                 anyBusy,
                 (cx) =>
                   handlers.openReply(
@@ -1340,7 +1428,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
               actionButton(
                 t,
                 `retry-${item.fingerprint}`,
-                "Renvoyer",
+                msg(locale, "intervention.retry"),
                 anyBusy,
                 (cx) => handlers.openReply(item.fingerprint, cx, true),
                 true,
@@ -1356,7 +1444,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
                     actionButton(
                       t,
                       `focus-${item.fingerprint}`,
-                      "CLI",
+                      msg(locale, "intervention.cli"),
                       false,
                       () => handlers.focusTerminal(item.terminal_id),
                       item.blockedTerminal,
@@ -1366,7 +1454,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
                     actionButton(
                       t,
                       `peek-${item.fingerprint}`,
-                      "Aperçu",
+                      msg(locale, "intervention.peek"),
                       false,
                       () => handlers.peekTerminal(item.terminal_id),
                     ),
@@ -1375,15 +1463,13 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
                     actionButton(
                       t,
                       `int-stop-${item.fingerprint}`,
-                      "Stop",
+                      msg(locale, "intervention.stop"),
                       anyBusy,
                       (cx) => handlers.interruptTerminal(item, cx),
                       false,
                       actionBusyReason,
                     ).when(!anyBusy, (btn) =>
-                      btn.tooltip(
-                        "Interrompre l'agent et marquer le travail comme abandonné (annulable 5 s)",
-                      ),
+                      btn.tooltip(msg(locale, "undo.stopTip")),
                     ),
                   ),
               )
@@ -1416,7 +1502,7 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
                     actionButton(
                       t,
                       `cancel-reply-${item.fingerprint}`,
-                      "Annuler",
+                      msg(locale, "common.cancel"),
                       anyBusy,
                       (cx) => handlers.cancelReply(cx),
                       false,
@@ -1428,10 +1514,10 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
                       t,
                       `send-${item.fingerprint}`,
                       ui.busyAction === `reply:${item.fingerprint}`
-                        ? "Envoi…"
+                        ? msg(locale, "intervention.sending")
                         : isRetry
-                          ? "Confirmer renvoi"
-                          : "Envoyer",
+                          ? msg(locale, "intervention.confirmRetry")
+                          : msg(locale, "intervention.send"),
                       anyBusy || draftEmpty,
                       (cx) => handlers.submitReply(item, isRetry, cx),
                       true,
@@ -1445,23 +1531,24 @@ function renderAgentInterventionRow(t, vm, item, ui, handlers) {
 }
 
 function renderLostRunRow(t, vm, run, ui, handlers) {
+  const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const rowId = `lost-${run.run_id}`;
   const hovered = ui.hoveredRow === rowId;
   const closing = ui.busyAction === `close:${run.run_id}`;
   const busy = Boolean(ui.busyAction);
   const showActions = hovered || closing;
   const closeReason = vm.hcDown
-    ? "Herdr Core indisponible"
+    ? msg(locale, "block.hcUnavailable")
     : busy
-      ? "Action en cours"
+      ? msg(locale, "block.actionInProgress")
       : !run.terminal_id
-        ? "Terminal inconnu"
+        ? msg(locale, "lost.unknownTerminal")
         : null;
   const subParts = [
     run.repo ? shortRepo(run.repo) : null,
     run.terminal_id ?? null,
     run.kind ?? null,
-    "Relançable",
+    msg(locale, "lost.relaunchable"),
   ].filter(Boolean);
 
   const rowBg = closing ? t.selected : hovered ? t.hover : t.surface;
@@ -1528,9 +1615,11 @@ function renderLostRunRow(t, vm, run, ui, handlers) {
           div()
             .text_size(11)
             .text_color(t.dim)
-            .child(formatAge(run.updated_at ?? run.started_at, ui.nowMs)),
+            .child(
+              formatAge(run.updated_at ?? run.started_at, ui.nowMs, locale),
+            ),
         )
-        .child(statusDot(t.working, "Terminal disparu · Relançable")),
+        .child(statusDot(t.working, msg(locale, "lost.tooltip"))),
     )
     .when(showActions, (row) =>
       row.child(
@@ -1538,7 +1627,9 @@ function renderLostRunRow(t, vm, run, ui, handlers) {
           actionButton(
             t,
             `close-lost-${run.run_id}`,
-            closing ? "Clôture…" : "Clore",
+            closing
+              ? msg(locale, "intervention.closing")
+              : msg(locale, "intervention.closeRun"),
             Boolean(closeReason),
             (cx) => handlers.closeRun(run.terminal_id, run.run_id, cx),
             false,
@@ -1550,12 +1641,14 @@ function renderLostRunRow(t, vm, run, ui, handlers) {
 }
 
 export function renderArbitrerTab(t, vm, ui, handlers) {
+  const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const { originFilter, foldedSections } = ui;
+  const categoryMeta = getCategoryMeta(locale);
   const items = vm.interventions.filter(
     (item) => originFilter === "all" || item.origin === originFilter,
   );
   const sections = CATEGORY_ORDER.map((id) => ({
-    ...CATEGORY_META[id],
+    ...categoryMeta[id],
     items: items.filter((item) => item.category === id),
   }));
 
@@ -1576,15 +1669,19 @@ export function renderArbitrerTab(t, vm, ui, handlers) {
             .border_color(t.border)
             .items_center()
             .child(
-              chipButton(t, "flt-all", "Tous", originFilter === "all", (cx) =>
-                handlers.setOrigin("all", cx),
+              chipButton(
+                t,
+                "flt-all",
+                msg(locale, "arbitrer.filterAll"),
+                originFilter === "all",
+                (cx) => handlers.setOrigin("all", cx),
               ),
             )
             .child(
               chipButton(
                 t,
                 "flt-agent",
-                "Agents",
+                msg(locale, "arbitrer.filterAgents"),
                 originFilter === "agent",
                 (cx) => handlers.setOrigin("agent", cx),
               ),
@@ -1593,7 +1690,7 @@ export function renderArbitrerTab(t, vm, ui, handlers) {
               chipButton(
                 t,
                 "flt-product",
-                "Produit",
+                msg(locale, "arbitrer.filterProduct"),
                 originFilter === "product",
                 (cx) => handlers.setOrigin("product", cx),
               ),
@@ -1618,8 +1715,10 @@ export function renderArbitrerTab(t, vm, ui, handlers) {
             .on_click((_e, cx) => handlers.toggleArbitrateDrawer(cx))
             .child(
               vm.arbitrator.active_repos.length > 0
-                ? `Arbitre (${vm.arbitrator.active_repos.length})`
-                : "Arbitre",
+                ? msg(locale, "arbitrator.buttonActive", {
+                    count: vm.arbitrator.active_repos.length,
+                  })
+                : msg(locale, "arbitrator.button"),
             ),
         ),
     )
@@ -1633,7 +1732,7 @@ export function renderArbitrerTab(t, vm, ui, handlers) {
             sectionHeader(
               t,
               "sec-lost",
-              "Terminaux disparus",
+              msg(locale, "arbitrer.lostSection"),
               vm.lostRuns.length,
               t.working,
             ),
@@ -1703,11 +1802,12 @@ export function renderArbitrerTab(t, vm, ui, handlers) {
         }),
     )
     .when(items.length === 0 && vm.lostRuns.length === 0, (el) =>
-      el.child(emptyRow(t, "Aucun arbitrage en attente.")),
+      el.child(emptyRow(t, msg(locale, "arbitrer.empty"))),
     );
 }
 
 export function renderFileTab(t, vm, ui, handlers) {
+  const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const { capacity, queue } = vm.state;
   const repoEntries = Object.entries(capacity?.repos ?? {});
   const maxActive = capacity?.max_active ?? 0;
@@ -1721,7 +1821,7 @@ export function renderFileTab(t, vm, ui, handlers) {
           sectionHeader(
             t,
             "sec-cap",
-            "Capacité",
+            msg(locale, "queue.capacity"),
             null,
             null,
             h_flex()
@@ -1788,7 +1888,10 @@ export function renderFileTab(t, vm, ui, handlers) {
                       )
                       .when(cap.public, (row) =>
                         row.child(
-                          div().text_size(11).text_color(t.dim).child("public"),
+                          div()
+                            .text_size(11)
+                            .text_color(t.dim)
+                            .child(msg(locale, "common.public")),
                         ),
                       ),
                   )
@@ -1813,17 +1916,15 @@ export function renderFileTab(t, vm, ui, handlers) {
                           .opacity(0.55)
                           .tooltip(
                             pendingTkt
-                              ? "Confirmation en cours…"
-                              : "Modification de configuration en cours…",
+                              ? msg(locale, "header.confirming")
+                              : msg(locale, "header.configUpdating"),
                           ),
                       )
                       .when(!busyCfg, (item) =>
                         item
                           .cursor_pointer()
                           .hover((s) => s.bg(t.raised).text_color(t.foreground))
-                          .tooltip(
-                            "Activer ou désactiver le lancement auto des tickets",
-                          )
+                          .tooltip(msg(locale, "queue.autoTicketsTip"))
                           .on_click((_e, cx) =>
                             handlers.setConfig(
                               `repo.${repo}.auto_tickets`,
@@ -1859,24 +1960,22 @@ export function renderFileTab(t, vm, ui, handlers) {
                       .when(cap.public, (item) =>
                         item
                           .opacity(0.45)
-                          .tooltip(
-                            "Auto-review verrouillé sur les dépôts publics",
-                          ),
+                          .tooltip(msg(locale, "queue.autoReviewLockedTip")),
                       )
                       .when(!cap.public && busyCfg, (item) =>
                         item
                           .opacity(0.55)
                           .tooltip(
                             pendingRev
-                              ? "Confirmation en cours…"
-                              : "Modification de configuration en cours…",
+                              ? msg(locale, "header.confirming")
+                              : msg(locale, "header.configUpdating"),
                           ),
                       )
                       .when(!cap.public && !busyCfg, (item) =>
                         item
                           .cursor_pointer()
                           .hover((s) => s.bg(t.raised).text_color(t.foreground))
-                          .tooltip("Activer ou désactiver l'auto-review des PR")
+                          .tooltip(msg(locale, "queue.autoReviewTip"))
                           .on_click((_e, cx) =>
                             handlers.setConfig(
                               `repo.${repo}.auto_review`,
@@ -1912,15 +2011,13 @@ export function renderFileTab(t, vm, ui, handlers) {
                       .when(cap.forge === "bitbucket", (item) =>
                         item
                           .opacity(0.45)
-                          .tooltip("Auto-merge indisponible sur Bitbucket"),
+                          .tooltip(msg(locale, "queue.autoMergeBitbucketTip")),
                       )
                       .when(cap.forge !== "bitbucket", (item) =>
                         item
                           .cursor_pointer()
                           .hover((s) => s.bg(t.raised).text_color(t.foreground))
-                          .tooltip(
-                            "Activer ou désactiver le merge automatique des PR",
-                          )
+                          .tooltip(msg(locale, "queue.autoMergeTip"))
                           .on_click((_e, cx) => {
                             if (!busyCfg)
                               handlers.setConfig(
@@ -1972,40 +2069,49 @@ export function renderFileTab(t, vm, ui, handlers) {
     )
     .child(
       v_flex()
-        .child(sectionHeader(t, "sec-queue", "File d'attente", queue.length))
-        .when(queue.length === 0, (el) => el.child(emptyRow(t, "File vide.")))
+        .child(
+          sectionHeader(
+            t,
+            "sec-queue",
+            msg(locale, "queue.section"),
+            queue.length,
+          ),
+        )
+        .when(queue.length === 0, (el) =>
+          el.child(emptyRow(t, msg(locale, "queue.empty"))),
+        )
         .when(queue.length > 0, (el) =>
           el.child(
             groupCard(
               t,
               queue.map((entry) => {
                 const rowId = `q-${entry.rank}-${entry.work_id}`;
-                const resolved = resolveQueueLaunch(vm, entry);
+                const resolved = resolveQueueLaunch(vm, entry, locale);
                 const manualBlock = resolved.blockReason;
                 const repoCap = capacity?.repos?.[entry.repo];
                 const autoOff =
                   entry.kind === "review"
                     ? repoCap?.public
-                      ? "Auto-review verrouillé"
+                      ? msg(locale, "queue.autoReviewLocked")
                       : !repoCap?.auto_review
-                        ? "Auto-review OFF"
+                        ? msg(locale, "queue.autoReviewOff")
                         : null
                     : entry.kind === "ticket" && !repoCap?.auto_tickets
-                      ? "Auto-tickets OFF"
+                      ? msg(locale, "queue.autoTicketsOff")
                       : null;
                 const pendingPin = ui.busyConfig === `cfg:pin:${entry.work_id}`;
                 const statusText = manualBlock
-                  ? `Lancer désactivé : ${manualBlock}`
+                  ? msg(locale, "queue.launchDisabled", { reason: manualBlock })
                   : vm.state.paused
-                    ? "Auto en pause"
+                    ? msg(locale, "queue.autoPaused")
                     : autoOff
                       ? autoOff
                       : !entry.launchable
-                        ? entry.wait_reason === "Pause active" &&
+                        ? entry.wait?.code === "paused" &&
                           ui.busyConfig === "cfg:paused"
-                          ? "Confirmation en cours…"
-                          : (entry.wait_reason ?? "En attente")
-                        : "Prêt (auto)";
+                          ? msg(locale, "header.confirming")
+                          : formatQueueWait(entry, locale)
+                        : msg(locale, "queue.readyAuto");
                 const autoReady =
                   !manualBlock &&
                   !vm.state.paused &&
@@ -2095,19 +2201,19 @@ export function renderFileTab(t, vm, ui, handlers) {
                               ),
                           ).tooltip(
                             pendingPin
-                              ? "Confirmation en cours…"
+                              ? msg(locale, "header.confirming")
                               : busyCfg
-                                ? "Modification de configuration en cours…"
+                                ? msg(locale, "header.configUpdating")
                                 : entry.pinned
-                                  ? "Retirer de la priorité #1"
-                                  : "Passer en #1",
+                                  ? msg(locale, "queue.unpinTip")
+                                  : msg(locale, "queue.pinTip"),
                           ),
                         )
                         .child(
                           actionButton(
                             t,
                             `launch-q-${entry.rank}`,
-                            "Lancer",
+                            msg(locale, "queue.launch"),
                             Boolean(manualBlock),
                             (cx) => handlers.openQueueLaunch(entry, cx),
                             !manualBlock,
@@ -2124,6 +2230,7 @@ export function renderFileTab(t, vm, ui, handlers) {
 }
 
 export function renderTicketsTab(t, vm, ui, handlers) {
+  const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const { tickets } = vm.state;
   const busyCfg = Boolean(ui.busyConfig);
 
@@ -2133,11 +2240,11 @@ export function renderTicketsTab(t, vm, ui, handlers) {
     const lost = isLostRun(run, vm.liveIds, !vm.hcDown);
     const active = isRunActive(run, vm.liveIds, !vm.hcDown);
     const pinned = vm.pinnedIds.has(ticket.work_id);
-    const blockReason = ticketLaunchBlockReason(vm, ticket);
+    const blockReason = ticketLaunchBlockReason(vm, ticket, locale);
     const effectivePr = effectiveTicketPr(vm.state, ticket);
-    const fixReasons = prFixReasons(effectivePr);
+    const fixReasons = prFixReasons(effectivePr, locale);
     const canFix = fixReasons.length > 0;
-    const fixReason = canFix ? fixLaunchBlockReason(vm, ticket) : null;
+    const fixReason = canFix ? fixLaunchBlockReason(vm, ticket, locale) : null;
     return {
       ticket,
       effectivePr,
@@ -2183,30 +2290,38 @@ export function renderTicketsTab(t, vm, ui, handlers) {
     const prCi = effectivePr ? ciDotColor(t, effectivePr.ci) : null;
     const extraFixReasons = fixReasons.filter((reason) => reason !== "CI ✕");
     const subError = down
-      ? "Source en erreur"
+      ? msg(locale, "block.sourceError")
       : ticket.state === "ready" && !active && blockReason
-        ? `Lancer désactivé : ${blockReason}`
+        ? msg(locale, "queue.launchDisabled", { reason: blockReason })
         : null;
     const fixDisabledLine =
-      !subError && canFix && fixReason ? `Fix désactivé : ${fixReason}` : null;
+      !subError && canFix && fixReason
+        ? msg(locale, "tickets.fixDisabled", { reason: fixReason })
+        : null;
     const subParts = [
       shortRepo(ticket.repo),
       ticket.priority,
       pinned && !active ? "↑ #1" : null,
       effectivePr ? `PR #${effectivePr.number} · ${prCi.label}` : null,
       ...extraFixReasons,
-      lost ? "Terminal disparu" : null,
+      lost ? msg(locale, "intervention.terminalMissing") : null,
       ticket.blocked_by.length > 0
-        ? `Bloqué (${ticket.blocked_by.length})`
+        ? msg(locale, "tickets.blockedCount", {
+            count: ticket.blocked_by.length,
+          })
         : null,
     ].filter(Boolean);
     const subIsBlocked = Boolean(subError) || (canFix && !active);
     const dot = down
-      ? statusDot(t.blocked, "Source en erreur")
+      ? statusDot(t.blocked, msg(locale, "block.sourceError"))
       : active
         ? statusDot(
             t.working,
-            canFix ? `En cours · ${fixReasons.join(" · ")}` : "En cours",
+            canFix
+              ? msg(locale, "tickets.runningWithReason", {
+                  reason: fixReasons.join(" · "),
+                })
+              : msg(locale, "tickets.running"),
           )
         : ticket.state === "blocked" || Boolean(subError) || canFix
           ? statusDot(
@@ -2216,10 +2331,10 @@ export function renderTicketsTab(t, vm, ui, handlers) {
                   ? `${fixReasons.join(" · ")} · ${fixDisabledLine}`
                   : canFix
                     ? fixReasons.join(" · ")
-                    : "Bloqué"),
+                    : msg(locale, "tickets.blocked")),
             )
           : lost
-            ? statusDot(t.working, "Terminal disparu")
+            ? statusDot(t.working, msg(locale, "intervention.terminalMissing"))
             : null;
 
     const rowBg = expanded ? t.selected : hovered ? t.hover : t.surface;
@@ -2230,7 +2345,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
       expanded,
       onHover: handlers.setHoveredRow,
       tooltip: canFix
-        ? `${ticket.repo} · PR #${effectivePr.number} · ${fixReasons.join(" · ")}${fixReason ? ` · Fix désactivé : ${fixReason}` : ""}`
+        ? `${ticket.repo} · PR #${effectivePr.number} · ${fixReasons.join(" · ")}${fixReason ? ` · ${msg(locale, "tickets.fixDisabled", { reason: fixReason })}` : ""}`
         : null,
       onClick: (cx) => {
         if (active && run?.terminal_id && !vm.hcDown) {
@@ -2291,7 +2406,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
             div()
               .text_size(11)
               .text_color(t.dim)
-              .child(formatAge(ticket.updated_at, ui.nowMs)),
+              .child(formatAge(ticket.updated_at, ui.nowMs, locale)),
           )
           .when(Boolean(dot), (r) => r.child(dot)),
       )
@@ -2315,19 +2430,19 @@ export function renderTicketsTab(t, vm, ui, handlers) {
                     (cx) => handlers.togglePin(ticket.work_id, !pinned, cx),
                   ).tooltip(
                     pendingPin
-                      ? "Confirmation en cours…"
+                      ? msg(locale, "header.confirming")
                       : busyCfg
-                        ? "Modification de configuration en cours…"
+                        ? msg(locale, "header.configUpdating")
                         : pinned
-                          ? "Retirer de la priorité #1"
-                          : "Passer en #1",
+                          ? msg(locale, "queue.unpinTip")
+                          : msg(locale, "queue.pinTip"),
                   ),
                 )
                 .child(
                   actionButton(
                     t,
                     `launch-tkt-${ticket.work_id}`,
-                    "Lancer",
+                    msg(locale, "queue.launch"),
                     Boolean(blockReason),
                     (cx) => handlers.openTicketLaunch(ticket, cx),
                     !blockReason,
@@ -2340,7 +2455,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
                 actionButton(
                   t,
                   `fix-tkt-${ticket.work_id}`,
-                  "Fix",
+                  msg(locale, "tickets.fix"),
                   Boolean(fixReason),
                   (cx) => handlers.openFixLaunch(ticket, cx),
                   !fixReason,
@@ -2354,7 +2469,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
                   actionButton(
                     t,
                     `open-tkt-${ticket.work_id}`,
-                    "Terminal",
+                    msg(locale, "tickets.terminal"),
                     false,
                     () => handlers.focusTerminal(run.terminal_id),
                   ),
@@ -2363,7 +2478,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
                   actionButton(
                     t,
                     `peek-tkt-${ticket.work_id}`,
-                    "Aperçu",
+                    msg(locale, "intervention.peek"),
                     false,
                     () => handlers.peekTerminal(run.terminal_id),
                   ),
@@ -2372,7 +2487,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
                   actionButton(
                     t,
                     `close-tkt-${ticket.work_id}`,
-                    "Clore",
+                    msg(locale, "intervention.closeRun"),
                     false,
                     (cx) => handlers.closeRun(run.terminal_id, run.run_id, cx),
                   ),
@@ -2398,8 +2513,8 @@ export function renderTicketsTab(t, vm, ui, handlers) {
           )
           .child(
             ui.actionableOnly
-              ? `Tout voir (${tickets.length})`
-              : "Masquer autres",
+              ? msg(locale, "tickets.showAll", { count: tickets.length })
+              : msg(locale, "tickets.hideOthers"),
           )
       : null;
 
@@ -2411,14 +2526,14 @@ export function renderTicketsTab(t, vm, ui, handlers) {
           sectionHeader(
             t,
             "sec-tkt-ready",
-            "Prêts",
+            msg(locale, "tickets.ready"),
             ready.length,
             null,
             toggleAll,
           ),
         )
         .when(ready.length === 0, (el) =>
-          el.child(emptyRow(t, "Aucun ticket prêt.")),
+          el.child(emptyRow(t, msg(locale, "tickets.emptyReady"))),
         )
         .when(ready.length > 0, (el) =>
           el.child(groupCard(t, ready.map(drawRow))),
@@ -2431,7 +2546,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
             sectionHeader(
               t,
               "sec-tkt-running",
-              "En cours",
+              msg(locale, "tickets.running"),
               running.length,
               t.working,
             ),
@@ -2443,7 +2558,13 @@ export function renderTicketsTab(t, vm, ui, handlers) {
       el.child(
         v_flex()
           .child(
-            sectionHeader(t, "sec-tkt-others", "Autres", others.length, null),
+            sectionHeader(
+              t,
+              "sec-tkt-others",
+              msg(locale, "tickets.others"),
+              others.length,
+              null,
+            ),
           )
           .child(groupCard(t, others.map(drawRow))),
       ),
@@ -2451,6 +2572,7 @@ export function renderTicketsTab(t, vm, ui, handlers) {
 }
 
 export function renderPrsTab(t, vm, ui, handlers) {
+  const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const { reviews, capacity } = vm.state;
   const myPullRequests = vm.state.my_pull_requests ?? [];
   const autoMergedPullRequests = vm.state.auto_merged_pull_requests ?? [];
@@ -2469,9 +2591,11 @@ export function renderPrsTab(t, vm, ui, handlers) {
     const run = activeRun ?? directRun;
     const lost = isLostRun(run, vm.liveIds, !vm.hcDown);
     const active = Boolean(activeRun);
-    const reasons = prFixReasons(pr);
+    const reasons = prFixReasons(pr, locale);
     const fixable = isPrFixable(pr);
-    const blockReason = fixable ? myPrFixLaunchBlockReason(vm, pr) : null;
+    const blockReason = fixable
+      ? myPrFixLaunchBlockReason(vm, pr, locale)
+      : null;
     return { pr, down, run, lost, active, reasons, fixable, blockReason };
   });
 
@@ -2483,7 +2607,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
     const run = activeRun ?? directRun;
     const lost = isLostRun(run, vm.liveIds, !vm.hcDown);
     const active = Boolean(activeRun);
-    const blockReason = reviewLaunchBlockReason(vm, review);
+    const blockReason = reviewLaunchBlockReason(vm, review, locale);
     const actionable = isReviewActionable(review);
     return {
       review,
@@ -2530,28 +2654,34 @@ export function renderPrsTab(t, vm, ui, handlers) {
       ? [
           shortRepo(pr.repo),
           reasonSummary,
-          pr.is_draft ? "Brouillon" : null,
-          lost ? "Terminal disparu" : null,
+          pr.is_draft ? msg(locale, "prs.draft") : null,
+          lost ? msg(locale, "intervention.terminalMissing") : null,
         ]
           .filter(Boolean)
           .join(" · ")
       : [
           shortRepo(pr.repo),
           shortSha(pr.head_sha),
-          pr.is_draft ? "Brouillon" : null,
+          pr.is_draft ? msg(locale, "prs.draft") : null,
           ci.label,
-          reviewDecision === "approved" ? "Approuvée" : null,
-          lost ? "Terminal disparu" : null,
-          down ? "Source en erreur" : null,
+          reviewDecision === "approved" ? msg(locale, "prs.approved") : null,
+          lost ? msg(locale, "intervention.terminalMissing") : null,
+          down ? msg(locale, "block.sourceError") : null,
         ]
           .filter(Boolean)
           .join(" · ");
     const fixDisabledLine =
-      fixable && blockReason ? `Fix désactivé : ${blockReason}` : null;
+      fixable && blockReason
+        ? msg(locale, "tickets.fixDisabled", { reason: blockReason })
+        : null;
     const dot = active
       ? statusDot(
           t.working,
-          fixable ? `En cours · ${reasonSummary}` : "En cours",
+          fixable
+            ? msg(locale, "tickets.runningWithReason", {
+                reason: reasonSummary,
+              })
+            : msg(locale, "tickets.running"),
         )
       : fixable
         ? statusDot(
@@ -2559,11 +2689,11 @@ export function renderPrsTab(t, vm, ui, handlers) {
             blockReason ? `${reasonSummary} · ${blockReason}` : reasonSummary,
           )
         : down
-          ? statusDot(t.blocked, "Source en erreur")
+          ? statusDot(t.blocked, msg(locale, "block.sourceError"))
           : statusDot(ci.color, ci.label);
     const rowBg = expanded ? t.selected : hovered ? t.hover : t.surface;
     const tooltip = fixable
-      ? `${pr.repo} #${pr.number} (${shortSha(pr.head_sha)}) · ${reasonSummary}${blockReason ? ` · Fix désactivé : ${blockReason}` : ""}`
+      ? `${pr.repo} #${pr.number} (${shortSha(pr.head_sha)}) · ${reasonSummary}${blockReason ? ` · ${msg(locale, "tickets.fixDisabled", { reason: blockReason })}` : ""}`
       : `${pr.repo} #${pr.number} (${shortSha(pr.head_sha)})`;
 
     return listRow(t, rowId, {
@@ -2628,7 +2758,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
             div()
               .text_size(11)
               .text_color(t.dim)
-              .child(formatAge(pr.updated_at, ui.nowMs)),
+              .child(formatAge(pr.updated_at, ui.nowMs, locale)),
           )
           .child(dot),
       )
@@ -2640,7 +2770,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
                 actionButton(
                   t,
                   `launch-fix-pr-${pr.work_id}`,
-                  "Fix",
+                  msg(locale, "tickets.fix"),
                   Boolean(blockReason),
                   (cx) => handlers.openPrFixLaunch(pr, cx),
                   !blockReason,
@@ -2654,7 +2784,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
                   actionButton(
                     t,
                     `open-fix-pr-${pr.work_id}`,
-                    "Terminal",
+                    msg(locale, "tickets.terminal"),
                     false,
                     () => handlers.focusTerminal(run.terminal_id),
                   ),
@@ -2663,7 +2793,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
                   actionButton(
                     t,
                     `peek-fix-pr-${pr.work_id}`,
-                    "Aperçu",
+                    msg(locale, "intervention.peek"),
                     false,
                     () => handlers.peekTerminal(run.terminal_id),
                   ),
@@ -2672,7 +2802,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
                   actionButton(
                     t,
                     `close-fix-pr-${pr.work_id}`,
-                    "Clore",
+                    msg(locale, "intervention.closeRun"),
                     false,
                     (cx) => handlers.closeRun(run.terminal_id, run.run_id, cx),
                   ),
@@ -2697,26 +2827,26 @@ export function renderPrsTab(t, vm, ui, handlers) {
     const expanded = ui.drawer?.actionKey === `launch:${review.work_id}`;
     const showActions = hovered || expanded;
     const ci = ciDotColor(t, review.ci);
-    const verdict = verdictText(t, review.verdict, review.head_sha);
+    const verdict = verdictText(t, review.verdict, review.head_sha, locale);
     const subError = down
-      ? "Source en erreur"
+      ? msg(locale, "block.sourceError")
       : actionable && !active && blockReason
-        ? `Relire désactivé : ${blockReason}`
+        ? msg(locale, "prs.reviewDisabled", { reason: blockReason })
         : null;
     const subParts = [
       shortRepo(review.repo),
       review.author,
       shortSha(review.head_sha),
-      review.is_draft ? "Brouillon" : null,
-      repoCap?.public ? "public" : null,
+      review.is_draft ? msg(locale, "prs.draft") : null,
+      repoCap?.public ? msg(locale, "common.public") : null,
       verdict ? verdict.label : null,
-      lost ? "Terminal disparu" : null,
+      lost ? msg(locale, "intervention.terminalMissing") : null,
     ].filter(Boolean);
     const dot =
       down || Boolean(subError) || review.ci === "fail"
         ? statusDot(t.blocked, subError ?? ci.label)
         : active
-          ? statusDot(t.working, "En cours")
+          ? statusDot(t.working, msg(locale, "tickets.running"))
           : statusDot(ci.color, ci.label);
 
     const rowBg = expanded ? t.selected : hovered ? t.hover : t.surface;
@@ -2773,7 +2903,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
             div()
               .text_size(11)
               .text_color(t.dim)
-              .child(formatAge(review.updated_at, ui.nowMs)),
+              .child(formatAge(review.updated_at, ui.nowMs, locale)),
           )
           .child(dot),
       )
@@ -2785,7 +2915,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
                 actionButton(
                   t,
                   `launch-pr-${review.work_id}`,
-                  "Relire",
+                  msg(locale, "prs.review"),
                   Boolean(blockReason),
                   (cx) => handlers.openReviewLaunch(review, cx),
                   !blockReason,
@@ -2799,7 +2929,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
                   actionButton(
                     t,
                     `open-pr-${review.work_id}`,
-                    "Terminal",
+                    msg(locale, "tickets.terminal"),
                     false,
                     () => handlers.focusTerminal(run.terminal_id),
                   ),
@@ -2808,7 +2938,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
                   actionButton(
                     t,
                     `peek-pr-${review.work_id}`,
-                    "Aperçu",
+                    msg(locale, "intervention.peek"),
                     false,
                     () => handlers.peekTerminal(run.terminal_id),
                   ),
@@ -2817,7 +2947,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
                   actionButton(
                     t,
                     `close-pr-${review.work_id}`,
-                    "Clore",
+                    msg(locale, "intervention.closeRun"),
                     false,
                     (cx) => handlers.closeRun(run.terminal_id, run.run_id, cx),
                   ),
@@ -2831,7 +2961,8 @@ export function renderPrsTab(t, vm, ui, handlers) {
     const rowId = `auto-merged-pr-${pr.work_id}`;
     const hovered = ui.hoveredRow === rowId;
     const rowBg = hovered ? t.hover : t.surface;
-    const tooltip = `${pr.repo} #${pr.number} · Fusionnée automatiquement · ${pr.url}`;
+    const autoMergedLabel = msg(locale, "prs.autoMerged");
+    const tooltip = `${pr.repo} #${pr.number} · ${autoMergedLabel} · ${pr.url}`;
     return listRow(t, rowId, {
       hovered,
       expanded: false,
@@ -2866,7 +2997,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
               .text_size(11.5)
               .text_color(t.done)
               .truncate()
-              .child(`${shortRepo(pr.repo)} · Fusionnée automatiquement`),
+              .child(`${shortRepo(pr.repo)} · ${autoMergedLabel}`),
           ),
       )
       .child(
@@ -2879,9 +3010,9 @@ export function renderPrsTab(t, vm, ui, handlers) {
             div()
               .text_size(11)
               .text_color(t.dim)
-              .child(formatAge(pr.merged_at, ui.nowMs)),
+              .child(formatAge(pr.merged_at, ui.nowMs, locale)),
           )
-          .child(statusDot(t.done, "Fusionnée automatiquement")),
+          .child(statusDot(t.done, autoMergedLabel)),
       )
       .when(hovered, (row) =>
         row.child(
@@ -2889,7 +3020,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
             actionButton(
               t,
               `open-url-auto-merged-${pr.work_id}`,
-              "Ouvrir",
+              msg(locale, "common.open"),
               false,
               (cx) => handlers.openUrl(pr.url, cx),
               true,
@@ -2926,8 +3057,8 @@ export function renderPrsTab(t, vm, ui, handlers) {
           )
           .child(
             ui.actionableOnly
-              ? `Tout voir (${totalPrCount})`
-              : "Masquer autres",
+              ? msg(locale, "tickets.showAll", { count: totalPrCount })
+              : msg(locale, "tickets.hideOthers"),
           )
       : null;
 
@@ -2940,7 +3071,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
             sectionHeader(
               t,
               "sec-pr-fix",
-              "À corriger",
+              msg(locale, "prs.toFix"),
               toFix.length,
               t.blocked,
               toggleAll,
@@ -2955,14 +3086,14 @@ export function renderPrsTab(t, vm, ui, handlers) {
           sectionHeader(
             t,
             "sec-pr-todo",
-            "À relire",
+            msg(locale, "prs.toReview"),
             todo.length,
             null,
             toFix.length === 0 ? toggleAll : null,
           ),
         )
         .when(todo.length === 0, (el) =>
-          el.child(emptyRow(t, "Aucune PR à relire.")),
+          el.child(emptyRow(t, msg(locale, "prs.emptyToReview"))),
         )
         .when(todo.length > 0, (el) =>
           el.child(groupCard(t, todo.map(drawReviewRow))),
@@ -2975,7 +3106,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
             sectionHeader(
               t,
               "sec-pr-running",
-              "En cours",
+              msg(locale, "tickets.running"),
               runningRows.length,
               t.working,
             ),
@@ -2990,7 +3121,7 @@ export function renderPrsTab(t, vm, ui, handlers) {
             sectionHeader(
               t,
               "sec-pr-auto-merged",
-              "Fusionnées automatiquement",
+              msg(locale, "prs.autoMergedSection"),
               autoMergedPullRequests.length,
               t.done,
             ),
@@ -3002,7 +3133,13 @@ export function renderPrsTab(t, vm, ui, handlers) {
       el.child(
         v_flex()
           .child(
-            sectionHeader(t, "sec-pr-others", "Autres", otherRows.length, null),
+            sectionHeader(
+              t,
+              "sec-pr-others",
+              msg(locale, "tickets.others"),
+              otherRows.length,
+              null,
+            ),
           )
           .child(groupCard(t, otherRows)),
       ),

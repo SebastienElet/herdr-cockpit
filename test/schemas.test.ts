@@ -131,7 +131,8 @@ const loadQueueItem = (index: number): unknown => ({
   title: text(TITLE_LENGTH, index),
   pinned: false,
   launchable: false,
-  wait_reason: `${REPO}: 2/2 actifs`,
+  wait: { active: 2, code: "repo_cap_reached", max_active: 2 },
+  wait_reason: "Repo cap reached (2/2)",
 });
 
 const loadRun = (index: number): unknown => ({
@@ -559,6 +560,81 @@ describe("state.json schema", () => {
           },
         },
       ],
+    });
+  });
+
+  test("validates structured queue wait, intervention reason, and arbitrator blocker codes", () => {
+    const [baseIntervention] = stateFixture.interventions;
+    const [baseQueue] = stateFixture.queue;
+    expectValid(stateSchema, {
+      ...stateFixture,
+      arbitrator: {
+        active_repos: [],
+        full_auto_available: false,
+        full_auto_blocker_codes: [
+          "p0_1_conditional_send_unproven",
+          "p0_2_isolated_arbitrator_profile_unproven",
+        ],
+        full_auto_blockers: ["P0-1: unproven", "P0-2: unproven"],
+      },
+      interventions: [
+        {
+          ...baseIntervention,
+          reason: {
+            code: "run_no_pr",
+            detail: "no PR opened",
+            exit_code: 1,
+            terminal_status: "done",
+            work_key: "#17",
+            work_title: "Fix retry delay",
+          },
+        },
+      ],
+      queue: [
+        {
+          ...baseQueue,
+          launchable: false,
+          wait: { active: 3, code: "global_cap_reached", max_active: 3 },
+          wait_reason: "Machine cap reached (3/3)",
+        },
+      ],
+    });
+
+    expectInvalid(stateSchema, {
+      ...stateFixture,
+      queue: [
+        {
+          ...baseQueue,
+          wait: { code: "unknown_code" },
+        },
+      ],
+    });
+    expectInvalid(stateSchema, {
+      ...stateFixture,
+      queue: [
+        {
+          ...baseQueue,
+          wait: { active: -1, code: "global_cap_reached", max_active: 3 },
+        },
+      ],
+    });
+    expectInvalid(stateSchema, {
+      ...stateFixture,
+      interventions: [
+        {
+          ...baseIntervention,
+          reason: { code: "unknown_reason" },
+        },
+      ],
+    });
+    expectInvalid(stateSchema, {
+      ...stateFixture,
+      arbitrator: {
+        active_repos: [],
+        full_auto_available: false,
+        full_auto_blocker_codes: ["invalid_code"],
+        full_auto_blockers: ["P0-1"],
+      },
     });
   });
 

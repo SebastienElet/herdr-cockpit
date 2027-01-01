@@ -1,4 +1,8 @@
-import { AUDIT_FILE, FULL_AUTO_BLOCKERS } from "../../src/arbitrate/store.ts";
+import {
+  AUDIT_FILE,
+  FULL_AUTO_BLOCKERS,
+  FULL_AUTO_BLOCKER_CODES,
+} from "../../src/arbitrate/store.ts";
 import type { RunTool, ToolResult } from "../../src/process.ts";
 import type { Sources, State } from "../../src/tick/types.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -210,6 +214,7 @@ describe("Lot 6 arbitration and product-discovery", () => {
     expect(state1.arbitrator).toEqual({
       active_repos: [],
       full_auto_available: false,
+      full_auto_blocker_codes: [...FULL_AUTO_BLOCKER_CODES],
       full_auto_blockers: [...FULL_AUTO_BLOCKERS],
     });
     const webappDecision = state1.interventions.find(

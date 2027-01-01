@@ -808,7 +808,7 @@ describe("ticket run closure on no_change and result-aware interventions (#45)",
     );
   });
 
-  test("keeps Terminé sans PR intervention and does not auto-close when result file is absent or invalid even if ticket is closed", async () => {
+  test("keeps run_no_pr intervention and does not auto-close when result file is absent or invalid even if ticket is closed", async () => {
     for (const invalidContent of [null, "{not-json"]) {
       const runId = "20270101T030126Z-5e5f60";
       const fixture = await setupFixture({ runId, terminalId: "t6f" });
@@ -845,9 +845,10 @@ describe("ticket run closure on no_change and result-aware interventions (#45)",
       const state = readState(fixture.statePath);
       expect(state.interventions).toHaveLength(1);
       const [item] = state.interventions;
-      expect(item?.title).toBe("#1045 — Terminé sans PR");
+      expect(item?.title).toBe("#1045 — Finished without PR");
+      expect(item?.reason?.code).toBe("run_no_pr");
       expect(item?.body).toContain(
-        "Terminal terminé sans PR liée ni fichier résultat",
+        "Terminal finished without a linked PR or result file",
       );
     }
   });

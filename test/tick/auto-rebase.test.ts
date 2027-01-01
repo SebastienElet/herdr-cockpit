@@ -645,13 +645,15 @@ describe("automatic queueing of conflicting PRs", () => {
       {
         kind: "fix",
         launchable: false,
-        wait_reason: "Pause active",
+        wait: { code: "paused" },
+        wait_reason: "Paused",
         work_id: pr1.work_id,
       },
       {
         kind: "fix",
         launchable: false,
-        wait_reason: "Pause active",
+        wait: { code: "paused" },
+        wait_reason: "Paused",
         work_id: pr2.work_id,
       },
     ]);
@@ -675,7 +677,8 @@ describe("automatic queueing of conflicting PRs", () => {
       {
         kind: "fix",
         launchable: false,
-        wait_reason: "Plafond ce Mac atteint (1/1)",
+        wait: { active: 1, code: "global_cap_reached", max_active: 1 },
+        wait_reason: "Machine cap reached (1/1)",
         work_id: pr2.work_id,
       },
     ]);
@@ -690,13 +693,15 @@ describe("automatic queueing of conflicting PRs", () => {
       {
         kind: "fix",
         launchable: false,
-        wait_reason: "Source indisponible",
+        wait: { code: "source_unavailable" },
+        wait_reason: "Source unavailable",
         work_id: pr1.work_id,
       },
       {
         kind: "fix",
         launchable: false,
-        wait_reason: "Source indisponible",
+        wait: { code: "source_unavailable" },
+        wait_reason: "Source unavailable",
         work_id: pr2.work_id,
       },
     ]);

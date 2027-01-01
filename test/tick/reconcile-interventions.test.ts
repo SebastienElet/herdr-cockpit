@@ -428,7 +428,7 @@ describe("PR #12 review fixes", () => {
       );
       expect(onMissing).toEqual({
         action: "arbitrate",
-        reason: "Terminal introuvable",
+        reason: "terminal_not_found",
       });
       expect(
         db
@@ -525,14 +525,14 @@ describe("PR #12 review fixes", () => {
     ) as StateSummary;
     expect(stateSchema.safeParse(published)).toMatchObject({ success: true });
     const stuckItem = published.interventions.find(
-      (item) => item.title === "#12 · Stuck ticket — Terminé sans PR",
+      (item) => item.title === "#12 · Stuck ticket — Finished without PR",
     );
     expect(stuckItem?.body).toBe(
-      "Terminal terminé sans PR liée ni fichier résultat (statut done : Aucune modification requise).",
+      "Terminal finished without a linked PR or result file (status done: Aucune modification requise).",
     );
 
     const blockedItem = published.interventions.find(
-      (item) => item.title === "agent-55 — Bloqué",
+      (item) => item.title === "agent-55 — Blocked",
     );
     expect(blockedItem).toBeDefined();
     const db2 = openRegistry(dbPath);

@@ -302,7 +302,10 @@ describe("cockpit-config instant state.json re-projection", () => {
     expect(paused.paused).toBe(true);
     expect(
       paused.queue.every(
-        (entry) => !entry.launchable && entry.wait_reason === "Pause active",
+        (entry) =>
+          !entry.launchable &&
+          entry.wait?.code === "paused" &&
+          entry.wait_reason === "Paused",
       ),
     ).toBe(true);
 
@@ -344,7 +347,7 @@ describe("cockpit-config instant state.json re-projection", () => {
       tuned.queue.find(
         (entry) => entry.work_id === workId.githubIssue(WEBAPP, 17),
       )?.wait_reason,
-    ).toBe("Plafond dépôt atteint (3/3)");
+    ).toBe("Repo cap reached (3/3)");
 
     expect(await runConfig("unset", "repo.acme/webapp.auto_tickets")).toBe(0);
     expect(readState().capacity.repos[WEBAPP]?.auto_tickets).toBe(false);
@@ -417,7 +420,7 @@ describe("cockpit-config instant state.json re-projection", () => {
     });
   });
 
-  test("preserves Source indisponible wait_reason when re-projecting paused false", async () => {
+  test("preserves source_unavailable wait when re-projecting paused false", async () => {
     const firstIo = captureIo({
       env: env(),
       now: () => TICK_NOW,
@@ -463,7 +466,8 @@ describe("cockpit-config instant state.json re-projection", () => {
       ),
     ).toMatchObject({
       launchable: false,
-      wait_reason: "Source indisponible",
+      wait: { code: "source_unavailable" },
+      wait_reason: "Source unavailable",
     });
   });
 
@@ -656,7 +660,8 @@ describe("cockpit-config instant state.json re-projection", () => {
     expect(finalState.queue[0]).toMatchObject({
       launchable: false,
       pinned: true,
-      wait_reason: "Pause active",
+      wait: { code: "paused" },
+      wait_reason: "Paused",
       work_id: workId.githubIssue(WEBAPP, 17),
     });
   });

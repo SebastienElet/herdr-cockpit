@@ -8,10 +8,15 @@ import type {
 } from "../contracts.ts";
 import type {
   arbitratorStatusSchema,
+  fullAutoBlockerCodeSchema,
   interventionCategorySchema,
   interventionDeliverySchema,
+  interventionReasonCodeSchema,
+  interventionReasonSchema,
   queueEntrySchema,
+  queueWaitSchema,
   repoCapacitySchema,
+  runInterventionReasonCodeSchema,
   runKindSchema,
   runRowSchema,
   runStateSchema,
@@ -24,6 +29,7 @@ import type {
   stateReviewSchema,
   stateSchema,
   stateTicketSchema,
+  terminalInterventionReasonCodeSchema,
   ticketPullRequestSchema,
 } from "./schemas.ts";
 import type { EffectiveRepo } from "../overrides/store.ts";
@@ -45,10 +51,20 @@ type StateMyPullRequest = z.infer<typeof stateMyPullRequestSchema>;
 type StateAutoMergedPullRequest = z.infer<
   typeof stateAutoMergedPullRequestSchema
 >;
+type QueueWait = z.infer<typeof queueWaitSchema>;
 type QueueEntry = z.infer<typeof queueEntrySchema>;
 type RepoCapacity = z.infer<typeof repoCapacitySchema>;
 type InterventionCategory = z.infer<typeof interventionCategorySchema>;
 type InterventionDelivery = z.infer<typeof interventionDeliverySchema>;
+type RunInterventionReasonCode = z.infer<
+  typeof runInterventionReasonCodeSchema
+>;
+type TerminalInterventionReasonCode = z.infer<
+  typeof terminalInterventionReasonCodeSchema
+>;
+type InterventionReasonCode = z.infer<typeof interventionReasonCodeSchema>;
+type InterventionReason = z.infer<typeof interventionReasonSchema>;
+type FullAutoBlockerCode = z.infer<typeof fullAutoBlockerCodeSchema>;
 type StateProductInfo = z.infer<typeof stateProductInfoSchema>;
 type StatePruneFailureInfo = z.infer<typeof statePruneFailureInfoSchema>;
 type StateIntervention = z.infer<typeof stateInterventionSchema>;
@@ -91,10 +107,15 @@ interface Sources {
 export type {
   ArbitratorStatus,
   ClosedTicketPullRequest,
+  FullAutoBlockerCode,
   InterventionCategory,
   InterventionDelivery,
+  InterventionReason,
+  InterventionReasonCode,
   QueueEntry,
+  QueueWait,
   RepoCapacity,
+  RunInterventionReasonCode,
   RunKind,
   RunRow,
   RunState,
@@ -108,5 +129,6 @@ export type {
   StatePruneFailureInfo,
   StateReview,
   StateTicket,
+  TerminalInterventionReasonCode,
   TicketPullRequest,
 };

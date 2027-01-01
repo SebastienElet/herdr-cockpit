@@ -1,5 +1,6 @@
 import {
   arbitratorStatusSchema,
+  queueWaitSchema,
   stateInterventionSchema,
 } from "./schema-interventions.ts";
 import {
@@ -75,6 +76,7 @@ const queueEntrySchema = z
     rank: positiveIntSchema,
     repo: repoSchema,
     title: titleSchema,
+    wait: queueWaitSchema.nullable().optional(),
     wait_reason: z.string().min(1).max(MAX_WAIT_REASON_LENGTH).nullable(),
     work_id: stateWorkIdSchema,
   })
@@ -249,11 +251,17 @@ export {
 } from "./schema-primitives.ts";
 export {
   arbitratorStatusSchema,
+  fullAutoBlockerCodeSchema,
   interventionCategorySchema,
   interventionDeliverySchema,
+  interventionReasonCodeSchema,
+  interventionReasonSchema,
+  queueWaitSchema,
+  runInterventionReasonCodeSchema,
   stateInterventionSchema,
   stateProductInfoSchema,
   statePruneFailureInfoSchema,
+  terminalInterventionReasonCodeSchema,
 } from "./schema-interventions.ts";
 export {
   queueEntrySchema,

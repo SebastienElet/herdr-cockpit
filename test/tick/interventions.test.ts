@@ -231,16 +231,13 @@ describe("human_action intervention formatting", () => {
       stateDirectory: "",
     });
 
-    const noPr = findRunItem(
-      items,
-      "20270101T010000Z-aaaa01",
-      "Terminé sans PR",
-    );
+    const noPr = findRunItem(items, "20270101T010000Z-aaaa01", "run_no_pr");
     expect(noPr?.title).toBe(
-      "#1080 · Rendre lisibles les actions humaines — Terminé sans PR",
+      "#1080 · Rendre lisibles les actions humaines — Finished without PR",
     );
-    expect(noPr?.body).toContain("sans PR");
-    expect(noPr?.body).toContain("code de sortie 1");
+    expect(noPr?.reason).toMatchObject({ code: "run_no_pr", exit_code: 1 });
+    expect(noPr?.body).toContain("without a linked PR");
+    expect(noPr?.body).toContain("exit code 1");
     expect(noPr?.body).not.toContain("20270101T010000Z-aaaa01");
     expect(noPr?.body).not.toContain("github:acme/webapp/issues/1080");
     expect(noPr?.body.length).toBeLessThanOrEqual(200);
@@ -248,19 +245,17 @@ describe("human_action intervention formatting", () => {
     const noVerdict = findRunItem(
       items,
       "20270101T010000Z-aaaa02",
-      "Review sans verdict",
+      "review_no_verdict",
     );
     expect(noVerdict?.title).toBe(
-      "PR #1077 · Corriger la projection des statuts — Review sans verdict",
+      "PR #1077 · Corriger la projection des statuts — Review without verdict",
     );
-    expect(noVerdict?.body).toContain("statut done");
+    expect(noVerdict?.body).toContain("status done");
 
-    const noPush = findRunItem(
-      items,
-      "20270101T010000Z-aaaa03",
-      "Fix sans push",
+    const noPush = findRunItem(items, "20270101T010000Z-aaaa03", "fix_no_push");
+    expect(noPush?.title).toBe(
+      "PR #42 · Réparer le build CI — Fix without push",
     );
-    expect(noPush?.title).toBe("PR #42 · Réparer le build CI — Fix sans push");
     expect(noPush?.body).toContain("signal 9");
   });
 
@@ -301,22 +296,22 @@ describe("human_action intervention formatting", () => {
     const uncertain = findRunItem(
       items,
       "20270101T010000Z-aaaa04",
-      "Lancement incertain",
+      "launch_uncertain",
     );
     expect(uncertain?.title).toBe(
-      "POL-641 · Intégrer la facturation directe — Lancement incertain",
+      "POL-641 · Intégrer la facturation directe — Uncertain launch",
     );
     expect(uncertain?.body).not.toContain("linear:POL-641");
 
     const lost = findRunItem(
       items,
       "20270101T010000Z-aaaa05",
-      "Terminal introuvable",
+      "terminal_not_found",
     );
     expect(lost?.title).toBe(
-      "#1080 · Rendre lisibles les actions humaines — Terminal introuvable",
+      "#1080 · Rendre lisibles les actions humaines — Terminal not found",
     );
-    expect(lost?.body).toContain("introuvable");
+    expect(lost?.body).toContain("not found");
   });
 
   test("falls back cleanly to short key when run item is absent from snapshot", () => {
@@ -352,25 +347,25 @@ describe("human_action intervention formatting", () => {
     const ghItem = findRunItem(
       items,
       "20270101T010000Z-bbbb01",
-      "Terminal introuvable",
+      "terminal_not_found",
     );
-    expect(ghItem?.title).toBe("#1085 — Terminal introuvable");
+    expect(ghItem?.title).toBe("#1085 — Terminal not found");
     expect(ghItem?.body).not.toContain("github:");
     expect(ghItem?.body).not.toContain("20270101T010000Z-bbbb01");
 
     const bbItem = findRunItem(
       items,
       "20270101T010000Z-bbbb02",
-      "Lancement incertain",
+      "launch_uncertain",
     );
-    expect(bbItem?.title).toBe("PR #88 — Lancement incertain");
+    expect(bbItem?.title).toBe("PR #88 — Uncertain launch");
 
     const linItem = findRunItem(
       items,
       "20270101T010000Z-bbbb03",
-      "Terminal introuvable",
+      "terminal_not_found",
     );
-    expect(linItem?.title).toBe("ENG-9 — Terminal introuvable");
+    expect(linItem?.title).toBe("ENG-9 — Terminal not found");
   });
 
   test("attaches ticket/PR title and blocking context for blocked, auth, trust and error terminals", () => {
@@ -426,22 +421,26 @@ describe("human_action intervention formatting", () => {
     expect(auth?.title).toContain(
       "#1080 · Rendre lisibles les actions humaines",
     );
-    expect(auth?.body).toContain("autorisation");
+    expect(auth?.reason?.code).toBe("terminal_auth");
+    expect(auth?.body).toContain("authorization");
     expect(auth?.body).toContain("gh pr create");
 
     const trust = items.find((item) => item.terminal_id === "t-trust");
     expect(trust?.title).toContain(
       "PR #1077 · Corriger la projection des statuts",
     );
-    expect(trust?.body).toContain("confiance");
+    expect(trust?.reason?.code).toBe("terminal_trust");
+    expect(trust?.body).toContain("trust");
 
     const err = items.find((item) => item.terminal_id === "t-err");
-    expect(err?.title).toBe("#999 — En erreur");
-    expect(err?.body).toContain("code de sortie 2");
+    expect(err?.title).toBe("#999 — Error");
+    expect(err?.reason?.code).toBe("terminal_error");
+    expect(err?.body).toContain("exit code 2");
 
     const free = items.find((item) => item.terminal_id === "t-free");
-    expect(free?.title).toBe("agent-55 — Bloqué");
-    expect(free?.body).toContain("réponse");
+    expect(free?.title).toBe("agent-55 — Blocked");
+    expect(free?.reason?.code).toBe("terminal_blocked");
+    expect(free?.body).toContain("reply");
   });
 
   test("truncates long titles and hc details cleanly while staying schema-valid", () => {
@@ -477,7 +476,7 @@ describe("human_action intervention formatting", () => {
     expect(stateSchema.safeParse(state)).toMatchObject({ success: true });
     const [intervention] = state.interventions;
     expect(intervention?.title.startsWith("#1080 · ")).toBe(true);
-    expect(intervention?.title.endsWith(" — Terminé sans PR")).toBe(true);
+    expect(intervention?.title.endsWith(" — Finished without PR")).toBe(true);
     expect(intervention?.title.length).toBeLessThanOrEqual(180);
     expect(intervention?.body.length).toBeLessThanOrEqual(200);
     expect(intervention?.body.endsWith("…).")).toBe(true);
@@ -523,11 +522,7 @@ describe("human_action intervention formatting", () => {
     }).items;
 
     expect(runWithTitle?.fingerprint).toBe(
-      expectedFingerprint([
-        "run",
-        "20270101T010000Z-eeee01",
-        "Terminé sans PR",
-      ]),
+      expectedFingerprint(["run", "20270101T010000Z-eeee01", "run_no_pr"]),
     );
     expect(runWithTitle?.fingerprint).toBe(runWithoutTitle?.fingerprint);
     expect(runWithTitle?.title).not.toBe(runWithoutTitle?.title);

@@ -1,5 +1,5 @@
 import type { Priority, Repo, Timestamp, WorkId } from "../contracts.ts";
-import type { QueueEntry } from "./types.ts";
+import type { QueueEntry, QueueWait } from "./types.ts";
 
 const MAX_QUEUE = 100;
 const RANK_PINNED = 0;
@@ -57,26 +57,50 @@ function compare(
   );
 }
 
-function waitReason(
+function waitDetail(
   candidate: Candidate,
   capacity: Capacity,
   used: Readonly<{ global: number; repo: ReadonlyMap<Repo, number> }>,
-): string | null {
+): QueueWait | null {
   if (capacity.paused) {
-    return "Pause active";
+    return { code: "paused" };
   }
   if (!candidate.source_ok) {
-    return "Source indisponible";
+    return { code: "source_unavailable" };
   }
   if (used.global >= capacity.max_active) {
-    return `Plafond ce Mac atteint (${used.global}/${capacity.max_active})`;
+    return {
+      active: used.global,
+      code: "global_cap_reached",
+      max_active: capacity.max_active,
+    };
   }
   const repo = capacity.repos.get(candidate.repo);
   const repoUsed = used.repo.get(candidate.repo) ?? 0;
   if (repo === undefined || repoUsed >= repo.max_active) {
-    return `Plafond dépôt atteint (${repoUsed}/${repo?.max_active ?? 0})`;
+    return {
+      active: repoUsed,
+      code: "repo_cap_reached",
+      max_active: repo?.max_active ?? 0,
+    };
   }
   return null;
+}
+
+function formatWaitReason(wait: QueueWait | null): string | null {
+  if (wait === null) {
+    return null;
+  }
+  if (wait.code === "paused") {
+    return "Paused";
+  }
+  if (wait.code === "source_unavailable") {
+    return "Source unavailable";
+  }
+  if (wait.code === "global_cap_reached") {
+    return `Machine cap reached (${wait.active}/${wait.max_active})`;
+  }
+  return `Repo cap reached (${wait.active}/${wait.max_active})`;
 }
 
 function plan(
@@ -93,23 +117,24 @@ function plan(
     .toSorted((left, right) => compare(left, right, capacity.pinned_ids))
     .slice(0, MAX_QUEUE)
     .map((candidate, index) => {
-      const reason = waitReason(candidate, capacity, used);
-      if (reason === null) {
+      const wait = waitDetail(candidate, capacity, used);
+      if (wait === null) {
         used.global += 1;
         used.repo.set(candidate.repo, (used.repo.get(candidate.repo) ?? 0) + 1);
       }
       return {
         kind: candidate.kind,
-        launchable: reason === null,
+        launchable: wait === null,
         pinned: capacity.pinned_ids.includes(candidate.work_id),
         rank: index + 1,
         repo: candidate.repo,
         title: candidate.title,
-        wait_reason: reason,
+        wait,
+        wait_reason: formatWaitReason(wait),
         work_id: candidate.work_id,
       };
     });
 }
 
 export type { Candidate, Capacity };
-export { plan };
+export { formatWaitReason, plan };

@@ -1,7 +1,10 @@
+import {
+  FULL_AUTO_BLOCKERS,
+  FULL_AUTO_BLOCKER_CODES,
+} from "../arbitrate/store.ts";
 import type { Repo, SourceError, TriageItem } from "../contracts.ts";
 import type { RepoCapacity, SourceStatus, State } from "./types.ts";
 import { candidates, projectRepo } from "./repos.ts";
-import { FULL_AUTO_BLOCKERS } from "../arbitrate/store.ts";
 import type { RepoProjection } from "./repos.ts";
 import type { Snapshot } from "./collect.ts";
 import { buildInterventions } from "./interventions.ts";
@@ -125,6 +128,7 @@ function arbitratorOf(snapshot: Snapshot): NonNullable<State["arbitrator"]> {
       ),
     ],
     full_auto_available: false,
+    full_auto_blocker_codes: FULL_AUTO_BLOCKER_CODES,
     full_auto_blockers: FULL_AUTO_BLOCKERS,
   };
 }

@@ -1,12 +1,17 @@
+import {
+  DEFAULT_LOCALE,
+  formatFullAutoBlockers,
+  formatInterventionSummary,
+  getCategoryMeta,
+  getTabs,
+  msg,
+  normalizeLocale,
+} from "./i18n.js";
+
 export const STALE_MS = 15 * 60 * 1000;
 export const UNDO_WINDOW_MS = 5000;
 
-export const TABS = [
-  { id: "arbitrer", label: "Arbitrer" },
-  { id: "file", label: "File" },
-  { id: "tickets", label: "Tickets" },
-  { id: "prs", label: "PRs" },
-];
+export const TABS = getTabs(DEFAULT_LOCALE);
 
 export const TEMPLATES = ["agy", "codex", "claude"];
 
@@ -17,20 +22,7 @@ export const CATEGORY_ORDER = [
   "external_wait",
 ];
 
-export const CATEGORY_META = {
-  decision: { id: "decision", label: "Décisions prêtes", actionable: true },
-  human_action: {
-    id: "human_action",
-    label: "Actions humaines",
-    actionable: true,
-  },
-  validation: { id: "validation", label: "Validations", actionable: true },
-  external_wait: {
-    id: "external_wait",
-    label: "Attentes externes",
-    actionable: false,
-  },
-};
+export const CATEGORY_META = getCategoryMeta(DEFAULT_LOCALE);
 
 export const DELIVERY_RANK = {
   none: 0,
@@ -71,7 +63,7 @@ export function shortKeyFromWorkId(workId) {
   const linearMatch = LINEAR_RE.exec(value);
   if (linearMatch) return linearMatch[1];
   const arbMatch = ARBITRATE_RE.exec(value);
-  if (arbMatch) return `Arbitrage ${shortRepo(arbMatch[1])}`;
+  if (arbMatch) return `Arbitrate ${shortRepo(arbMatch[1])}`;
   const colon = value.indexOf(":");
   return colon >= 0 ? value.slice(colon + 1) : value;
 }
@@ -124,8 +116,8 @@ export function shortSha(sha) {
   return typeof sha === "string" && sha.length >= 7 ? sha.slice(0, 7) : "—";
 }
 
-export function formatAge(iso, nowMs) {
-  if (!iso) return "jamais";
+export function formatAge(iso, nowMs, locale = DEFAULT_LOCALE) {
+  if (!iso) return msg(locale, "age.never");
   const parsed = Date.parse(iso);
   if (!Number.isFinite(parsed)) return "—";
   const diffSec = Math.max(0, Math.floor((nowMs - parsed) / 1000));
@@ -134,7 +126,7 @@ export function formatAge(iso, nowMs) {
   if (diffMin < 60) return `${diffMin} min`;
   const diffH = Math.floor(diffMin / 60);
   if (diffH < 24) return `${diffH} h ${diffMin % 60} m`;
-  return `${Math.floor(diffH / 24)} j`;
+  return msg(locale, "age.days", { n: Math.floor(diffH / 24) });
 }
 
 export function cleanText(value) {
@@ -224,7 +216,7 @@ export function isRedundantRunBody(item) {
   return detail.length === 0 || cleanText(item?.title).includes(detail);
 }
 
-export function parseState(text) {
+export function parseState(text, locale = DEFAULT_LOCALE) {
   if (text === null || text === undefined)
     return { kind: "missing", state: null, error: null };
   try {
@@ -233,7 +225,7 @@ export function parseState(text) {
       return {
         kind: "invalid",
         state: null,
-        error: "Version de state.json non prise en charge",
+        error: msg(locale, "state.unsupportedVersion"),
       };
     }
     return { kind: "ready", state: data, error: null };
@@ -328,9 +320,10 @@ export function buildPendingStopEntry({
   };
 }
 
-export function formatUndoBannerMessage(pendingUndo) {
-  const subject = pendingUndo?.targetLabel || "Travail";
-  return `${subject} marqué comme abandonné (non remis dans la file).`;
+export function formatUndoBannerMessage(pendingUndo, locale = DEFAULT_LOCALE) {
+  const subject =
+    pendingUndo?.targetLabel || msg(locale, "undo.defaultSubject");
+  return msg(locale, "undo.bannerMessage", { subject });
 }
 
 export function shouldRestoreOnUndo(staged) {
@@ -447,20 +440,22 @@ export function isReviewActionable(review) {
   return !review.verdict || review.verdict.sha !== review.head_sha;
 }
 
-export function prFixReasons(pr) {
+export function prFixReasons(pr, locale = DEFAULT_LOCALE) {
   if (!pr || typeof pr !== "object") return [];
   const reasons = [];
-  if (pr.mergeable === "conflicting") reasons.push("Conflit");
+  if (pr.mergeable === "conflicting") reasons.push(msg(locale, "fix.conflict"));
   if (pr.codex_review === "findings") reasons.push("Codex");
   const unresolved =
     typeof pr.unresolved_threads === "number" &&
     Number.isFinite(pr.unresolved_threads)
       ? Math.max(0, Math.floor(pr.unresolved_threads))
       : 0;
-  if (unresolved > 0) reasons.push(`${unresolved} comm.`);
+  if (unresolved > 0)
+    reasons.push(msg(locale, "fix.comments", { count: unresolved }));
   if (pr.ci === "fail") reasons.push("CI ✕");
   const decision = pr.review_decision ?? pr.review;
-  if (decision === "changes-needed") reasons.push("Corrections demandées");
+  if (decision === "changes-needed")
+    reasons.push(msg(locale, "fix.changesRequested"));
   return reasons;
 }
 
@@ -468,10 +463,10 @@ export function isPrFixable(pr) {
   return prFixReasons(pr).length > 0;
 }
 
-export function formatFixSummaryForPrompt(pr) {
-  const reasons = prFixReasons(pr);
+export function formatFixSummaryForPrompt(pr, locale = DEFAULT_LOCALE) {
+  const reasons = prFixReasons(pr, locale);
   if (reasons.length > 0) return reasons.join(" · ");
-  return pr?.ci ?? "voir la forge";
+  return pr?.ci ?? msg(locale, "fix.seeForge");
 }
 
 export function findLinkedTicketForPr(state, prWorkId) {
@@ -552,88 +547,143 @@ export function findActiveRun(vm, workIds, runId = null) {
   );
 }
 
-export function launchBlockReason(vm, spec) {
-  if (!vm) return "État indisponible";
-  if (!spec || typeof spec !== "object") return "Cible indisponible";
+export function launchBlockReason(
+  vm,
+  spec,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  if (!vm) return msg(locale, "block.stateUnavailable");
+  if (!spec || typeof spec !== "object")
+    return msg(locale, "block.targetUnavailable");
   const { repo, sourceKind, blockedBy, activeRun } = spec;
-  if (!repo || !sourceKind) return "Cible incomplète";
+  if (!repo || !sourceKind) return msg(locale, "block.targetIncomplete");
   if (!Array.isArray(blockedBy) || activeRun === undefined) {
-    return "Prérequis de lancement non vérifiés";
+    return msg(locale, "block.launchPrereqsUnverified");
   }
-  if (vm.stale) return "État obsolète (> 15 min)";
-  if (vm.hcDown) return "Herdr Core indisponible";
-  if (isSourceDown(vm.state, repo, sourceKind)) return "Source en erreur";
-  if (blockedBy.length > 0) return `Dépendance ouverte (${blockedBy.length})`;
+  if (vm.stale) return msg(locale, "block.stateStale");
+  if (vm.hcDown) return msg(locale, "block.hcUnavailable");
+  if (isSourceDown(vm.state, repo, sourceKind))
+    return msg(locale, "block.sourceError");
+  if (blockedBy.length > 0)
+    return msg(locale, "block.openDependency", { count: blockedBy.length });
   if (isRunActive(activeRun, vm.liveIds, !vm.hcDown)) {
-    return "Déjà en cours";
+    return msg(locale, "block.alreadyRunning");
   }
   const cap = vm.state.capacity;
   if ((cap?.active ?? 0) >= (cap?.max_active ?? 0)) {
-    return `Cap ce Mac atteint (${cap?.active ?? 0}/${cap?.max_active ?? 0})`;
+    return msg(locale, "block.machineCapReached", {
+      active: cap?.active ?? 0,
+      max: cap?.max_active ?? 0,
+    });
   }
   const repoCap = cap?.repos?.[repo];
   if (repoCap && repoCap.active >= repoCap.max_active) {
-    return `Cap ${shortRepo(repo)} atteint (${repoCap.active}/${repoCap.max_active})`;
+    return msg(locale, "block.repoCapReached", {
+      active: repoCap.active,
+      max: repoCap.max_active,
+      repo: shortRepo(repo),
+    });
   }
   return null;
 }
 
-export function ticketLaunchBlockReason(vm, ticket) {
-  if (!ticket) return "Ticket introuvable";
-  return launchBlockReason(vm, {
-    repo: ticket.repo,
-    sourceKind: "tracker",
-    blockedBy: ticket.blocked_by,
-    activeRun: findActiveRun(vm, [ticket.work_id], ticket.run_id),
-  });
+export function ticketLaunchBlockReason(
+  vm,
+  ticket,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  if (!ticket) return msg(locale, "block.ticketNotFound");
+  return launchBlockReason(
+    vm,
+    {
+      repo: ticket.repo,
+      sourceKind: "tracker",
+      blockedBy: ticket.blocked_by,
+      activeRun: findActiveRun(vm, [ticket.work_id], ticket.run_id),
+    },
+    locale,
+  );
 }
 
-export function fixLaunchBlockReason(vm, ticket) {
-  if (!ticket?.pr) return "PR à corriger introuvable";
+export function fixLaunchBlockReason(
+  vm,
+  ticket,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  if (!ticket?.pr) return msg(locale, "block.prToFixNotFound");
   const prWorkId = prWorkIdForTicket(ticket);
-  if (!prWorkId || !ticket.pr.head_sha) return "PR incomplète";
+  if (!prWorkId || !ticket.pr.head_sha)
+    return msg(locale, "block.prIncomplete");
   const linkedMyPr = findLinkedMyPrForTicket(vm?.state, ticket);
-  return launchBlockReason(vm, {
-    repo: ticket.repo,
-    sourceKind: "forge",
-    blockedBy: [],
-    activeRun: findActiveRun(
-      vm,
-      [prWorkId, ticket.work_id],
-      linkedMyPr?.run_id ?? ticket.run_id,
-    ),
-  });
+  return launchBlockReason(
+    vm,
+    {
+      repo: ticket.repo,
+      sourceKind: "forge",
+      blockedBy: [],
+      activeRun: findActiveRun(
+        vm,
+        [prWorkId, ticket.work_id],
+        linkedMyPr?.run_id ?? ticket.run_id,
+      ),
+    },
+    locale,
+  );
 }
 
-export function myPrFixLaunchBlockReason(vm, pr) {
-  if (!pr) return "PR à corriger introuvable";
-  if (!pr.work_id || !pr.head_sha) return "PR incomplète";
+export function myPrFixLaunchBlockReason(
+  vm,
+  pr,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  if (!pr) return msg(locale, "block.prToFixNotFound");
+  if (!pr.work_id || !pr.head_sha) return msg(locale, "block.prIncomplete");
   const linkedTicket = findLinkedTicketForPr(vm?.state, pr.work_id);
-  return launchBlockReason(vm, {
-    repo: pr.repo,
-    sourceKind: "forge",
-    blockedBy: [],
-    activeRun: findActiveRun(
-      vm,
-      [pr.work_id, linkedTicket?.work_id],
-      pr.run_id ?? linkedTicket?.run_id ?? null,
-    ),
-  });
+  return launchBlockReason(
+    vm,
+    {
+      repo: pr.repo,
+      sourceKind: "forge",
+      blockedBy: [],
+      activeRun: findActiveRun(
+        vm,
+        [pr.work_id, linkedTicket?.work_id],
+        pr.run_id ?? linkedTicket?.run_id ?? null,
+      ),
+    },
+    locale,
+  );
 }
 
-export function reviewLaunchBlockReason(vm, review) {
-  if (!review) return "PR introuvable";
-  return launchBlockReason(vm, {
-    repo: review.repo,
-    sourceKind: "forge",
-    blockedBy: [],
-    activeRun: findActiveRun(vm, [review.work_id], review.run_id),
-  });
+export function reviewLaunchBlockReason(
+  vm,
+  review,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  if (!review) return msg(locale, "block.prNotFound");
+  return launchBlockReason(
+    vm,
+    {
+      repo: review.repo,
+      sourceKind: "forge",
+      blockedBy: [],
+      activeRun: findActiveRun(vm, [review.work_id], review.run_id),
+    },
+    locale,
+  );
 }
 
-export function resolveQueueLaunch(vm, entry) {
+export function resolveQueueLaunch(
+  vm,
+  entry,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
   if (!vm || !entry)
-    return { kind: null, target: null, blockReason: "Cible introuvable" };
+    return {
+      kind: null,
+      target: null,
+      blockReason: msg(locale, "block.targetNotFound"),
+    };
   if (entry.kind === "ticket") {
     const ticket =
       (vm.state.tickets ?? []).find((item) => item.work_id === entry.work_id) ??
@@ -642,12 +692,12 @@ export function resolveQueueLaunch(vm, entry) {
       return {
         kind: "ticket",
         target: null,
-        blockReason: "Ticket introuvable",
+        blockReason: msg(locale, "block.ticketNotFound"),
       };
     return {
       kind: "ticket",
       target: ticket,
-      blockReason: ticketLaunchBlockReason(vm, ticket),
+      blockReason: ticketLaunchBlockReason(vm, ticket, locale),
     };
   }
   if (entry.kind === "review") {
@@ -655,11 +705,15 @@ export function resolveQueueLaunch(vm, entry) {
       (vm.state.reviews ?? []).find((item) => item.work_id === entry.work_id) ??
       null;
     if (!review)
-      return { kind: "review", target: null, blockReason: "PR introuvable" };
+      return {
+        kind: "review",
+        target: null,
+        blockReason: msg(locale, "block.prNotFound"),
+      };
     return {
       kind: "review",
       target: review,
-      blockReason: reviewLaunchBlockReason(vm, review),
+      blockReason: reviewLaunchBlockReason(vm, review, locale),
     };
   }
   if (entry.kind === "fix") {
@@ -672,7 +726,7 @@ export function resolveQueueLaunch(vm, entry) {
         kind: "fix",
         targetKind: "pr",
         target: myPr,
-        blockReason: myPrFixLaunchBlockReason(vm, myPr),
+        blockReason: myPrFixLaunchBlockReason(vm, myPr, locale),
       };
     const ticket =
       (vm.state.tickets ?? []).find(
@@ -684,39 +738,47 @@ export function resolveQueueLaunch(vm, entry) {
       return {
         kind: "fix",
         target: null,
-        blockReason: "PR à corriger introuvable",
+        blockReason: msg(locale, "block.prToFixNotFound"),
       };
     return {
       kind: "fix",
       targetKind: "ticket",
       target: ticket,
-      blockReason: fixLaunchBlockReason(vm, ticket),
+      blockReason: fixLaunchBlockReason(vm, ticket, locale),
     };
   }
-  return { kind: null, target: null, blockReason: "Type de cible inconnu" };
+  return {
+    kind: null,
+    target: null,
+    blockReason: msg(locale, "block.unknownTargetKind"),
+  };
 }
 
-export function drawerLaunchBlockReason(vm, drawer) {
+export function drawerLaunchBlockReason(
+  vm,
+  drawer,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
   if (!drawer) return null;
-  if (!vm) return "État indisponible";
+  if (!vm) return msg(locale, "block.stateUnavailable");
   if (drawer.kind === "ticket") {
     const ticket =
       (vm.state.tickets ?? []).find((item) => item.work_id === drawer.workId) ??
       null;
-    return ticketLaunchBlockReason(vm, ticket);
+    return ticketLaunchBlockReason(vm, ticket, locale);
   }
   if (drawer.kind === "review") {
     const review =
       (vm.state.reviews ?? []).find((item) => item.work_id === drawer.workId) ??
       null;
-    return reviewLaunchBlockReason(vm, review);
+    return reviewLaunchBlockReason(vm, review, locale);
   }
   if (drawer.kind === "fix") {
     const myPr =
       (vm.state.my_pull_requests ?? []).find(
         (item) => item.work_id === drawer.workId,
       ) ?? null;
-    if (myPr) return myPrFixLaunchBlockReason(vm, myPr);
+    if (myPr) return myPrFixLaunchBlockReason(vm, myPr, locale);
     const ticket =
       (vm.state.tickets ?? []).find(
         (item) =>
@@ -724,12 +786,17 @@ export function drawerLaunchBlockReason(vm, drawer) {
           (prWorkIdForTicket(item) === drawer.workId ||
             item.work_id === drawer.sourceWorkId),
       ) ?? null;
-    return fixLaunchBlockReason(vm, ticket);
+    return fixLaunchBlockReason(vm, ticket, locale);
   }
-  return "Type de cible inconnu";
+  return msg(locale, "block.unknownTargetKind");
 }
 
-export function defaultProductConfirmNote(item, action, optionKey) {
+export function defaultProductConfirmNote(
+  item,
+  action,
+  optionKey,
+  locale = DEFAULT_LOCALE,
+) {
   if (action !== "decide") return "";
   const proposal = item?.proposal;
   const suggested =
@@ -740,17 +807,19 @@ export function defaultProductConfirmNote(item, action, optionKey) {
     suggested.trim().length > 0 &&
     (proposal.option_key ? optionKey === proposal.option_key : !optionKey);
   if (proposalMatchesOption) return suggested;
-  return optionKey ? `Option ${optionKey} retenue.` : "";
+  return optionKey
+    ? msg(locale, "product.optionSelected", { key: optionKey })
+    : "";
 }
 
 export function buildPromptPreview(templateText, kind, target) {
   const base =
     templateText ??
     (kind === "review"
-      ? "Relisez la pull request #{{pr.number}} du dépôt {{repo}} au commit `{{pr.head_sha}}`.\nTitre : {{pr.title}} ({{pr.url}})."
+      ? "Review pull request #{{pr.number}} in {{repo}} at commit `{{pr.head_sha}}`.\nTitle: {{pr.title}} ({{pr.url}})."
       : kind === "fix"
-        ? "Corrigez la pull request #{{pr.number}} du dépôt {{repo}} sur la branche {{branch}} (`{{pr.head_sha}}`).\nChecks : {{ci.failing_checks}}."
-        : "Implémentez {{ticket.key}} dans {{repo}} sur la branche {{branch}}.\nTitre : {{ticket.title}} ({{ticket.url}}).");
+        ? "Fix pull request #{{pr.number}} in {{repo}} on branch {{branch}} (`{{pr.head_sha}}`).\nChecks: {{ci.failing_checks}}."
+        : "Implement {{ticket.key}} in {{repo}} on branch {{branch}}.\nTitle: {{ticket.title}} ({{ticket.url}}).");
   const vars = {
     repo: target.repo ?? "",
     branch: target.branch ?? "auto",
@@ -761,7 +830,7 @@ export function buildPromptPreview(templateText, kind, target) {
     "pr.title": target.title ?? "",
     "pr.url": target.url ?? "",
     "pr.head_sha": target.head_sha ?? "",
-    "ci.failing_checks": target.failing_checks ?? "voir la forge",
+    "ci.failing_checks": target.failing_checks ?? "see forge",
     result_path: "~/.local/state/herdr-cockpit/runs/<run_id>.json",
     verdict_path: "~/.local/state/herdr-cockpit/verdicts/<run_id>.json",
   };
@@ -770,10 +839,10 @@ export function buildPromptPreview(templateText, kind, target) {
   );
 }
 
-export const DEFAULT_FULL_AUTO_BLOCKERS = [
-  "P0-1 : hc send --if-question <fp> absent de hc",
-  "P0-2 : profil arbitre isolé sans accès hc/git/inbox non prouvé",
-];
+export const DEFAULT_FULL_AUTO_BLOCKERS = formatFullAutoBlockers(
+  null,
+  DEFAULT_LOCALE,
+);
 
 export function hasDatedSource(option) {
   return Boolean(
@@ -823,23 +892,34 @@ export function isArbitrableItem(item, repo = null) {
   return item.origin === "product" || item.category === "decision";
 }
 
-export function closeActionBlockReason(vm, busyAction) {
-  if (vm?.hcDown) return "Herdr Core indisponible";
-  if (busyAction) return "Action en cours";
+export function closeActionBlockReason(
+  vm,
+  busyAction,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  if (vm?.hcDown) return msg(locale, "block.hcUnavailable");
+  if (busyAction) return msg(locale, "block.actionInProgress");
   return null;
 }
 
-export function arbitrateBlockReason(vm, repo) {
-  if (!vm) return "État indisponible";
-  if (vm.stale) return "État obsolète (> 15 min)";
-  if (vm.hcDown) return "Herdr Core indisponible";
-  if (!repo) return "Sélectionnez un dépôt";
+export function arbitrateBlockReason(
+  vm,
+  repo,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  if (!vm) return msg(locale, "block.stateUnavailable");
+  if (vm.stale) return msg(locale, "block.stateStale");
+  if (vm.hcDown) return msg(locale, "block.hcUnavailable");
+  if (!repo) return msg(locale, "block.selectRepo");
   const activeRepos = vm.state.arbitrator?.active_repos ?? [];
   if (activeRepos.includes(repo))
-    return `Arbitre déjà actif sur ${shortRepo(repo)}`;
+    return msg(locale, "block.arbitratorActive", { repo: shortRepo(repo) });
   const cap = vm.state.capacity;
   if ((cap?.active ?? 0) >= (cap?.max_active ?? 0)) {
-    return `Cap ce Mac atteint (${cap?.active ?? 0}/${cap?.max_active ?? 0})`;
+    return msg(locale, "block.machineCapReached", {
+      active: cap?.active ?? 0,
+      max: cap?.max_active ?? 0,
+    });
   }
   const hasArbitrable = vm.interventions.some((item) =>
     isArbitrableItem(item, repo),
@@ -852,9 +932,11 @@ export function arbitrateBlockReason(vm, repo) {
         CATEGORY_META[item.category]?.actionable,
     );
     if (hasNonArbitrableOpen) {
-      return `Seules des interventions non arbitrables par la CLI sont ouvertes pour ${shortRepo(repo)} (utiliser Répondre, Reprendre ou Clore)`;
+      return msg(locale, "block.onlyNonArbitrableOpen", {
+        repo: shortRepo(repo),
+      });
     }
-    return `Aucune demande arbitrable ouverte pour ${shortRepo(repo)}`;
+    return msg(locale, "block.noArbitrableOpen", { repo: shortRepo(repo) });
   }
   return null;
 }
@@ -864,8 +946,10 @@ export function buildViewModel(
   liveTerminals,
   nowMs,
   localDeliveries = {},
+  locale = DEFAULT_LOCALE,
 ) {
   if (!state) return null;
+  const lang = normalizeLocale(locale);
   const liveMap = new Map();
   for (const term of liveTerminals ?? []) {
     if (term && term.state !== "finished" && typeof term.address === "string") {
@@ -876,7 +960,7 @@ export function buildViewModel(
   const hcSource = state.sources?.hc ?? {
     ok: false,
     observed_at: null,
-    error: "hc inconnu",
+    error: msg(lang, "state.hcUnknown"),
   };
   const hcDown = hcSource.ok === false;
   const inboxSource = state.sources?.inbox ?? {
@@ -909,8 +993,11 @@ export function buildViewModel(
       termStatus === "error";
     const proposal = validProposalFor(item);
     const pruneFailure = pruneFailureInfo(item);
+    const localized = formatInterventionSummary(item, lang);
     return {
       ...item,
+      body: localized.body,
+      title: localized.title,
       delivery,
       proposal,
       pruneFailure,
@@ -1067,11 +1154,7 @@ export function buildViewModel(
 
   const arbitrator = {
     full_auto_available: Boolean(state.arbitrator?.full_auto_available),
-    full_auto_blockers:
-      Array.isArray(state.arbitrator?.full_auto_blockers) &&
-      state.arbitrator.full_auto_blockers.length > 0
-        ? state.arbitrator.full_auto_blockers
-        : DEFAULT_FULL_AUTO_BLOCKERS,
+    full_auto_blockers: formatFullAutoBlockers(state.arbitrator, lang),
     active_repos: Array.isArray(state.arbitrator?.active_repos)
       ? state.arbitrator.active_repos
       : [],
@@ -1084,9 +1167,10 @@ export function buildViewModel(
   ];
 
   return {
+    locale: lang,
     state,
     stale,
-    ageLabel: formatAge(state.generated_at, nowMs),
+    ageLabel: formatAge(state.generated_at, nowMs, lang),
     hcSource,
     hcDown,
     inboxSource,
