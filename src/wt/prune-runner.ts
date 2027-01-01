@@ -1,8 +1,9 @@
 import type { ConfirmedPr, PruneEntry } from "./prune.ts";
+import type { Envelope, PullRequestItem, Repo } from "../contracts.ts";
 import { openRegistry, openRegistryReadOnly } from "../registry.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
-import type { Repo } from "../contracts.ts";
+import type { PullRequestRef } from "../reviews/index.ts";
 import type { RepoConfig } from "../config.ts";
 import type { WorktreeRow } from "./prune-checks.ts";
 import { getPullRequest } from "../reviews/index.ts";
@@ -12,12 +13,24 @@ import { readRunResult } from "../tick/runs.ts";
 
 const PR_NUM_RE = /\/(?:pull|pull-requests)\/(?<num>[1-9][0-9]*)$/u;
 
+type PullRequestLookup = (
+  target: PullRequestRef,
+  io: Io,
+) => Promise<Envelope<PullRequestItem>>;
+
+interface PruneRunError {
+  readonly code: string;
+  readonly message: string;
+  readonly source: string;
+}
+
 interface PruneRunOptions {
   readonly registryPath: string;
   readonly stateDirectory: string;
   readonly lockPath: string;
   readonly dryRun: boolean;
   readonly io: Io;
+  readonly getPullRequest?: PullRequestLookup | undefined;
 }
 
 function prNumberFor(
@@ -50,10 +63,12 @@ async function resolveConfirmedPrs(
     config: RepoConfig;
     stateDirectory: string;
     dryRun: boolean;
+    getPullRequest?: PullRequestLookup | undefined;
   }>,
   io: Io,
 ): Promise<Map<string, ConfirmedPr>> {
   const { config, database, dryRun, repo, stateDirectory } = input;
+  const lookupPullRequest = input.getPullRequest ?? getPullRequest;
   const rows = database
     .query<WorktreeRow, [string]>(
       "SELECT canonical_path, repo, work_key, branch_or_sha, created_at, finished_at FROM worktrees WHERE repo = ?",
@@ -63,7 +78,7 @@ async function resolveConfirmedPrs(
   for (const row of rows) {
     const number = prNumberFor(database, row.work_key, stateDirectory);
     if (number !== null) {
-      const env = await getPullRequest({ config, number, repo }, io);
+      const env = await lookupPullRequest({ config, number, repo }, io);
       const [pr] = env.items;
       const finishedAt =
         pr === undefined ? null : pullRequestFinishedAt(pr, io.now());
@@ -93,6 +108,7 @@ async function pruneSingleRepo(
       config,
       database,
       dryRun: options.dryRun,
+      getPullRequest: options.getPullRequest,
       repo,
       stateDirectory: options.stateDirectory,
     },
@@ -112,16 +128,39 @@ async function pruneSingleRepo(
   );
 }
 
+async function pruneTargetSafely(
+  repo: Repo,
+  config: RepoConfig,
+  context: Readonly<{ database: Database; options: PruneRunOptions }>,
+): Promise<{
+  readonly items: readonly PruneEntry[];
+  readonly errors: readonly PruneRunError[];
+}> {
+  try {
+    const entries = await pruneSingleRepo(repo, config, context);
+    const errors: PruneRunError[] = entries
+      .filter((entry) => entry.action === "failed")
+      .map((entry) => ({
+        code: "source",
+        message: `${entry.path}: ${entry.reason}`,
+        source: `wt:${repo}`,
+      }));
+    return { errors, items: entries };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      errors: [{ code: "source", message, source: `wt:${repo}` }],
+      items: [],
+    };
+  }
+}
+
 async function runPruneForTargets(
   targets: readonly (readonly [Repo, RepoConfig])[],
   options: PruneRunOptions,
 ): Promise<{
   readonly items: readonly PruneEntry[];
-  readonly errors: readonly {
-    readonly code: string;
-    readonly message: string;
-    readonly source: string;
-  }[];
+  readonly errors: readonly PruneRunError[];
 }> {
   const database = options.dryRun
     ? openRegistryReadOnly(options.registryPath)
@@ -130,23 +169,15 @@ async function runPruneForTargets(
     return { errors: [], items: [] };
   }
   const items: PruneEntry[] = [];
-  const errors: { code: string; message: string; source: string }[] = [];
+  const errors: PruneRunError[] = [];
   try {
     for (const [repo, config] of targets) {
-      const entries = await pruneSingleRepo(repo, config, {
+      const result = await pruneTargetSafely(repo, config, {
         database,
         options,
       });
-      items.push(...entries);
-      for (const entry of entries) {
-        if (entry.action === "failed") {
-          errors.push({
-            code: "source",
-            message: `${entry.path}: ${entry.reason}`,
-            source: `wt:${repo}`,
-          });
-        }
-      }
+      items.push(...result.items);
+      errors.push(...result.errors);
     }
   } finally {
     database.close();
@@ -154,4 +185,5 @@ async function runPruneForTargets(
   return { errors, items };
 }
 
+export type { PruneRunError, PruneRunOptions, PullRequestLookup };
 export { resolveConfirmedPrs, runPruneForTargets };

@@ -637,7 +637,7 @@ describe("intervention audit logging (#26)", () => {
         fingerprint: "cafebabe00000030",
         harness_fingerprint: null,
         run_id: runId,
-        state: "interrupted",
+        state: "abandoned",
         terminal_id: "t30",
         work_id: work,
       },

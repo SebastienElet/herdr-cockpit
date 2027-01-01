@@ -2,7 +2,7 @@ import {
   BLOCKED_STATUS_LIST,
   type BlockedStatus,
   hashFingerprint,
-} from "./interventions.ts";
+} from "./prune-interventions.ts";
 import { type Environment, expandHome } from "../paths.ts";
 import type { Repo, WorkId } from "../contracts.ts";
 import type { RunRow, State, StateIntervention } from "./types.ts";
@@ -47,7 +47,7 @@ type InterventionAuditInput =
     })
   | (InterventionAuditBase & {
       readonly event: "intervention_interrupted";
-      readonly state: "interrupted";
+      readonly state: "abandoned" | "closed" | null;
     })
   | (InterventionAuditBase & {
       readonly event: "intervention_resumed";
@@ -149,6 +149,18 @@ function buildDetail(
     };
   }
   return { ...common, state: input.state };
+}
+
+function runAuditMeta(run: RunRow | null): Readonly<{
+  repo: RunRow["repo"] | null;
+  runId: string | null;
+  workId: RunRow["work_id"] | null;
+}> {
+  return {
+    repo: run?.repo ?? null,
+    runId: run?.run_id ?? null,
+    workId: run?.work_id ?? null,
+  };
 }
 
 function appendInterventionAudit(
@@ -282,4 +294,5 @@ export {
   detectResumedInterventions,
   readHarnessFingerprint,
   recordResumedInterventions,
+  runAuditMeta,
 };

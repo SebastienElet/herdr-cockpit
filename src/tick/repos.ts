@@ -16,11 +16,12 @@ import { parseSha, parseTimestamp } from "../contracts.ts";
 import type { Candidate } from "./plan.ts";
 
 const MAX_ERROR_LENGTH = 500;
-const ACTIVE_RUN_STATES = new Set([
+const NON_QUEUEABLE_RUN_STATES = new Set([
   "reserved",
   "launching",
   "active",
   "uncertain",
+  "abandoned",
 ]);
 
 interface Resolved<Item> {
@@ -173,13 +174,13 @@ function candidates(
   projections: readonly RepoProjection[],
   runs: ReadonlyMap<string, RunRow>,
 ): Candidate[] {
-  const idle = (workId: string): boolean =>
-    !ACTIVE_RUN_STATES.has(runs.get(workId)?.state ?? "");
+  const queueable = (workId: string): boolean =>
+    !NON_QUEUEABLE_RUN_STATES.has(runs.get(workId)?.state ?? "");
   return projections.flatMap(({ reviews, tickets }) => [
     ...tickets.items
       .filter(
         (item) =>
-          item.state === "ready" && item.pr === null && idle(item.work_id),
+          item.state === "ready" && item.pr === null && queueable(item.work_id),
       )
       .map((item) => candidate(item, "ticket", tickets.status.ok)),
     ...reviews.items
@@ -187,7 +188,7 @@ function candidates(
         (item) =>
           !item.is_draft &&
           item.verdict?.sha !== item.head_sha &&
-          idle(item.work_id),
+          queueable(item.work_id),
       )
       .map((item) => candidate(item, "review", reviews.status.ok)),
   ]);
