@@ -1,7 +1,9 @@
 import {
   buildSidebarViewModel,
   isSidebarMode,
+  matchesOtherSpaceQuery,
   normalizeSearchText,
+  resolveOtherSpaceClickAction,
   resolveWorkItemClickAction,
 } from "../../mods/cockpit/unified-sidebar-model.js";
 import { describe, expect, test } from "bun:test";
@@ -820,5 +822,313 @@ describe("unified sidebar view model", () => {
             ?.mode === "sidebar",
       ),
     ).toBe(true);
+  });
+
+  test("groups untracked spaces in collapsed Other spaces / Autres espaces by default and toggles open/closed", () => {
+    const fixture = buildV21FixtureInput();
+    const extraSpaces = [
+      ...fixture.spaces,
+      makeSpace({
+        branch: "main",
+        folder: "/Users/tester/Code/herdr-search",
+        id: "sp-herdr-search",
+        index: 6,
+        name: "herdr-search",
+      }),
+      makeSpace({
+        branch: "feat/index",
+        folder: "/Users/tester/Code/pollen",
+        id: "sp-pollen-root",
+        index: 7,
+        name: "pollen",
+      }),
+      makeSpace({
+        branch: null,
+        folder: "/Users/tester/Code/assertledger",
+        id: "sp-assertledger",
+        index: 8,
+        name: "assertledger",
+      }),
+      makeSpace({
+        branch: "main",
+        folder: "/Users/tester/Code/notes",
+        id: "sp-notes",
+        index: 9,
+        machine: "devbox",
+        name: "notes",
+      }),
+    ];
+
+    const collapsedFr = buildSidebarViewModel({
+      ...fixture,
+      focused: { pane: "p-46", space: "sp-46", terminal: "t-46" },
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      spaces: extraSpaces,
+    });
+
+    expect(collapsedFr.otherSpaces).toMatchObject({
+      arrow: "▸",
+      colorToken: "muted",
+      count: 5,
+      expanded: false,
+      heading: "Autres espaces (5)",
+      label: "Autres espaces",
+      summary: "dotfiles · herdr-search, pollen, assertledger…",
+      toggleable: true,
+      totalCount: 5,
+      visible: true,
+    });
+    expect(collapsedFr.otherSpaces.rows.map((row) => row.name)).toEqual([
+      "dotfiles",
+      "herdr-search",
+      "pollen",
+      "assertledger",
+      "notes",
+    ]);
+
+    const expandedEn = buildSidebarViewModel({
+      ...fixture,
+      agents: fixture.agents.map((agent) => ({ ...agent, focused: false })),
+      focused: { pane: null, space: "sp-herdr-search", terminal: null },
+      locale: "en",
+      nowMs: NOW_MS,
+      otherSpacesExpanded: true,
+      parsedKind: "ready",
+      spaces: extraSpaces.map((space) => ({
+        ...space,
+        active: space.id === "sp-herdr-search",
+      })),
+    });
+
+    expect(expandedEn.otherSpaces).toMatchObject({
+      arrow: "▾",
+      colorToken: "muted",
+      count: 5,
+      expanded: true,
+      heading: "Other spaces (5)",
+      label: "Other spaces",
+      toggleable: true,
+      visible: true,
+    });
+    expect(expandedEn.activeItemId).toBeNull();
+    expect(expandedEn.otherSpaces.rows[1]).toMatchObject({
+      active: true,
+      backgroundToken: "selected",
+      clickAction: { args: { id: "sp-herdr-search" }, command: "space.select" },
+      clickable: true,
+      colorToken: "muted",
+      detailText: "main",
+      id: "sp-herdr-search",
+      name: "herdr-search",
+      spaceId: "sp-herdr-search",
+    });
+    expect(expandedEn.otherSpaces.rows[4]).toMatchObject({
+      active: false,
+      backgroundToken: null,
+      detailText: "devbox · main",
+      id: "sp-notes",
+      name: "notes",
+    });
+    expect(resolveOtherSpaceClickAction({ id: "sp-assertledger" })).toEqual({
+      args: { id: "sp-assertledger" },
+      command: "space.select",
+    });
+    expect(resolveOtherSpaceClickAction({ id: "" })).toBeNull();
+
+    const recollapsed = buildSidebarViewModel({
+      ...fixture,
+      locale: "fr",
+      nowMs: NOW_MS,
+      otherSpacesExpanded: false,
+      parsedKind: "ready",
+      spaces: extraSpaces,
+    });
+    expect(recollapsed.otherSpaces.expanded).toBe(false);
+    expect(recollapsed.otherSpaces.arrow).toBe("▸");
+  });
+
+  test("finds untracked spaces in search, auto-expands matches, and avoids matching home path prefixes", () => {
+    const fixture = buildV21FixtureInput();
+    const extraSpaces = [
+      ...fixture.spaces,
+      makeSpace({
+        branch: "main",
+        folder: "/Users/tester/Code/herdr-search",
+        id: "sp-herdr-search",
+        index: 6,
+        name: "herdr-search",
+      }),
+      makeSpace({
+        branch: "feat/résumé",
+        folder: "/Users/tester/Code/brain",
+        id: "sp-notes",
+        index: 7,
+        machine: "studio",
+        name: "Idées",
+      }),
+    ];
+
+    const byNameOnly = buildSidebarViewModel({
+      ...fixture,
+      locale: "fr",
+      nowMs: NOW_MS,
+      otherSpacesExpanded: false,
+      parsedKind: "ready",
+      query: "herdr-search",
+      spaces: extraSpaces,
+    });
+    expect(byNameOnly.isFiltered).toBe(true);
+    expect(byNameOnly.visibleGroups).toEqual([]);
+    expect(byNameOnly.emptyKind).toBe("none");
+    expect(byNameOnly.otherSpaces).toMatchObject({
+      arrow: "▾",
+      count: 1,
+      expanded: true,
+      heading: "Autres espaces (1)",
+      toggleable: false,
+      totalCount: 3,
+      visible: true,
+    });
+    expect(byNameOnly.otherSpaces.rows[0]).toMatchObject({
+      clickAction: { args: { id: "sp-herdr-search" }, command: "space.select" },
+      id: "sp-herdr-search",
+      name: "herdr-search",
+    });
+
+    const byAccentAndFolder = buildSidebarViewModel({
+      ...fixture,
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      query: "idees brain",
+      spaces: extraSpaces,
+    });
+    expect(byAccentAndFolder.emptyKind).toBe("none");
+    expect(byAccentAndFolder.otherSpaces.rows.map((row) => row.id)).toEqual([
+      "sp-notes",
+    ]);
+
+    expect(
+      matchesOtherSpaceQuery(
+        {
+          branch: "main",
+          folder: "/Users/tester/Code/dotfiles",
+          name: "dotfiles",
+        },
+        "tester",
+      ),
+    ).toBe(false);
+
+    const byPrefix = buildSidebarViewModel({
+      ...fixture,
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      query: "tester",
+      spaces: extraSpaces,
+    });
+    expect(byPrefix.emptyKind).toBe("no_matches");
+    expect(byPrefix.otherSpaces.visible).toBe(false);
+
+    const cleared = buildSidebarViewModel({
+      ...fixture,
+      locale: "fr",
+      nowMs: NOW_MS,
+      otherSpacesExpanded: false,
+      parsedKind: "ready",
+      query: "",
+      spaces: extraSpaces,
+    });
+    expect(cleared.otherSpaces.expanded).toBe(false);
+    expect(cleared.otherSpaces.count).toBe(3);
+  });
+
+  test("moves an untracked space into Waiting for you / T'attend when it starts waiting and keeps every space accessible", () => {
+    const baseSpaces = [
+      makeSpace({
+        folder: "/Users/tester/Code/dotfiles",
+        id: "sp-dotfiles",
+        index: 0,
+        name: "dotfiles",
+        status: null,
+      }),
+      makeSpace({
+        folder: "/Users/tester/Code/herdr-search",
+        id: "sp-search",
+        index: 1,
+        name: "herdr-search",
+        status: "blocked",
+      }),
+      makeSpace({
+        folder: "/Users/tester/Code/assertledger",
+        id: "sp-assertledger",
+        index: 2,
+        name: "assertledger",
+        status: null,
+      }),
+    ];
+
+    const vm = buildSidebarViewModel({
+      agents: [],
+      locale: "fr",
+      nowMs: NOW_MS,
+      parsedKind: "missing",
+      spaces: baseSpaces,
+      state: null,
+      terminals: [],
+    });
+
+    expect(vm.visibleGroups.map((group) => group.heading)).toEqual([
+      "T'attend (1)",
+    ]);
+    expect(vm.visibleGroups[0]?.rows[0]).toMatchObject({
+      attention: true,
+      clickAction: { args: { id: "sp-search" }, command: "space.select" },
+      colorToken: "blocked",
+      spaceId: "sp-search",
+      title: "herdr-search",
+    });
+    expect(vm.otherSpaces.rows.map((row) => row.spaceId)).toEqual([
+      "sp-dotfiles",
+      "sp-assertledger",
+    ]);
+
+    const reachableSpaceIds = new Set([
+      ...vm.orderedRows
+        .filter((row) => row.clickable && row.spaceId !== null)
+        .map((row) => row.spaceId),
+      ...vm.otherSpaces.rows
+        .filter((row) => row.clickable)
+        .map((row) => row.spaceId),
+    ]);
+    for (const space of baseSpaces) {
+      expect(reachableSpaceIds.has(String(space.id))).toBe(true);
+    }
+
+    const noWorkVm = buildSidebarViewModel({
+      agents: [],
+      locale: "en",
+      nowMs: NOW_MS,
+      parsedKind: "ready",
+      spaces: [
+        makeSpace({
+          folder: "/Users/tester/Code/dotfiles",
+          id: "sp-dotfiles",
+          index: 0,
+          name: "dotfiles",
+        }),
+      ],
+      state: makeBaseState(),
+      terminals: [],
+    });
+    expect(noWorkVm.emptyKind).toBe("empty");
+    expect(noWorkVm.otherSpaces.visible).toBe(true);
+    expect(noWorkVm.otherSpaces.expanded).toBe(false);
+    expect(noWorkVm.otherSpaces.rows[0]?.clickAction).toEqual({
+      args: { id: "sp-dotfiles" },
+      command: "space.select",
+    });
   });
 });

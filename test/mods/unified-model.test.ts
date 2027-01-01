@@ -1471,4 +1471,122 @@ describe("unified work-item data model", () => {
       terminalId: "t-fix-102",
     });
   });
+
+  test("promotes waiting untracked spaces to waiting and never drops any Herdr space", () => {
+    const spaces = [
+      makeSpace({
+        folder: "/Users/tester/Code/dotfiles",
+        id: "sp-dotfiles",
+        index: 0,
+        name: "dotfiles",
+        status: null,
+      }),
+      makeSpace({
+        folder: "/Users/tester/Code/pollen",
+        id: "sp-pollen",
+        index: 1,
+        name: "pollen",
+        status: "blocked",
+        tabs: [
+          {
+            active: true,
+            changed_at: Date.parse("2026-12-31T22:25:00Z"),
+            id: "tab-pollen",
+            index: 1,
+            name: "1",
+            panes: 1,
+            settled: false,
+            settled_at: null,
+            status: "blocked",
+            working_since: null,
+            zoomed: false,
+          },
+        ],
+      }),
+      makeSpace({
+        folder: "/Users/tester/Code/assertledger",
+        id: "sp-assert",
+        index: 2,
+        name: "assertledger",
+        status: null,
+      }),
+      makeSpace({
+        folder: "/Users/tester/Code/herdr-search",
+        id: "sp-search",
+        index: 3,
+        name: "herdr-search",
+        status: null,
+      }),
+    ];
+
+    const state = makeBaseState({
+      interventions: [
+        {
+          body: "Confirm deployment target",
+          category: "human_action",
+          delivery: "pending",
+          fingerprint: "fp-assert-1",
+          observed_at: "2026-12-31T22:26:00Z",
+          origin: "agent",
+          repo: "SebastienElet/assertledger",
+          terminal_id: "t-assert",
+          title: "Confirm target",
+        },
+      ],
+    });
+
+    const terminals = [
+      {
+        address: "t-assert",
+        cwd: "/Users/tester/Code/assertledger",
+        labels: { "herdr.space": "sp-assert" },
+        state: "running",
+        status: "blocked",
+      },
+      {
+        address: "t-search",
+        cwd: "/Users/tester/Code/herdr-search",
+        labels: { "herdr.space": "sp-search" },
+        state: "running",
+        status: "blocked",
+      },
+    ];
+
+    const model = buildUnifiedWorkModel({
+      agents: [],
+      locale: "fr",
+      nowMs: NOW_MS,
+      spaces,
+      state,
+      terminals,
+    });
+
+    expect(model.byGroup.waiting.map((item) => item.spaceId)).toEqual([
+      "sp-pollen",
+      "sp-assert",
+      "sp-search",
+    ]);
+    expect(model.byGroup.waiting[0]).toMatchObject({
+      ageLabel: "6 min",
+      group: "waiting",
+      spaceId: "sp-pollen",
+      status: "T'attend",
+      terminalId: null,
+      title: "pollen",
+    });
+    expect(model.byGroup.waiting[2]).toMatchObject({
+      spaceId: "sp-search",
+      terminalId: "t-search",
+      title: "herdr-search",
+    });
+    expect(idsOf(model.otherSpaces.items)).toEqual(["sp-dotfiles"]);
+
+    const coveredIds = new Set([
+      ...model.items.map((item) => item.spaceId).filter(Boolean),
+      ...model.otherSpaces.items.map((space) => space.id),
+    ]);
+    expect(coveredIds).toEqual(
+      new Set(["sp-dotfiles", "sp-pollen", "sp-assert", "sp-search"]),
+    );
+  });
 });

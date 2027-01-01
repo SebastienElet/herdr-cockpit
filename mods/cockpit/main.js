@@ -136,6 +136,7 @@ export default class Cockpit extends View {
     this.locale = this.explicitLocale ?? detectRuntimeLocale();
     this.sidebarMode = isSidebarMode(modProps);
     this.sidebarPreview = Boolean(modProps?.preview || modProps?.overlay);
+    this.otherSpacesExpanded = false;
     this.searchFocused = false;
     this.searchInput = this.sidebarMode ? this.createSearchInput("") : null;
     this.replyInput = this.sidebarMode ? null : this.createReplyInput("");
@@ -1515,6 +1516,7 @@ export default class Cockpit extends View {
       localDeliveries: this.localDeliveries,
       locale: this.locale,
       nowMs,
+      otherSpacesExpanded: this.otherSpacesExpanded,
       parseError: this.parsed.error,
       parsedKind: this.parsed.kind,
       pendingStops: [this.pendingUndo, ...this.finalizingStops],
@@ -1532,7 +1534,9 @@ export default class Cockpit extends View {
 
   submitSidebarSearch(cx) {
     const sidebarVm = this.currentSidebarViewModel(Date.now());
-    const first = sidebarVm.orderedRows.find((row) => row.clickable);
+    const first =
+      sidebarVm.orderedRows.find((row) => row.clickable) ??
+      sidebarVm.otherSpaces.rows.find((row) => row.clickable);
     if (first) this.activateWorkItem(first);
     cx.notify();
   }
@@ -1576,6 +1580,7 @@ export default class Cockpit extends View {
         showHeader: this.sidebarPreview || Boolean(overlay),
       },
       {
+        activateOtherSpace: (row) => this.activateWorkItem(row),
         activateWorkItem: (row) => this.activateWorkItem(row),
         clearSearch: (nextCx) => {
           this.searchInput?.set_value?.("");
@@ -1586,6 +1591,10 @@ export default class Cockpit extends View {
         },
         onKeyDown: (event, nextCx) => this.onSidebarKeyDown(event, nextCx),
         refresh: (nextCx) => this.triggerReadOnlyRefresh(nextCx),
+        toggleOtherSpaces: (nextCx) => {
+          this.otherSpacesExpanded = !this.otherSpacesExpanded;
+          nextCx.notify();
+        },
       },
     );
   }
