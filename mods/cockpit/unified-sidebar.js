@@ -127,10 +127,6 @@ function renderSearchBar(t, vm, ui, handlers) {
     );
 }
 
-function hexColor(value) {
-  return /** @type {`#${string}`} */ (value);
-}
-
 function renderAlerts(t, vm) {
   if (vm.alerts.length === 0) return [];
   return vm.alerts.map((alert) =>
@@ -140,9 +136,9 @@ function renderAlerts(t, vm) {
       .py(5)
       .rounded(6)
       .flex_none()
-      .bg(hexColor(`${t.blocked}14`))
+      .bg(t.surface)
       .border_1()
-      .border_color(hexColor(`${t.blocked}66`))
+      .border_color(t.border)
       .text_size(11)
       .font_medium()
       .text_color(t.blocked)

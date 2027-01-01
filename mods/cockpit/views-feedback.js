@@ -247,9 +247,9 @@ function renderCreatedFeedbackBanner(t, created, locale, handlers) {
     .rounded(7)
     .bg(t.surface)
     .border_1()
-    .border_color(t.done)
+    .border_color(t.border)
     .items_center()
-    .child(div().size(6).rounded(3).flex_none().bg(t.done))
+    .child(div().size(6).rounded(3).flex_none().bg(t.muted))
     .child(
       v_flex()
         .flex_1()

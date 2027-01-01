@@ -660,53 +660,122 @@ export function findActiveRun(vm, workIds, runId = null) {
   );
 }
 
+export function launchBlockDetail(
+  vm,
+  spec,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  if (!vm) {
+    return {
+      attention: true,
+      code: "state_unavailable",
+      reason: msg(locale, "block.stateUnavailable"),
+    };
+  }
+  if (!spec || typeof spec !== "object") {
+    return {
+      attention: true,
+      code: "target_unavailable",
+      reason: msg(locale, "block.targetUnavailable"),
+    };
+  }
+  const { repo, sourceKind, blockedBy, activeRun } = spec;
+  if (!repo || !sourceKind) {
+    return {
+      attention: true,
+      code: "target_incomplete",
+      reason: msg(locale, "block.targetIncomplete"),
+    };
+  }
+  if (!Array.isArray(blockedBy) || activeRun === undefined) {
+    return {
+      attention: true,
+      code: "prereqs_unverified",
+      reason: msg(locale, "block.launchPrereqsUnverified"),
+    };
+  }
+  if (vm.stale) {
+    return {
+      attention: true,
+      code: "state_stale",
+      reason: msg(locale, "block.stateStale"),
+    };
+  }
+  if (vm.hcDown) {
+    return {
+      attention: true,
+      code: "hc_unavailable",
+      reason: msg(locale, "block.hcUnavailable"),
+    };
+  }
+  if (isSourceDown(vm.state, repo, sourceKind)) {
+    return {
+      attention: true,
+      code: "source_error",
+      reason: msg(locale, "block.sourceError"),
+    };
+  }
+  if (blockedBy.length > 0) {
+    return {
+      attention: true,
+      code: "open_dependency",
+      reason: msg(locale, "block.openDependency", { count: blockedBy.length }),
+    };
+  }
+  if (isRunActive(activeRun, vm.liveIds, !vm.hcDown)) {
+    return {
+      attention: false,
+      code: "already_running",
+      reason: msg(locale, "block.alreadyRunning"),
+    };
+  }
+  const cap = vm.state.capacity;
+  if ((cap?.active ?? 0) >= (cap?.max_active ?? 0)) {
+    return {
+      attention: false,
+      code: "machine_cap_reached",
+      reason: msg(locale, "block.machineCapReached", {
+        active: cap?.active ?? 0,
+        max: cap?.max_active ?? 0,
+      }),
+    };
+  }
+  const repoCap = cap?.repos?.[repo];
+  if (repoCap && repoCap.active >= repoCap.max_active) {
+    return {
+      attention: false,
+      code: "repo_cap_reached",
+      reason: msg(locale, "block.repoCapReached", {
+        active: repoCap.active,
+        max: repoCap.max_active,
+        repo: shortRepo(repo),
+      }),
+    };
+  }
+  return null;
+}
+
 export function launchBlockReason(
   vm,
   spec,
   locale = vm?.locale ?? DEFAULT_LOCALE,
 ) {
-  if (!vm) return msg(locale, "block.stateUnavailable");
-  if (!spec || typeof spec !== "object")
-    return msg(locale, "block.targetUnavailable");
-  const { repo, sourceKind, blockedBy, activeRun } = spec;
-  if (!repo || !sourceKind) return msg(locale, "block.targetIncomplete");
-  if (!Array.isArray(blockedBy) || activeRun === undefined) {
-    return msg(locale, "block.launchPrereqsUnverified");
-  }
-  if (vm.stale) return msg(locale, "block.stateStale");
-  if (vm.hcDown) return msg(locale, "block.hcUnavailable");
-  if (isSourceDown(vm.state, repo, sourceKind))
-    return msg(locale, "block.sourceError");
-  if (blockedBy.length > 0)
-    return msg(locale, "block.openDependency", { count: blockedBy.length });
-  if (isRunActive(activeRun, vm.liveIds, !vm.hcDown)) {
-    return msg(locale, "block.alreadyRunning");
-  }
-  const cap = vm.state.capacity;
-  if ((cap?.active ?? 0) >= (cap?.max_active ?? 0)) {
-    return msg(locale, "block.machineCapReached", {
-      active: cap?.active ?? 0,
-      max: cap?.max_active ?? 0,
-    });
-  }
-  const repoCap = cap?.repos?.[repo];
-  if (repoCap && repoCap.active >= repoCap.max_active) {
-    return msg(locale, "block.repoCapReached", {
-      active: repoCap.active,
-      max: repoCap.max_active,
-      repo: shortRepo(repo),
-    });
-  }
-  return null;
+  return launchBlockDetail(vm, spec, locale)?.reason ?? null;
 }
 
-export function ticketLaunchBlockReason(
+export function ticketLaunchBlockDetail(
   vm,
   ticket,
   locale = vm?.locale ?? DEFAULT_LOCALE,
 ) {
-  if (!ticket) return msg(locale, "block.ticketNotFound");
-  return launchBlockReason(
+  if (!ticket) {
+    return {
+      attention: true,
+      code: "ticket_not_found",
+      reason: msg(locale, "block.ticketNotFound"),
+    };
+  }
+  return launchBlockDetail(
     vm,
     {
       repo: ticket.repo,
@@ -718,17 +787,36 @@ export function ticketLaunchBlockReason(
   );
 }
 
-export function fixLaunchBlockReason(
+export function ticketLaunchBlockReason(
   vm,
   ticket,
   locale = vm?.locale ?? DEFAULT_LOCALE,
 ) {
-  if (!ticket?.pr) return msg(locale, "block.prToFixNotFound");
+  return ticketLaunchBlockDetail(vm, ticket, locale)?.reason ?? null;
+}
+
+export function fixLaunchBlockDetail(
+  vm,
+  ticket,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  if (!ticket?.pr) {
+    return {
+      attention: true,
+      code: "pr_to_fix_not_found",
+      reason: msg(locale, "block.prToFixNotFound"),
+    };
+  }
   const prWorkId = prWorkIdForTicket(ticket);
-  if (!prWorkId || !ticket.pr.head_sha)
-    return msg(locale, "block.prIncomplete");
+  if (!prWorkId || !ticket.pr.head_sha) {
+    return {
+      attention: true,
+      code: "pr_incomplete",
+      reason: msg(locale, "block.prIncomplete"),
+    };
+  }
   const linkedMyPr = findLinkedMyPrForTicket(vm?.state, ticket);
-  return launchBlockReason(
+  return launchBlockDetail(
     vm,
     {
       repo: ticket.repo,
@@ -744,15 +832,35 @@ export function fixLaunchBlockReason(
   );
 }
 
-export function myPrFixLaunchBlockReason(
+export function fixLaunchBlockReason(
+  vm,
+  ticket,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  return fixLaunchBlockDetail(vm, ticket, locale)?.reason ?? null;
+}
+
+export function myPrFixLaunchBlockDetail(
   vm,
   pr,
   locale = vm?.locale ?? DEFAULT_LOCALE,
 ) {
-  if (!pr) return msg(locale, "block.prToFixNotFound");
-  if (!pr.work_id || !pr.head_sha) return msg(locale, "block.prIncomplete");
+  if (!pr) {
+    return {
+      attention: true,
+      code: "pr_to_fix_not_found",
+      reason: msg(locale, "block.prToFixNotFound"),
+    };
+  }
+  if (!pr.work_id || !pr.head_sha) {
+    return {
+      attention: true,
+      code: "pr_incomplete",
+      reason: msg(locale, "block.prIncomplete"),
+    };
+  }
   const linkedTicket = findLinkedTicketForPr(vm?.state, pr.work_id);
-  return launchBlockReason(
+  return launchBlockDetail(
     vm,
     {
       repo: pr.repo,
@@ -768,13 +876,27 @@ export function myPrFixLaunchBlockReason(
   );
 }
 
-export function reviewLaunchBlockReason(
+export function myPrFixLaunchBlockReason(
+  vm,
+  pr,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  return myPrFixLaunchBlockDetail(vm, pr, locale)?.reason ?? null;
+}
+
+export function reviewLaunchBlockDetail(
   vm,
   review,
   locale = vm?.locale ?? DEFAULT_LOCALE,
 ) {
-  if (!review) return msg(locale, "block.prNotFound");
-  return launchBlockReason(
+  if (!review) {
+    return {
+      attention: true,
+      code: "pr_not_found",
+      reason: msg(locale, "block.prNotFound"),
+    };
+  }
+  return launchBlockDetail(
     vm,
     {
       repo: review.repo,
@@ -786,6 +908,14 @@ export function reviewLaunchBlockReason(
   );
 }
 
+export function reviewLaunchBlockReason(
+  vm,
+  review,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  return reviewLaunchBlockDetail(vm, review, locale)?.reason ?? null;
+}
+
 export function resolveQueueLaunch(
   vm,
   entry,
@@ -795,6 +925,7 @@ export function resolveQueueLaunch(
     return {
       kind: null,
       target: null,
+      blockAttention: true,
       blockReason: msg(locale, "block.targetNotFound"),
     };
   if (entry.kind === "ticket") {
@@ -805,12 +936,15 @@ export function resolveQueueLaunch(
       return {
         kind: "ticket",
         target: null,
+        blockAttention: true,
         blockReason: msg(locale, "block.ticketNotFound"),
       };
+    const detail = ticketLaunchBlockDetail(vm, ticket, locale);
     return {
       kind: "ticket",
       target: ticket,
-      blockReason: ticketLaunchBlockReason(vm, ticket, locale),
+      blockAttention: Boolean(detail?.attention),
+      blockReason: detail?.reason ?? null,
     };
   }
   if (entry.kind === "review") {
@@ -821,12 +955,15 @@ export function resolveQueueLaunch(
       return {
         kind: "review",
         target: null,
+        blockAttention: true,
         blockReason: msg(locale, "block.prNotFound"),
       };
+    const detail = reviewLaunchBlockDetail(vm, review, locale);
     return {
       kind: "review",
       target: review,
-      blockReason: reviewLaunchBlockReason(vm, review, locale),
+      blockAttention: Boolean(detail?.attention),
+      blockReason: detail?.reason ?? null,
     };
   }
   if (entry.kind === "fix") {
@@ -834,13 +971,16 @@ export function resolveQueueLaunch(
       (vm.state.my_pull_requests ?? []).find(
         (item) => item.work_id === entry.work_id,
       ) ?? null;
-    if (myPr)
+    if (myPr) {
+      const detail = myPrFixLaunchBlockDetail(vm, myPr, locale);
       return {
         kind: "fix",
         targetKind: "pr",
         target: myPr,
-        blockReason: myPrFixLaunchBlockReason(vm, myPr, locale),
+        blockAttention: Boolean(detail?.attention),
+        blockReason: detail?.reason ?? null,
       };
+    }
     const ticket =
       (vm.state.tickets ?? []).find(
         (item) =>
@@ -851,19 +991,70 @@ export function resolveQueueLaunch(
       return {
         kind: "fix",
         target: null,
+        blockAttention: true,
         blockReason: msg(locale, "block.prToFixNotFound"),
       };
+    const detail = fixLaunchBlockDetail(vm, ticket, locale);
     return {
       kind: "fix",
       targetKind: "ticket",
       target: ticket,
-      blockReason: fixLaunchBlockReason(vm, ticket, locale),
+      blockAttention: Boolean(detail?.attention),
+      blockReason: detail?.reason ?? null,
     };
   }
   return {
     kind: null,
     target: null,
+    blockAttention: true,
     blockReason: msg(locale, "block.unknownTargetKind"),
+  };
+}
+
+export function drawerLaunchBlockDetail(
+  vm,
+  drawer,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  if (!drawer) return null;
+  if (!vm) {
+    return {
+      attention: true,
+      code: "state_unavailable",
+      reason: msg(locale, "block.stateUnavailable"),
+    };
+  }
+  if (drawer.kind === "ticket") {
+    const ticket =
+      (vm.state.tickets ?? []).find((item) => item.work_id === drawer.workId) ??
+      null;
+    return ticketLaunchBlockDetail(vm, ticket, locale);
+  }
+  if (drawer.kind === "review") {
+    const review =
+      (vm.state.reviews ?? []).find((item) => item.work_id === drawer.workId) ??
+      null;
+    return reviewLaunchBlockDetail(vm, review, locale);
+  }
+  if (drawer.kind === "fix") {
+    const myPr =
+      (vm.state.my_pull_requests ?? []).find(
+        (item) => item.work_id === drawer.workId,
+      ) ?? null;
+    if (myPr) return myPrFixLaunchBlockDetail(vm, myPr, locale);
+    const ticket =
+      (vm.state.tickets ?? []).find(
+        (item) =>
+          item.pr &&
+          (prWorkIdForTicket(item) === drawer.workId ||
+            item.work_id === drawer.sourceWorkId),
+      ) ?? null;
+    return fixLaunchBlockDetail(vm, ticket, locale);
+  }
+  return {
+    attention: true,
+    code: "unknown_target_kind",
+    reason: msg(locale, "block.unknownTargetKind"),
   };
 }
 
@@ -872,36 +1063,7 @@ export function drawerLaunchBlockReason(
   drawer,
   locale = vm?.locale ?? DEFAULT_LOCALE,
 ) {
-  if (!drawer) return null;
-  if (!vm) return msg(locale, "block.stateUnavailable");
-  if (drawer.kind === "ticket") {
-    const ticket =
-      (vm.state.tickets ?? []).find((item) => item.work_id === drawer.workId) ??
-      null;
-    return ticketLaunchBlockReason(vm, ticket, locale);
-  }
-  if (drawer.kind === "review") {
-    const review =
-      (vm.state.reviews ?? []).find((item) => item.work_id === drawer.workId) ??
-      null;
-    return reviewLaunchBlockReason(vm, review, locale);
-  }
-  if (drawer.kind === "fix") {
-    const myPr =
-      (vm.state.my_pull_requests ?? []).find(
-        (item) => item.work_id === drawer.workId,
-      ) ?? null;
-    if (myPr) return myPrFixLaunchBlockReason(vm, myPr, locale);
-    const ticket =
-      (vm.state.tickets ?? []).find(
-        (item) =>
-          item.pr &&
-          (prWorkIdForTicket(item) === drawer.workId ||
-            item.work_id === drawer.sourceWorkId),
-      ) ?? null;
-    return fixLaunchBlockReason(vm, ticket, locale);
-  }
-  return msg(locale, "block.unknownTargetKind");
+  return drawerLaunchBlockDetail(vm, drawer, locale)?.reason ?? null;
 }
 
 export function defaultProductConfirmNote(
@@ -1180,28 +1342,61 @@ export function closeActionBlockReason(
   return null;
 }
 
-export function arbitrateBlockReason(
+export function arbitrateBlockDetail(
   vm,
   repo,
   locale = vm?.locale ?? DEFAULT_LOCALE,
 ) {
-  if (!vm) return msg(locale, "block.stateUnavailable");
-  if (vm.stale) return msg(locale, "block.stateStale");
-  if (vm.hcDown) return msg(locale, "block.hcUnavailable");
-  if (!repo) return msg(locale, "block.selectRepo");
+  if (!vm) {
+    return {
+      attention: true,
+      code: "state_unavailable",
+      reason: msg(locale, "block.stateUnavailable"),
+    };
+  }
+  if (vm.stale) {
+    return {
+      attention: true,
+      code: "state_stale",
+      reason: msg(locale, "block.stateStale"),
+    };
+  }
+  if (vm.hcDown) {
+    return {
+      attention: true,
+      code: "hc_unavailable",
+      reason: msg(locale, "block.hcUnavailable"),
+    };
+  }
+  if (!repo) {
+    return {
+      attention: true,
+      code: "select_repo",
+      reason: msg(locale, "block.selectRepo"),
+    };
+  }
   const activeRepos = vm.state.arbitrator?.active_repos ?? [];
-  if (activeRepos.includes(repo))
-    return msg(locale, "block.arbitratorActive", { repo: shortRepo(repo) });
-  const cap = vm.state.capacity;
-  if ((cap?.active ?? 0) >= (cap?.max_active ?? 0)) {
-    return msg(locale, "block.machineCapReached", {
-      active: cap?.active ?? 0,
-      max: cap?.max_active ?? 0,
-    });
+  if (activeRepos.includes(repo)) {
+    return {
+      attention: true,
+      code: "arbitrator_active",
+      reason: msg(locale, "block.arbitratorActive", { repo: shortRepo(repo) }),
+    };
   }
   const hasArbitrable = vm.interventions.some((item) =>
     isArbitrableItem(item, repo),
   );
+  const cap = vm.state.capacity;
+  if ((cap?.active ?? 0) >= (cap?.max_active ?? 0)) {
+    return {
+      attention: !hasArbitrable,
+      code: "machine_cap_reached",
+      reason: msg(locale, "block.machineCapReached", {
+        active: cap?.active ?? 0,
+        max: cap?.max_active ?? 0,
+      }),
+    };
+  }
   if (!hasArbitrable) {
     const hasNonArbitrableOpen = vm.interventions.some(
       (item) =>
@@ -1210,13 +1405,29 @@ export function arbitrateBlockReason(
         CATEGORY_META[item.category]?.actionable,
     );
     if (hasNonArbitrableOpen) {
-      return msg(locale, "block.onlyNonArbitrableOpen", {
-        repo: shortRepo(repo),
-      });
+      return {
+        attention: true,
+        code: "only_non_arbitrable_open",
+        reason: msg(locale, "block.onlyNonArbitrableOpen", {
+          repo: shortRepo(repo),
+        }),
+      };
     }
-    return msg(locale, "block.noArbitrableOpen", { repo: shortRepo(repo) });
+    return {
+      attention: true,
+      code: "no_arbitrable_open",
+      reason: msg(locale, "block.noArbitrableOpen", { repo: shortRepo(repo) }),
+    };
   }
   return null;
+}
+
+export function arbitrateBlockReason(
+  vm,
+  repo,
+  locale = vm?.locale ?? DEFAULT_LOCALE,
+) {
+  return arbitrateBlockDetail(vm, repo, locale)?.reason ?? null;
 }
 
 export function buildViewModel(

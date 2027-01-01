@@ -58,6 +58,7 @@ import {
   buildViewModel,
   createLaunchDrawer,
   defaultProductConfirmNote,
+  drawerLaunchBlockDetail,
   drawerLaunchBlockReason,
   effectiveTicketPr,
   fixLaunchBlockReason,
@@ -1792,8 +1793,7 @@ export default class Cockpit extends View {
   }
 
   renderEmptyState(t) {
-    const isMissing =
-      this.parsed.kind === "missing" || this.parsed.kind === "loading";
+    const isLoading = this.parsed.kind === "loading";
     const copy = formatEmptyState(this.parsed, this.locale, this.refreshing);
     return v_flex()
       .id("cockpit-empty")
@@ -1802,17 +1802,17 @@ export default class Cockpit extends View {
       .rounded(8)
       .bg(t.surface)
       .border_1()
-      .border_color(isMissing ? t.border : `${t.blocked}66`)
+      .border_color(t.border)
       .child(
         h_flex()
           .gap(6)
           .items_center()
-          .child(iconFor(t, "hc", isMissing ? t.working : t.blocked, 14))
+          .child(iconFor(t, "hc", isLoading ? t.muted : t.blocked, 14))
           .child(
             div()
               .font_semibold()
               .text_size(12)
-              .text_color(isMissing ? t.foreground : t.blocked)
+              .text_color(isLoading ? t.foreground : t.blocked)
               .child(copy.title),
           ),
       )
@@ -2078,10 +2078,14 @@ export default class Cockpit extends View {
           vm?.arbitratableRepos?.[0] ??
           null);
 
+    const drawerBlock = this.drawer
+      ? drawerLaunchBlockDetail(vm, this.drawer)
+      : null;
     const activeDrawer = this.drawer
       ? {
           ...this.drawer,
-          blockReason: drawerLaunchBlockReason(vm, this.drawer),
+          blockAttention: Boolean(drawerBlock?.attention),
+          blockReason: drawerBlock?.reason ?? null,
         }
       : null;
 
