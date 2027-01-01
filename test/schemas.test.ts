@@ -10,6 +10,7 @@ import verdictSchema from "../schemas/verdict.schema.json" with { type: "json" }
 const STATE_MAX_BYTES = 768 * 1024;
 const LOAD_TICKETS = 300;
 const LOAD_REVIEWS = 300;
+const LOAD_MY_PRS = 200;
 const LOAD_RUNS = 100;
 const LOAD_QUEUE = 100;
 const LOAD_INTERVENTIONS = 50;
@@ -65,6 +66,8 @@ const loadTicket = (index: number): unknown => ({
     ci: "fail",
     review: "changes-needed",
     state: "merged",
+    mergeable: "conflicting",
+    unresolved_threads: 2,
   },
 });
 
@@ -79,9 +82,30 @@ const loadReview = (index: number): unknown => ({
   head_sha: sha(index),
   is_draft: false,
   ci: "pending",
+  mergeable: "unknown",
+  unresolved_threads: 0,
   updated_at: TIMESTAMP,
   run_id: runId(index),
   verdict: { value: "changes-needed", sha: sha(index), observed_at: TIMESTAMP },
+});
+
+const loadMyPullRequest = (index: number): unknown => ({
+  work_id: `github:${REPO}/pull/${index + 1}`,
+  forge: "github",
+  repo: REPO,
+  number: index + 1,
+  title: text(TITLE_LENGTH, index),
+  url: `https://github.com/${REPO}/pull/${index + 1}`,
+  head_ref: `feat/branch-${index + 1}`,
+  base_ref: "main",
+  head_sha: sha(index),
+  is_draft: false,
+  ci: "pass",
+  review: "none",
+  mergeable: "conflicting",
+  unresolved_threads: 3,
+  updated_at: TIMESTAMP,
+  run_id: runId(index),
 });
 
 const loadQueueItem = (index: number): unknown => ({
@@ -121,11 +145,12 @@ const loadIntervention = (index: number): unknown => ({
   observed_at: TIMESTAMP,
 });
 
-const loadState = (tickets = LOAD_TICKETS): unknown => ({
+const loadState = (tickets = LOAD_TICKETS, myPrs = LOAD_MY_PRS): unknown => ({
   ...stateFixture,
   queue: range(LOAD_QUEUE).map((index) => loadQueueItem(index)),
   tickets: range(tickets).map((index) => loadTicket(index)),
   reviews: range(LOAD_REVIEWS).map((index) => loadReview(index)),
+  my_pull_requests: range(myPrs).map((index) => loadMyPullRequest(index)),
   runs: range(LOAD_RUNS).map((index) => loadRun(index)),
   interventions: range(LOAD_INTERVENTIONS).map((index) =>
     loadIntervention(index),
@@ -155,6 +180,26 @@ describe("state.json schema", () => {
 
   test("rejects more items than the projection bounds", () => {
     expect(validateState(loadState(LOAD_TICKETS + 1))).toBe(false);
+    expect(validateState(loadState(LOAD_TICKETS, LOAD_MY_PRS + 1))).toBe(false);
+  });
+
+  test("rejects invalid mergeable and negative unresolved_threads", () => {
+    expect(
+      validateState({
+        ...stateFixture,
+        my_pull_requests: [
+          { ...(loadMyPullRequest(0) as object), mergeable: "dirty" },
+        ],
+      }),
+    ).toBe(false);
+    expect(
+      validateState({
+        ...stateFixture,
+        my_pull_requests: [
+          { ...(loadMyPullRequest(0) as object), unresolved_threads: -1 },
+        ],
+      }),
+    ).toBe(false);
   });
 
   test("rejects another version, an unknown field and a short SHA", () => {

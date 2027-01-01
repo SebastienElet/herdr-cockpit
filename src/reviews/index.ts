@@ -1,6 +1,6 @@
 import type { Envelope, PullRequestItem, Repo } from "../contracts.ts";
-import { getBitbucket, listBitbucket } from "./bitbucket.ts";
-import { getGithub, listGithub } from "./github.ts";
+import { getBitbucket, listBitbucket, listMineBitbucket } from "./bitbucket.ts";
+import { getGithub, listGithub, listMineGithub } from "./github.ts";
 import type { Io } from "../tool.ts";
 import type { RepoConfig } from "../config.ts";
 
@@ -11,8 +11,16 @@ type PullRequestRef = Readonly<{
 }>;
 
 const ADAPTERS = {
-  bitbucket: { get: getBitbucket, list: listBitbucket },
-  github: { get: getGithub, list: listGithub },
+  bitbucket: {
+    get: getBitbucket,
+    list: listBitbucket,
+    listMine: listMineBitbucket,
+  },
+  github: {
+    get: getGithub,
+    list: listGithub,
+    listMine: listMineGithub,
+  },
 } as const;
 
 function listReviews(
@@ -23,6 +31,14 @@ function listReviews(
   return ADAPTERS[config.forge].list(repo, io);
 }
 
+function listMyPullRequests(
+  repo: Repo,
+  config: RepoConfig,
+  io: Io,
+): Promise<Envelope<PullRequestItem>> {
+  return ADAPTERS[config.forge].listMine(repo, io);
+}
+
 function getPullRequest(
   pr: PullRequestRef,
   io: Io,
@@ -31,4 +47,4 @@ function getPullRequest(
 }
 
 export type { PullRequestRef };
-export { getPullRequest, listReviews };
+export { getPullRequest, listMyPullRequests, listReviews };

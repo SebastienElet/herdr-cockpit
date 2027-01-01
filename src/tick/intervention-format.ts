@@ -1,5 +1,5 @@
 import type { LiveTerminal, TerminalDetails } from "./hc.ts";
-import type { StateReview, StateTicket } from "./types.ts";
+import type { StateMyPullRequest, StateReview, StateTicket } from "./types.ts";
 import type { Snapshot } from "./collect.ts";
 import type { WorkId } from "../contracts.ts";
 
@@ -101,27 +101,26 @@ function buildWorkIndex(
   projected?: Readonly<{
     tickets?: readonly StateTicket[] | undefined;
     reviews?: readonly StateReview[] | undefined;
+    myPullRequests?: readonly StateMyPullRequest[] | undefined;
   }>,
 ): Map<WorkId, WorkSummary> {
   const index = new Map<WorkId, WorkSummary>();
   const add = (id: WorkId, key: string, title: string): void => {
-    if (!index.has(id)) {
-      index.set(id, { key, title });
-    }
+    index.set(id, index.get(id) ?? { key, title });
   };
-  for (const ticket of projected?.tickets ?? []) {
+  for (const ticket of [
+    ...(projected?.tickets ?? []),
+    ...snapshot.repos.flatMap((repo) => repo.tickets.items),
+  ]) {
     add(ticket.work_id, ticket.key, ticket.title);
   }
-  for (const review of projected?.reviews ?? []) {
-    add(review.work_id, `PR #${review.number}`, review.title);
-  }
-  for (const entry of snapshot.repos) {
-    for (const ticket of entry.tickets.items) {
-      add(ticket.work_id, ticket.key, ticket.title);
-    }
-    for (const review of entry.reviews.items) {
-      add(review.work_id, `PR #${review.number}`, review.title);
-    }
+  for (const pr of [
+    ...(projected?.reviews ?? []),
+    ...(projected?.myPullRequests ?? []),
+    ...snapshot.repos.flatMap((repo) => repo.reviews.items),
+    ...snapshot.repos.flatMap((repo) => repo.myPullRequests?.items ?? []),
+  ]) {
+    add(pr.work_id, `PR #${pr.number}`, pr.title);
   }
   for (const [id, title] of snapshot.trackedPullRequestTitles ?? []) {
     add(id, shortKeyFromWorkId(id), title);

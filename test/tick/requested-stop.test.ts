@@ -151,16 +151,19 @@ function makeTicket(number: number): TicketItem {
 function makeReview(number: number, sha: Sha): PullRequestItem {
   return {
     author: "alice",
+    base_ref: "main",
     ci: "pass",
     forge: "github",
     head_sha: sha,
     is_draft: false,
+    mergeable: "mergeable",
     my_review: null,
     number,
     repo: REPO,
     review_decision: "pending",
     state: "open",
     title: `Review PR ${number}`,
+    unresolved_threads: 0,
     updated_at: TS_1,
     url: `https://github.com/acme/repo-a/pull/${number}`,
     work_id: workId.githubPullRequest(REPO, number),
@@ -170,13 +173,25 @@ function makeReview(number: number, sha: Sha): PullRequestItem {
 function makeSources(
   tickets: readonly TicketItem[],
   reviews: readonly PullRequestItem[] = [],
+  myPullRequests: readonly PullRequestItem[] = [],
 ): Sources {
   return {
     getPullRequest: ({ number }) =>
       Promise.resolve({
         complete: true,
         errors: [],
-        items: reviews.filter((item) => item.number === number),
+        items: [...reviews, ...myPullRequests].filter(
+          (item) => item.number === number,
+        ),
+        observed_at: TS_2,
+        source: `forge:${REPO}`,
+        v: 1,
+      }),
+    listMyPullRequests: () =>
+      Promise.resolve({
+        complete: true,
+        errors: [],
+        items: myPullRequests,
         observed_at: TS_2,
         source: `forge:${REPO}`,
         v: 1,
@@ -682,5 +697,63 @@ describe("requested stop: close --state abandoned and interrupt (#23)", () => {
       interventions: [],
       queue: [],
     });
+  });
+
+  test("cockpit-tick watch never auto-launches fix or rebase for conflicting/failing my_pull_requests (#31)", async () => {
+    const fixture = await setupAutoRepo({
+      autoReview: true,
+      autoTickets: true,
+    });
+    const myConflictingPr: PullRequestItem = {
+      ...makeReview(88, fixture.sha),
+      author: "fixture-me",
+      ci: "fail",
+      head_ref: "feat/my-pr-88",
+      mergeable: "conflicting",
+      review_decision: "changes-needed",
+      unresolved_threads: 3,
+    };
+    const launched: (readonly string[])[] = [];
+    const runTool: RunTool = (argv) => {
+      if (argv[0] === "hc" && argv[1] === "ls") {
+        return Promise.resolve({
+          kind: "ok",
+          stderr: "",
+          stdout: JSON.stringify({ terminals: [] }),
+        });
+      }
+      if (argv[0] === "hc" && argv[1] === "run") {
+        launched.push(argv);
+      }
+      return Promise.resolve({ kind: "ok", stderr: "", stdout: "{}" });
+    };
+    const sources = makeSources([], [], [myConflictingPr]);
+    const io = captureIo({ env: fixture.env, runTool });
+
+    expect(
+      await runWatch(
+        {
+          checkCore: () => true,
+          intervalMs: 1000,
+          maxCycles: 1,
+          sleep: () => Promise.resolve(),
+        },
+        sources,
+        io,
+      ),
+    ).toBe(0);
+    expect(launched).toHaveLength(0);
+    expect(await autoDispatch(sources, io)).toBe(0);
+    const state = readPublishedState(fixture.statePath);
+    expect(state.my_pull_requests).toMatchObject([
+      {
+        ci: "fail",
+        mergeable: "conflicting",
+        number: 88,
+        review: "changes-needed",
+        unresolved_threads: 3,
+      },
+    ]);
+    expect(state.queue).toEqual([]);
   });
 });

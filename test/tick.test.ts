@@ -92,16 +92,20 @@ function envelope<Item>(
 function pullRequest(repo: Repo, number: number, sha = SHA): PullRequestItem {
   return {
     author: "fixture-alice",
+    base_ref: "main",
     ci: "pass",
     forge: "github",
+    head_ref: `pr-${number}`,
     head_sha: sha,
     is_draft: false,
+    mergeable: "mergeable",
     my_review: null,
     number,
     repo,
     review_decision: "pending",
     state: "open",
     title: `PR ${number}`,
+    unresolved_threads: 0,
     updated_at: AT,
     url: `https://github.com/${repo}/pull/${number}`,
     work_id: workId.githubPullRequest(repo, number),
@@ -212,9 +216,11 @@ describe("cockpit-tick once --read-only", () => {
     expect(tracked?.pr).toEqual({
       ci: "fail",
       head_sha: PR_SHA,
+      mergeable: "mergeable",
       number: 102,
       review: "pending",
       state: "open",
+      unresolved_threads: 0,
       url: `https://github.com/${WEBAPP}/pull/102`,
     });
     expect(tracked?.run_id).toBe(RUN_ID);
@@ -281,6 +287,138 @@ describe("cockpit-tick once --read-only", () => {
       code: "auth",
       message: "bkt: no active context",
       source: `forge:${BILLING}`,
+    });
+  });
+
+  test("projects author:@me PRs separately from reviews with mergeable and unresolved_threads and never queues them", async () => {
+    const conflictingPr: PullRequestItem = {
+      ...pullRequest(WEBAPP, 301, PR_SHA),
+      author: "fixture-me",
+      base_ref: "main",
+      ci: "pass",
+      head_ref: "feat/conflict",
+      mergeable: "conflicting",
+      review_decision: "none",
+      unresolved_threads: 0,
+    };
+    const codexPr: PullRequestItem = {
+      ...pullRequest(WEBAPP, 302, SHA),
+      author: "fixture-me",
+      base_ref: "main",
+      ci: "pass",
+      head_ref: "feat/codex-feedback",
+      mergeable: "mergeable",
+      review_decision: "none",
+      unresolved_threads: 2,
+    };
+    const sources = healthySources({
+      listMyPullRequests: (repo) =>
+        Promise.resolve(
+          envelope(
+            `forge:${repo}`,
+            repo === WEBAPP ? [conflictingPr, codexPr] : [],
+          ),
+        ),
+      listReviews: (repo) =>
+        Promise.resolve(
+          envelope(
+            `forge:${repo}`,
+            repo === WEBAPP
+              ? [
+                  {
+                    ...pullRequest(repo, 101, SHA),
+                    mergeable: "mergeable",
+                    unresolved_threads: 1,
+                  },
+                ]
+              : [],
+          ),
+        ),
+      listTickets: (repo) => Promise.resolve(envelope(`tracker:${repo}`, [])),
+    });
+
+    const { code, state } = await runTick(sources);
+    expect(code).toBe(0);
+    expect(state.reviews).toMatchObject([
+      { mergeable: "mergeable", number: 101, unresolved_threads: 1 },
+    ]);
+    expect(state.my_pull_requests).toEqual([
+      {
+        base_ref: "main",
+        ci: "pass",
+        forge: "github",
+        head_ref: "feat/conflict",
+        head_sha: PR_SHA,
+        is_draft: false,
+        mergeable: "conflicting",
+        number: 301,
+        repo: WEBAPP,
+        review: "none",
+        run_id: null,
+        title: "PR 301",
+        unresolved_threads: 0,
+        updated_at: AT,
+        url: `https://github.com/${WEBAPP}/pull/301`,
+        work_id: workId.githubPullRequest(WEBAPP, 301),
+      },
+      {
+        base_ref: "main",
+        ci: "pass",
+        forge: "github",
+        head_ref: "feat/codex-feedback",
+        head_sha: SHA,
+        is_draft: false,
+        mergeable: "mergeable",
+        number: 302,
+        repo: WEBAPP,
+        review: "none",
+        run_id: null,
+        title: "PR 302",
+        unresolved_threads: 2,
+        updated_at: AT,
+        url: `https://github.com/${WEBAPP}/pull/302`,
+        work_id: workId.githubPullRequest(WEBAPP, 302),
+      },
+    ]);
+    expect(state.queue.map((entry) => entry.work_id)).toEqual([
+      workId.githubPullRequest(WEBAPP, 101),
+    ]);
+
+    const mineFailing = healthySources({
+      listMyPullRequests: (repo) =>
+        Promise.resolve(
+          repo === WEBAPP
+            ? {
+                ...envelope<PullRequestItem>(`forge:${repo}`, []),
+                complete: false,
+                errors: [
+                  {
+                    code: "timeout",
+                    message: "gh pr: timed out",
+                    source: `forge:${repo}`,
+                  },
+                ],
+              }
+            : envelope(`forge:${repo}`, []),
+        ),
+      listReviews: (repo) => Promise.resolve(envelope(`forge:${repo}`, [])),
+      listTickets: (repo) => Promise.resolve(envelope(`tracker:${repo}`, [])),
+    });
+    const retryIo = captureIo({
+      env: env(),
+      now: () => new Date("2026-12-31T23:00:00Z"),
+      runTool: hcListing,
+    });
+    expect(await tick(mineFailing)(["once", "--read-only"], retryIo)).toBe(4);
+    const afterFailure = JSON.parse(
+      readFileSync(join(stateDirectory(), "state.json"), "utf8"),
+    ) as State;
+    expect(afterFailure.my_pull_requests).toHaveLength(2);
+    expect(afterFailure.sources.repos[WEBAPP]?.forge).toEqual({
+      complete: false,
+      error: "gh pr: timed out",
+      observed_at: AT,
+      ok: false,
     });
   });
 
