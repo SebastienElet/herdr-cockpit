@@ -4,7 +4,9 @@ import {
   partitionLivePruneFailures,
   purgeStalePruneFailures,
 } from "../wt/prune-store.ts";
+import type { Timestamp, WorkId } from "../contracts.ts";
 import type { ArbitrationNote } from "./interventions.ts";
+import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
 import type { Snapshot } from "./collect.ts";
 import { openRegistry } from "../registry.ts";
@@ -12,6 +14,10 @@ import { reconcileRun } from "./lifecycle.ts";
 import { withLock } from "../lock.ts";
 
 const LOCK_TIMEOUT_SECONDS = 10;
+const ACTIVE_RUNS_SQL =
+  "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE state = 'active' AND terminal_id IS NOT NULL ORDER BY updated_at DESC, attempt DESC";
+const RECENT_RUNS_SQL =
+  "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs ORDER BY updated_at DESC, attempt DESC LIMIT 100";
 
 interface ReconcileOutcome {
   readonly runs: Snapshot["runs"];
@@ -48,6 +54,54 @@ function evidenceFor(
   };
 }
 
+interface ReconcileTarget {
+  readonly stateDirectory: string;
+  readonly registry: string;
+  readonly lock: string;
+  readonly openWorktrees?: ReadonlySet<string> | undefined;
+}
+
+function stampFinishedWorktrees(
+  database: Database,
+  entries: readonly (readonly [WorkId, Timestamp])[],
+): void {
+  const stmt = database.query(
+    "UPDATE worktrees SET finished_at = ? WHERE work_key = ? AND finished_at IS NULL",
+  );
+  for (const [workKey, finishedAt] of entries) {
+    stmt.run(finishedAt, workKey);
+  }
+}
+
+async function reconcileActiveRuns(
+  input: Readonly<{
+    active: readonly Snapshot["runs"][number][];
+    snapshot: Snapshot;
+    stateDirectory: string;
+    database: Database;
+    io: Io;
+  }>,
+): Promise<ArbitrationNote[]> {
+  const { active, database, io, snapshot, stateDirectory } = input;
+  const arbitrations: ArbitrationNote[] = [];
+  for (const run of active) {
+    const evidence = evidenceFor(run, snapshot, stateDirectory);
+    if (evidence !== null) {
+      const decision = await reconcileRun(evidence, database, io);
+      if (decision.action === "arbitrate") {
+        arbitrations.push({
+          reason: decision.reason,
+          run,
+          ...(decision.terminal === undefined
+            ? {}
+            : { terminal: decision.terminal }),
+        });
+      }
+    }
+  }
+  return arbitrations;
+}
+
 function readPruneFailures(path: string): PruneFailureRow[] {
   const database = openRegistry(path);
   try {
@@ -77,42 +131,38 @@ async function reconcilePruneFailures(
   return active;
 }
 
-async function reconcileLockedRuns(
-  snapshot: Snapshot,
-  paths: Readonly<{ stateDirectory: string; registry: string }>,
-  io: Io,
+async function reconcileLocked(
+  input: Readonly<{
+    reconcileRuns: boolean;
+    pendingFinished: readonly (readonly [WorkId, Timestamp])[];
+    snapshot: Snapshot;
+    target: ReconcileTarget;
+    io: Io;
+  }>,
 ): Promise<{
   readonly arbitrations: readonly ArbitrationNote[];
   readonly runs: Snapshot["runs"];
 }> {
-  const database = openRegistry(paths.registry);
-  const arbitrations: ArbitrationNote[] = [];
+  const { io, pendingFinished, reconcileRuns, snapshot, target } = input;
+  const database = openRegistry(target.registry);
   try {
-    const currentActive = database
-      .query<Snapshot["runs"][number], []>(
-        "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE state = 'active' AND terminal_id IS NOT NULL ORDER BY updated_at DESC, attempt DESC",
-      )
-      .all();
-    for (const run of currentActive) {
-      const evidence = evidenceFor(run, snapshot, paths.stateDirectory);
-      if (evidence !== null) {
-        const decision = await reconcileRun(evidence, database, io);
-        if (decision.action === "arbitrate") {
-          arbitrations.push({
-            reason: decision.reason,
-            run,
-            ...(decision.terminal === undefined
-              ? {}
-              : { terminal: decision.terminal }),
-          });
-        }
-      }
+    const arbitrations = reconcileRuns
+      ? await reconcileActiveRuns({
+          active: database
+            .query<Snapshot["runs"][number], []>(ACTIVE_RUNS_SQL)
+            .all(),
+          database,
+          io,
+          snapshot,
+          stateDirectory: target.stateDirectory,
+        })
+      : [];
+    if (pendingFinished.length > 0) {
+      stampFinishedWorktrees(database, pendingFinished);
     }
-    const runs = database
-      .query<Snapshot["runs"][number], []>(
-        "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs ORDER BY updated_at DESC, attempt DESC LIMIT 100",
-      )
-      .all();
+    const runs = reconcileRuns
+      ? database.query<Snapshot["runs"][number], []>(RECENT_RUNS_SQL).all()
+      : snapshot.runs;
     return { arbitrations, runs };
   } finally {
     database.close();
@@ -121,31 +171,39 @@ async function reconcileLockedRuns(
 
 async function reconcileOpenRuns(
   snapshot: Snapshot,
-  paths: Readonly<{ stateDirectory: string; registry: string; lock: string }>,
+  target: ReconcileTarget,
   options: Readonly<{ io: Io; readOnly?: boolean }>,
 ): Promise<ReconcileOutcome> {
   const readOnly = options.readOnly ?? false;
-  const pruneFailures = await reconcilePruneFailures(snapshot, paths, {
+  const pruneFailures = await reconcilePruneFailures(snapshot, target, {
     io: options.io,
     readOnly,
   });
-  if (readOnly || !snapshot.agents.status.ok) {
+  if (readOnly) {
     return { arbitrations: [], pruneFailures, runs: snapshot.runs };
   }
-  const active = snapshot.runs.filter(
-    (run) => run.state === "active" && run.terminal_id !== null,
+  const active = snapshot.agents.status.ok
+    ? snapshot.runs.filter(
+        (run) => run.state === "active" && run.terminal_id !== null,
+      )
+    : [];
+  const pendingFinished = [...(snapshot.finishedWorktrees ?? [])].filter(
+    ([workKey]) =>
+      target.openWorktrees === undefined || target.openWorktrees.has(workKey),
   );
-  if (active.length === 0) {
+  if (active.length === 0 && pendingFinished.length === 0) {
     return { arbitrations: [], pruneFailures, runs: snapshot.runs };
   }
-  return withLock(paths.lock, LOCK_TIMEOUT_SECONDS, async () => {
-    const { arbitrations, runs } = await reconcileLockedRuns(
+  const locked = await withLock(target.lock, LOCK_TIMEOUT_SECONDS, () =>
+    reconcileLocked({
+      io: options.io,
+      pendingFinished,
+      reconcileRuns: active.length > 0,
       snapshot,
-      paths,
-      options.io,
-    );
-    return { arbitrations, pruneFailures, runs };
-  });
+      target,
+    }),
+  );
+  return { ...locked, pruneFailures };
 }
 
 export type { ReconcileOutcome };

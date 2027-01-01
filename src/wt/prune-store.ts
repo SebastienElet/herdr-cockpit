@@ -1,9 +1,9 @@
 import type { Repo, Timestamp } from "../contracts.ts";
+import { type WorktreeRow, canonical } from "./prune-checks.ts";
 import { listCheckouts, resolveRepo } from "./git.ts";
 import { parseRepo, parseTimestamp } from "../contracts.ts";
 import type { Database } from "bun:sqlite";
 import type { Io } from "../tool.ts";
-import { canonical } from "./prune-checks.ts";
 import { openRegistry } from "../registry.ts";
 import { withLock } from "../lock.ts";
 
@@ -68,6 +68,28 @@ function deletePruneFailure(database: Database, canonicalPath: string): void {
   database
     .query("DELETE FROM prune_failures WHERE canonical_path = ?")
     .run(canonicalPath);
+}
+
+function deleteWorktreeRecords(
+  database: Database,
+  canonicalPath: string,
+): void {
+  database
+    .transaction(() => {
+      database
+        .query("DELETE FROM worktrees WHERE canonical_path = ?")
+        .run(canonicalPath);
+      deletePruneFailure(database, canonicalPath);
+    })
+    .immediate();
+}
+
+function listRepoWorktrees(database: Database, repo: Repo): WorktreeRow[] {
+  return database
+    .query<WorktreeRow, [string]>(
+      "SELECT canonical_path, repo, work_key, branch_or_sha, created_at, finished_at FROM worktrees WHERE repo = ? ORDER BY created_at ASC",
+    )
+    .all(repo);
 }
 
 function listPruneFailures(
@@ -208,7 +230,9 @@ export type { PruneFailureRow, RecordPruneFailureInput };
 export {
   MAX_PRUNE_FAILURES,
   deletePruneFailure,
+  deleteWorktreeRecords,
   listPruneFailures,
+  listRepoWorktrees,
   partitionLivePruneFailures,
   purgeMissingRepoPruneFailures,
   purgeStalePruneFailures,

@@ -126,7 +126,12 @@ describe("GitHub review-requested pull requests", () => {
   });
 
   test("look up a tracked pull request with gh pr view", async () => {
-    const merged = JSON.stringify({ ...captured, state: "MERGED" });
+    const merged = JSON.stringify({
+      ...captured,
+      closedAt: "2026-12-31T21:15:00Z",
+      mergedAt: "2026-12-31T21:15:00Z",
+      state: "MERGED",
+    });
     const tool = fakeTool([
       viewer("fixture-me"),
       when(["gh", "pr", "view", "101"], ok(merged)),
@@ -136,7 +141,13 @@ describe("GitHub review-requested pull requests", () => {
       101,
       captureIo({ runTool: tool.runTool }),
     );
-    expect(result.items.map((pr) => pr.state)).toEqual(["merged"]);
+    expect(result.items).toMatchObject([
+      {
+        closed_at: "2026-12-31T21:15:00.000Z",
+        merged_at: "2026-12-31T21:15:00.000Z",
+        state: "merged",
+      },
+    ]);
   });
 });
 
