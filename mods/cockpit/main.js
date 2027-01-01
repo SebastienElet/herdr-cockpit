@@ -114,6 +114,7 @@ import { renderActivityView } from "./views-activity.js";
 import { renderHeader } from "./views-header.js";
 import { renderSettingsView } from "./views-settings.js";
 import { renderUnifiedSidebar } from "./unified-sidebar.js";
+import { renderYoursTab } from "./views-yours.js";
 
 const FALLBACK_POLL_MS = 10_000;
 const WATCH_IDLE_RETRY_MS = 2_000;
@@ -126,6 +127,7 @@ const TAB_RENDERERS = {
   file: renderFileTab,
   prs: renderPrsTab,
   tickets: renderTicketsTab,
+  yours: renderYoursTab,
 };
 
 const SECONDARY_VIEW_RENDERERS = {
@@ -163,6 +165,7 @@ export default class Cockpit extends View {
     this.ticketsActionableOnly = true;
     this.prsActionableOnly = true;
     this.foldedSections = new Set(DEFAULT_FOLDED_SECTIONS);
+    this.expandedDecisions = new Set();
     this.resolvedTriage = {};
     this.triageErrors = {};
     this.width = 420;
@@ -1736,6 +1739,7 @@ export default class Cockpit extends View {
 
   applyNavigationChange(nextNav, cx) {
     if (nextNav === this.nav) return;
+    this.syncActiveDraft();
     const prevTab = this.nav.activeTab;
     const prevSecondary = this.nav.secondaryView;
     this.nav = nextNav;
@@ -2017,6 +2021,11 @@ export default class Cockpit extends View {
         else this.foldedSections.add(id);
         nextCx.notify();
       },
+      toggleDecisionExpand: (fp, nextCx) => {
+        if (this.expandedDecisions.has(fp)) this.expandedDecisions.delete(fp);
+        else this.expandedDecisions.add(fp);
+        nextCx.notify();
+      },
       focusTerminal: (terminalId) => this.focusTerminal(terminalId),
       peekTerminal: (terminalId) => this.peekTerminal(terminalId),
       openUrl: (url, nextCx) => {
@@ -2064,6 +2073,8 @@ export default class Cockpit extends View {
       runArbitrate: (repo, nextCx) => this.runArbitrate(repo, nextCx),
       submitReply: (item, retry, nextCx) =>
         this.submitReply(item, retry, nextCx),
+      submitSavedDraft: (item, draftText, retry, nextCx) =>
+        this.submitReply(item, retry, nextCx, draftText),
       submitReplyOption: (item, option, retry, nextCx) =>
         this.submitReply(item, retry, nextCx, agentOptionAnswer(option)),
       interruptTerminal: (item, nextCx) => this.interruptTerminal(item, nextCx),
@@ -2238,6 +2249,7 @@ export default class Cockpit extends View {
       activityEventFilter: this.activityEventFilter,
       expandedActivityKey: this.expandedActivityKey,
       foldedSections: this.foldedSections,
+      expandedDecisions: this.expandedDecisions,
       actionableOnly:
         this.nav.activeTab === "tickets"
           ? this.ticketsActionableOnly

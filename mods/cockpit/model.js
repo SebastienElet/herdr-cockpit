@@ -14,7 +14,14 @@ import { buildFeedbackViewModel } from "./feedback-model.js";
 export const STALE_MS = 15 * 60 * 1000;
 export const UNDO_WINDOW_MS = 5000;
 export const TRIAGE_SECTION_ID = "tkt-triage";
-export const DEFAULT_FOLDED_SECTIONS = ["external_wait", TRIAGE_SECTION_ID];
+export const YOURS_TRIAGE_SECTION_ID = "yours-triage";
+export const YOURS_FEEDBACK_SECTION_ID = "yours-feedback";
+export const DEFAULT_FOLDED_SECTIONS = [
+  "external_wait",
+  TRIAGE_SECTION_ID,
+  YOURS_TRIAGE_SECTION_ID,
+  YOURS_FEEDBACK_SECTION_ID,
+];
 export const TRIAGE_OPTIMISTIC_TTL_MS = 60_000;
 
 export const TABS = getTabs(DEFAULT_LOCALE);
@@ -1829,6 +1836,7 @@ export function buildViewModel(
       file: actionableQueue,
       tickets: actionableTickets,
       prs: actionableFixes + actionableReviews,
+      yours: actionableInterventions + lostRuns.length,
     },
   };
 }

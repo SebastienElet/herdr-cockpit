@@ -328,6 +328,7 @@ const MESSAGES = {
     "tab.file": "Queue",
     "tab.prs": "PRs",
     "tab.tickets": "Tickets",
+    "tab.yours": "For you",
     "tickets.blocked": "Blocked",
     "tickets.blockedCount": "Blocked ({count})",
     "tickets.emptyReady": "No ready tickets.",
@@ -356,6 +357,21 @@ const MESSAGES = {
     "undo.stopTip":
       "Interrupt agent and mark work as abandoned (undoable for 5 s)",
     "undo.undoing": "Undoing…",
+    "yours.decisions": "Decisions",
+    "yours.draftPreserved": "Draft preserved",
+    "yours.empty": "Nothing waiting for you.",
+    "yours.feedbackSection": "Feedback to capture",
+    "yours.noRecommendation": "No recommendation",
+    "yours.optionCount": "{count} options",
+    "yours.optionCountOne": "1 option",
+    "yours.pruneHeadline": "Unable to remove worktree: {reason}",
+    "yours.pruneHeadlineDefault": "Unable to remove worktree.",
+    "yours.question": "Agent question",
+    "yours.questions": "Agent questions",
+    "yours.recommendedKeyOnly": "Recommended: {key}",
+    "yours.recommendedLine": "Recommended: {key} · {label}",
+    "yours.scopeLabel": "Scope",
+    "yours.toHandle": "To handle",
   },
   fr: {
     "activity.allEvents": "Tous les événements",
@@ -677,6 +693,7 @@ const MESSAGES = {
     "tab.file": "File",
     "tab.prs": "PRs",
     "tab.tickets": "Tickets",
+    "tab.yours": "À toi",
     "tickets.blocked": "Bloqué",
     "tickets.blockedCount": "Bloqué ({count})",
     "tickets.emptyReady": "Aucun ticket prêt.",
@@ -706,6 +723,21 @@ const MESSAGES = {
     "undo.stopTip":
       "Interrompre l'agent et marquer le travail comme abandonné (annulable 5 s)",
     "undo.undoing": "Annulation…",
+    "yours.decisions": "Décisions",
+    "yours.draftPreserved": "Brouillon conservé",
+    "yours.empty": "Rien en attente.",
+    "yours.feedbackSection": "Retours à noter",
+    "yours.noRecommendation": "Aucune recommandation",
+    "yours.optionCount": "{count} options",
+    "yours.optionCountOne": "1 option",
+    "yours.pruneHeadline": "Impossible de supprimer le worktree : {reason}",
+    "yours.pruneHeadlineDefault": "Impossible de supprimer le worktree.",
+    "yours.question": "Question d'un agent",
+    "yours.questions": "Questions d'agents",
+    "yours.recommendedKeyOnly": "Recommandé : {key}",
+    "yours.recommendedLine": "Recommandé : {key} · {label}",
+    "yours.scopeLabel": "Portée",
+    "yours.toHandle": "À traiter",
   },
 };
 
@@ -943,6 +975,7 @@ export function getTabs(locale = DEFAULT_LOCALE) {
     { id: "file", label: msg(locale, "tab.file") },
     { id: "tickets", label: msg(locale, "tab.tickets") },
     { id: "prs", label: msg(locale, "tab.prs") },
+    { id: "yours", label: msg(locale, "tab.yours") },
   ];
 }
 

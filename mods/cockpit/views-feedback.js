@@ -238,7 +238,7 @@ export function renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey) {
     );
 }
 
-function renderCreatedFeedbackBanner(t, created, locale, handlers) {
+export function renderCreatedFeedbackBanner(t, created, locale, handlers) {
   return h_flex()
     .id("fb-created-banner")
     .px(10)
@@ -327,7 +327,7 @@ function candidateMetaLine(candidate) {
   return parts.join(" · ");
 }
 
-function renderFeedbackCandidateRow(t, vm, candidate, ui, handlers) {
+export function renderFeedbackCandidateRow(t, vm, candidate, ui, handlers) {
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const anchorKey = `cand:${candidate.fingerprint}`;
   const formOpen = ui.feedbackDraft?.key === anchorKey;
