@@ -172,12 +172,14 @@ describe("cockpit UI i18n and locale detection", () => {
       "Queue",
       "Tickets",
       "PRs",
+      "For you",
     ]);
     expect(getTabs("fr").map((tab) => tab.label)).toEqual([
       "Arbitrer",
       "File",
       "Tickets",
       "PRs",
+      "À toi",
     ]);
     expect(getCategoryMeta("en").decision?.label).toBe("Ready decisions");
     expect(getCategoryMeta("fr").decision?.label).toBe("Décisions prêtes");

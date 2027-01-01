@@ -624,7 +624,7 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
     );
 }
 
-function renderProposalBlock(t, proposal, locale) {
+export function renderProposalBlock(t, proposal, locale) {
   const sources = (proposal.sources ?? [])
     .filter((src) => src?.label && src?.date)
     .map((src) => `${src.label} (${src.date})`)
@@ -688,7 +688,14 @@ function renderProposalBlock(t, proposal, locale) {
     );
 }
 
-function renderProductConfirmDrawer(t, item, confirm, ui, handlers, busy) {
+export function renderProductConfirmDrawer(
+  t,
+  item,
+  confirm,
+  ui,
+  handlers,
+  busy,
+) {
   const locale = ui?.locale ?? DEFAULT_LOCALE;
   const product = item.product;
   const noteEmpty = ui.replyDraft.trim().length === 0;
@@ -1012,7 +1019,7 @@ function renderProductCard(t, vm, item, ui, handlers) {
     );
 }
 
-function renderArbitratorDrawer(t, vm, ui, handlers) {
+export function renderArbitratorDrawer(t, vm, ui, handlers) {
   if (!ui.arbitrateDrawerOpen) return null;
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const repo = ui.arbitrateRepo;
