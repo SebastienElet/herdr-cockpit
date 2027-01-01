@@ -1,3 +1,4 @@
+import { parseWatchFlags, runWatch } from "./watch.ts";
 import type { Sources } from "./types.ts";
 import type { Tool } from "../tool.ts";
 import { dispatchTickAction } from "./dispatch.ts";
@@ -20,6 +21,13 @@ function tick(sources: Sources): Tool {
         sources,
         io,
       );
+    }
+    if (verb === "watch") {
+      const watchOptions = parseWatchFlags(flags);
+      if (watchOptions === null) {
+        return dispatchTickAction("help", [], { io, sources });
+      }
+      return runWatch(watchOptions, sources, io);
     }
     return dispatchTickAction(verb, flags, { io, sources });
   };

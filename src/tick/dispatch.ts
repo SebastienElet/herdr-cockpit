@@ -6,6 +6,7 @@ import type { Sources } from "./types.ts";
 import { runLaunch } from "./launch.ts";
 
 const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
+       cockpit-tick watch [--interval-seconds <n>]
        cockpit-tick launch --kind <ticket|review> --id <work_id> [--template <name>] [--if-updated-at <ts> | --if-sha <sha>] [--space <id>] [--tab <id>] [--branch <b>]
        cockpit-tick fix --id <pr_work_id> --if-sha <sha> [--template <name>] [--space <id>] [--tab <id>] [--branch <b>]
        cockpit-tick close --terminal <t> --fingerprint <fp> [--state <abandoned|to_resume>]
