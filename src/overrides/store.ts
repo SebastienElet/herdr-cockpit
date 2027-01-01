@@ -1,6 +1,7 @@
 import type { Config, RepoConfig } from "../config.ts";
 import type { Database } from "bun:sqlite";
 import type { Repo } from "../contracts.ts";
+import { openRegistryReadOnly } from "../registry.ts";
 import { parseRepo } from "../contracts.ts";
 import { z } from "zod";
 
@@ -167,5 +168,19 @@ function effectiveConfig(
   };
 }
 
+function readOverridesFromRegistry(
+  registryPath: string,
+): ReadonlyMap<string, unknown> {
+  const database = openRegistryReadOnly(registryPath);
+  if (database === null) {
+    return new Map();
+  }
+  try {
+    return readOverrides(database);
+  } finally {
+    database.close();
+  }
+}
+
 export type { EffectiveConfig, EffectiveRepo, KeyCheck };
-export { checkKey, effectiveConfig, readOverrides };
+export { checkKey, effectiveConfig, readOverrides, readOverridesFromRegistry };

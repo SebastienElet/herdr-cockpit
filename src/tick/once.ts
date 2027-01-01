@@ -1,14 +1,24 @@
+import {
+  type Publication,
+  publish,
+  readPreviousState,
+  withStateLock,
+} from "./publish.ts";
 import type { Sources, State } from "./types.ts";
-import { publish, readPreviousState } from "./publish.ts";
+import {
+  effectiveConfig,
+  readOverridesFromRegistry,
+} from "../overrides/store.ts";
 import {
   readRegistry,
   reconcileOpenRuns,
   recordResumedInterventions,
 } from "./reconcile.ts";
+import type { Config } from "../config.ts";
 import { EXIT } from "../contracts.ts";
 import type { Io } from "../tool.ts";
+import type { Paths } from "../paths.ts";
 import { collect } from "./collect.ts";
-import { effectiveConfig } from "../overrides/store.ts";
 import { loadConfig } from "../config.ts";
 import { project } from "./project.ts";
 import { resolvePaths } from "../paths.ts";
@@ -25,7 +35,7 @@ function complete(state: State): boolean {
   );
 }
 
-function publishAndFinish(
+function finishPublication(
   input: Readonly<{
     agents: Parameters<typeof recordResumedInterventions>[1]["agents"];
     deliveries: Parameters<typeof recordResumedInterventions>[1]["deliveries"];
@@ -33,15 +43,15 @@ function publishAndFinish(
     now: Readonly<Date>;
     path: string;
     previous: State | null;
+    publication: Publication;
     runs: Parameters<typeof recordResumedInterventions>[1]["runs"];
     state: State;
     stateDirectory: string;
   }>,
   io: Io,
 ): number {
-  const publication = publish(input.path, input.state);
-  if (!publication.ok) {
-    io.err(`cockpit-tick: ${publication.error}\n`);
+  if (!input.publication.ok) {
+    io.err(`cockpit-tick: ${input.publication.error}\n`);
     return EXIT.partial;
   }
   recordResumedInterventions(
@@ -61,7 +71,7 @@ function publishAndFinish(
   const isComplete = complete(input.state);
   if (input.json) {
     io.out(
-      `${JSON.stringify({ bytes: publication.bytes, complete: isComplete, errors: input.state.errors, path: input.path, v: 1 })}\n`,
+      `${JSON.stringify({ bytes: input.publication.bytes, complete: isComplete, errors: input.state.errors, path: input.path, v: 1 })}\n`,
     );
   }
   return isComplete ? EXIT.ok : EXIT.partial;
@@ -91,6 +101,46 @@ function projectTickState(
   );
 }
 
+interface PublishedTick {
+  readonly now: Readonly<Date>;
+  readonly previous: State | null;
+  readonly publication: Publication;
+  readonly state: State;
+}
+
+function projectAndPublishLocked(
+  input: Readonly<{
+    config: Config;
+    deliveries: ReturnType<typeof readRegistry>["deliveries"];
+    io: Io;
+    paths: Paths;
+    reconciled: Awaited<ReturnType<typeof reconcileOpenRuns>>;
+    snapshot: Awaited<ReturnType<typeof collect>>;
+  }>,
+): Promise<
+  | { readonly ok: true; readonly value: PublishedTick }
+  | { readonly ok: false; readonly error: string }
+> {
+  return withStateLock(input.paths.stateLock, () => {
+    const latestConfig = effectiveConfig(
+      input.config,
+      readOverridesFromRegistry(input.paths.registry),
+    );
+    const previous = readPreviousState(input.paths.state);
+    const now = input.io.now();
+    const state = projectTickState({
+      deliveries: input.deliveries,
+      now,
+      previous,
+      reconciled: input.reconciled,
+      snapshot: { ...input.snapshot, config: latestConfig },
+      stateDirectory: input.paths.stateDirectory,
+    });
+    const publication = publish(input.paths.state, state);
+    return { now, previous, publication, state };
+  });
+}
+
 async function runOnce(
   options: Readonly<{ json: boolean; readOnly: boolean }>,
   sources: Sources,
@@ -113,26 +163,29 @@ async function runOnce(
     { ...paths, openWorktrees: registry.openWorktrees },
     { io, readOnly: options.readOnly },
   );
-  const previous = readPreviousState(paths.state);
-  const now = io.now();
-  const state = projectTickState({
+  const locked = await projectAndPublishLocked({
+    config: loaded.config,
     deliveries: registry.deliveries,
-    now,
-    previous,
+    io,
+    paths,
     reconciled,
     snapshot,
-    stateDirectory: paths.stateDirectory,
   });
-  return publishAndFinish(
+  if (!locked.ok) {
+    io.err(`cockpit-tick: ${locked.error}\n`);
+    return EXIT.partial;
+  }
+  return finishPublication(
     {
       agents: snapshot.agents,
       deliveries: registry.deliveries,
       json: options.json,
-      now,
+      now: locked.value.now,
       path: paths.state,
-      previous,
+      previous: locked.value.previous,
+      publication: locked.value.publication,
       runs: reconciled.runs,
-      state,
+      state: locked.value.state,
       stateDirectory: paths.stateDirectory,
     },
     io,
