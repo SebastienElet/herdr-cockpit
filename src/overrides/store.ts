@@ -1,4 +1,4 @@
-import type { Config, RepoConfig } from "../config.ts";
+import type { Config, FeedbackConfig, RepoConfig } from "../config.ts";
 import type { Database } from "bun:sqlite";
 import type { Repo } from "../contracts.ts";
 import { openRegistryReadOnly } from "../registry.ts";
@@ -44,6 +44,7 @@ interface EffectiveRepo extends RepoConfig {
 }
 
 interface EffectiveConfig {
+  readonly feedback?: FeedbackConfig | undefined;
   readonly paused: boolean;
   readonly max_active: number;
   readonly pinned_ids: readonly string[];
@@ -166,6 +167,7 @@ function effectiveConfig(
   overrides: ReadonlyMap<string, unknown>,
 ): EffectiveConfig {
   return {
+    feedback: config.feedback,
     max_active: pick(
       overrides.get("max_active"),
       countSchema,

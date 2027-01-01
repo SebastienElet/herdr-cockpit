@@ -4,9 +4,11 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
+const MAX_REPO_LENGTH = 100;
 const LINEAR_TEAM_PATTERN = /^[A-Z][A-Z0-9]*$/u;
 const DEFAULT_MAX_ACTIVE = 3;
 const DEFAULT_NO_PROGRESS_MINUTES = 30;
+const DEFAULT_FEEDBACK_COCKPIT_REPO = "SebastienElet/herdr-cockpit";
 
 function linearRoutingMatchesTracker(
   repo: Readonly<{ tracker: string; linear?: unknown }>,
@@ -74,7 +76,23 @@ function linearTeamsAreUnique(
   return new Set(routes).size === routes.length;
 }
 
+const feedbackSchema = z
+  .strictObject({
+    cockpit_repo: z
+      .string()
+      .max(MAX_REPO_LENGTH)
+      .regex(REPO_PATTERN)
+      .default(DEFAULT_FEEDBACK_COCKPIT_REPO),
+    harness_repo: z
+      .string()
+      .max(MAX_REPO_LENGTH)
+      .regex(REPO_PATTERN)
+      .optional(),
+  })
+  .optional();
+
 const configSchema = z.strictObject({
+  feedback: feedbackSchema,
   max_active: z.int().min(0).default(DEFAULT_MAX_ACTIVE),
   max_launches_per_tick: z.int().min(0).default(1),
   no_progress_minutes: z.int().min(1).default(DEFAULT_NO_PROGRESS_MINUTES),
@@ -100,7 +118,25 @@ type RepoConfig = Readonly<
   }
 >;
 
+interface FeedbackConfig {
+  readonly cockpit_repo: Repo;
+  readonly harness_repo: Repo | null;
+}
+
+const PARSED_DEFAULT_COCKPIT_REPO = parseRepo(DEFAULT_FEEDBACK_COCKPIT_REPO);
+if (PARSED_DEFAULT_COCKPIT_REPO === null) {
+  throw new Error(
+    `invalid default feedback cockpit_repo: ${DEFAULT_FEEDBACK_COCKPIT_REPO}`,
+  );
+}
+
+const DEFAULT_FEEDBACK_CONFIG: FeedbackConfig = {
+  cockpit_repo: PARSED_DEFAULT_COCKPIT_REPO,
+  harness_repo: null,
+};
+
 interface Config {
+  readonly feedback: FeedbackConfig;
   readonly paused: boolean;
   readonly max_active: number;
   readonly max_launches_per_tick: number;
@@ -111,6 +147,22 @@ interface Config {
 type ConfigResult =
   | { readonly ok: true; readonly config: Config }
   | { readonly ok: false; readonly error: string };
+
+function parseFeedbackConfig(
+  raw: z.infer<typeof feedbackSchema>,
+): FeedbackConfig {
+  const cockpitRepo =
+    parseRepo(raw?.cockpit_repo ?? DEFAULT_FEEDBACK_COCKPIT_REPO) ??
+    DEFAULT_FEEDBACK_CONFIG.cockpit_repo;
+  const harnessRepo =
+    raw?.harness_repo === undefined
+      ? null
+      : (parseRepo(raw.harness_repo) ?? null);
+  return {
+    cockpit_repo: cockpitRepo,
+    harness_repo: harnessRepo,
+  };
+}
 
 function parseConfig(text: string): ConfigResult {
   let document: unknown = null;
@@ -133,7 +185,8 @@ function parseConfig(text: string): ConfigResult {
       repos.set(key, repo);
     }
   }
-  return { config: { ...parsed.data, repos }, ok: true };
+  const feedback = parseFeedbackConfig(parsed.data.feedback);
+  return { config: { ...parsed.data, feedback, repos }, ok: true };
 }
 
 function loadConfig(path: string): ConfigResult {
@@ -146,5 +199,11 @@ function loadConfig(path: string): ConfigResult {
   return parseConfig(text);
 }
 
-export type { Config, ConfigResult, RepoConfig, RepoPromptsConfig };
-export { loadConfig, parseConfig };
+export type {
+  Config,
+  ConfigResult,
+  FeedbackConfig,
+  RepoConfig,
+  RepoPromptsConfig,
+};
+export { DEFAULT_FEEDBACK_CONFIG, loadConfig, parseConfig };

@@ -1,0 +1,357 @@
+import {
+  DEFAULT_COCKPIT_FEEDBACK_REPO,
+  buildFeedbackCreateArgs,
+  buildFeedbackDismissArgs,
+  buildFeedbackViewModel,
+  createFeedbackDraftFromCandidate,
+  createFeedbackDraftFromIntervention,
+  feedbackTargetsForDraft,
+  formatFeedbackAutoAttachedSummary,
+  parseFeedbackCreateOutput,
+  shortHarnessFingerprint,
+} from "../../mods/cockpit/feedback-model.js";
+import { describe, expect, test } from "bun:test";
+import { buildViewModel } from "../../mods/cockpit/model.js";
+
+const FIXTURE_NOW_MS = Date.parse("2026-12-31T22:31:00Z");
+
+function makeState(
+  overrides: Readonly<Record<string, unknown>> = {},
+): Readonly<Record<string, unknown>> {
+  return {
+    capacity: {
+      active: 0,
+      max_active: 3,
+      repos: {
+        "acme/legacy": {
+          active: 0,
+          auto_review: false,
+          auto_tickets: false,
+          forge: "bitbucket",
+          max_active: 1,
+          public: false,
+        },
+        "acme/webapp": {
+          active: 0,
+          auto_review: false,
+          auto_tickets: false,
+          forge: "github",
+          max_active: 1,
+          public: false,
+        },
+      },
+    },
+    errors: [],
+    feedback: {
+      candidates: [
+        {
+          cockpit_version: "0.3.2",
+          count: 3,
+          fingerprint: "111111111111111111111111",
+          harness_fingerprint:
+            "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f901234567890abcdef1234567890abcdef",
+          last_observed_at: "2026-12-31T22:25:00Z",
+          motif: "review_no_verdict",
+          reason: "Review run ended without verdict",
+          repo: "acme/webapp",
+          run_id: "revrun0001",
+          suggested_target: "harness",
+          title: "Review without verdict (webapp)",
+          work_id: "github:acme/webapp/pull/12",
+        },
+        {
+          cockpit_version: "0.3.2",
+          count: 1,
+          fingerprint: "222222222222222222222222",
+          harness_fingerprint:
+            "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f901234567890abcdef1234567890abcdef",
+          last_observed_at: "2026-12-31T22:28:00Z",
+          motif: "prune_failed",
+          reason: "fatal: locked worktree",
+          repo: "acme/webapp",
+          run_id: null,
+          suggested_target: "cockpit",
+          title: "prune_failed on #38 (v0.3.2)",
+          work_id: "github:acme/webapp/issues/38",
+        },
+      ],
+      cockpit_version: "0.3.2",
+      harness_fingerprint:
+        "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f901234567890abcdef1234567890abcdef",
+      targets: {
+        cockpit_repo: "SebastienElet/herdr-cockpit",
+        harness_repo: "SebastienElet/dotfiles",
+      },
+    },
+    generated_at: "2026-12-31T22:30:00Z",
+    interventions: [],
+    my_pull_requests: [],
+    paused: false,
+    queue: [],
+    reviews: [],
+    runs: [
+      {
+        attempt: 1,
+        kind: "ticket",
+        repo: "acme/webapp",
+        run_id: "run420001",
+        sha: null,
+        started_at: "2026-12-31T22:00:00Z",
+        state: "active",
+        terminal_id: "t42",
+        updated_at: "2026-12-31T22:20:00Z",
+        verdict: null,
+        work_id: "github:acme/webapp/issues/42",
+      },
+    ],
+    sources: {
+      hc: {
+        complete: true,
+        error: null,
+        observed_at: "2026-12-31T22:30:00Z",
+        ok: true,
+      },
+      inbox: {
+        complete: true,
+        error: null,
+        observed_at: "2026-12-31T22:30:00Z",
+        ok: true,
+      },
+      repos: {},
+    },
+    tickets: [],
+    v: 1,
+    ...overrides,
+  };
+}
+
+describe("cockpit UI feedback model", () => {
+  test("extracts feedback view model with safe defaults and formats short harness fingerprint", () => {
+    expect(buildFeedbackViewModel(null)).toEqual({
+      candidates: [],
+      cockpit_version: null,
+      harness_fingerprint: null,
+      targets: {
+        cockpit_repo: DEFAULT_COCKPIT_FEEDBACK_REPO,
+        harness_repo: null,
+      },
+    });
+    expect(shortHarnessFingerprint("sha256:a1b2c3d4e5")).toBe("a1b2c3");
+    expect(shortHarnessFingerprint(null)).toBeNull();
+
+    const vm = buildViewModel(makeState(), [], FIXTURE_NOW_MS);
+    const feedback = vm?.feedback as {
+      readonly candidates: readonly unknown[];
+      readonly targets: Readonly<Record<string, unknown>>;
+    };
+    expect(feedback.candidates).toHaveLength(2);
+    expect(feedback.targets).toEqual({
+      cockpit_repo: "SebastienElet/herdr-cockpit",
+      harness_repo: "SebastienElet/dotfiles",
+    });
+  });
+
+  test("pre-selects suggested target with fallback when harness_repo is unconfigured and disables Bitbucket current_repo", () => {
+    const state = makeState({
+      feedback: {
+        candidates: [
+          {
+            cockpit_version: "0.3.2",
+            count: 2,
+            fingerprint: "333333333333333333333333",
+            harness_fingerprint: null,
+            last_observed_at: "2026-12-31T22:25:00Z",
+            motif: "review_no_verdict",
+            reason: "Review without verdict",
+            repo: "acme/webapp",
+            run_id: "revrun0002",
+            suggested_target: "harness",
+            title: "Review without verdict (webapp)",
+            work_id: "github:acme/webapp/pull/15",
+          },
+          {
+            cockpit_version: "0.3.2",
+            count: 1,
+            fingerprint: "444444444444444444444444",
+            harness_fingerprint: null,
+            last_observed_at: "2026-12-31T22:26:00Z",
+            motif: "post_pr_fix_cycle",
+            reason: "Fix cycle",
+            repo: "acme/legacy",
+            run_id: "fixrun0003",
+            suggested_target: "harness",
+            title: "Post-PR fix cycle (legacy)",
+            work_id: "bitbucket:acme/legacy/pull-requests/9",
+          },
+        ],
+        cockpit_version: "0.3.2",
+        harness_fingerprint: null,
+        targets: {
+          cockpit_repo: "SebastienElet/herdr-cockpit",
+          harness_repo: null,
+        },
+      },
+    });
+    const vm = buildViewModel(state, [], FIXTURE_NOW_MS);
+    const feedback = buildFeedbackViewModel(state);
+    const [ghCandidate, bbCandidate] = feedback.candidates;
+    if (ghCandidate === undefined || bbCandidate === undefined) {
+      throw new Error("expected two candidates");
+    }
+    const ghDraft = createFeedbackDraftFromCandidate(ghCandidate, vm);
+    expect(ghDraft.target).toBe("current_repo");
+    expect(feedbackTargetsForDraft(ghDraft, feedback, state)).toEqual([
+      { available: true, id: "cockpit", repo: "SebastienElet/herdr-cockpit" },
+      { available: false, id: "harness", repo: null },
+      { available: true, id: "current_repo", repo: "acme/webapp" },
+    ]);
+
+    const bbDraft = createFeedbackDraftFromCandidate(bbCandidate, vm);
+    expect(bbDraft.target).toBe("cockpit");
+    expect(feedbackTargetsForDraft(bbDraft, feedback, state)).toEqual([
+      { available: true, id: "cockpit", repo: "SebastienElet/herdr-cockpit" },
+      { available: false, id: "harness", repo: null },
+      { available: false, id: "current_repo", repo: "acme/legacy" },
+    ]);
+  });
+
+  test("builds intervention feedback draft with matched run metadata and reuses matching prune candidate fingerprint", () => {
+    const state = makeState();
+    const vm = buildViewModel(state, [], FIXTURE_NOW_MS);
+
+    const blockedDraft = createFeedbackDraftFromIntervention(
+      {
+        body: "Should closed sub-issues count?",
+        category: "human_action",
+        fingerprint: "999999999999999999999999",
+        origin: "agent",
+        reason: { code: "terminal_blocked" },
+        repo: "acme/webapp",
+        terminal_id: "t42",
+        title: "#42 · Add triage view — Blocked",
+      },
+      vm,
+    );
+    expect(blockedDraft).toMatchObject({
+      fingerprint: "999999999999999999999999",
+      key: "int:999999999999999999999999",
+      motif: "terminal_blocked",
+      repo: "acme/webapp",
+      runId: "run420001",
+      suggestedTarget: "harness",
+      target: "harness",
+      workId: "github:acme/webapp/issues/42",
+    });
+    expect(formatFeedbackAutoAttachedSummary(blockedDraft)).toContain("v0.3.2");
+    expect(formatFeedbackAutoAttachedSummary(blockedDraft)).toContain("a1b2c3");
+    expect(formatFeedbackAutoAttachedSummary(blockedDraft)).toContain(
+      "run420001",
+    );
+
+    const pruneDraft = createFeedbackDraftFromIntervention(
+      {
+        body: "fatal: locked worktree\nWorktree: /tmp/wt-38",
+        category: "human_action",
+        fingerprint: "888888888888888888888888",
+        origin: "agent",
+        pruneFailure: { path: "/tmp/wt-38", reason: "fatal: locked worktree" },
+        reason: { code: "worktree_prune_failed" },
+        repo: "acme/webapp",
+        terminal_id: null,
+        title: "Worktree wt-38 — wt prune failed",
+      },
+      vm,
+    );
+    expect(pruneDraft.suggestedTarget).toBe("cockpit");
+    expect(pruneDraft.target).toBe("cockpit");
+    expect(pruneDraft.fingerprint).toBe("222222222222222222222222");
+  });
+
+  test("builds CLI args and parses created issue receipt safely", () => {
+    const state = makeState();
+    const vm = buildViewModel(state, [], FIXTURE_NOW_MS);
+    const feedback = buildFeedbackViewModel(state);
+    const [candidate] = feedback.candidates;
+    if (candidate === undefined) {
+      throw new Error("expected candidate");
+    }
+    const draft = createFeedbackDraftFromCandidate(candidate, vm);
+
+    expect(buildFeedbackCreateArgs(draft, "   ", "")).toBeNull();
+    const createArgs = buildFeedbackCreateArgs(
+      draft,
+      "Edited title",
+      "Short note",
+    );
+    expect(createArgs).toEqual([
+      "feedback",
+      "create",
+      "--target",
+      "harness",
+      "--title",
+      "Edited title",
+      "--note",
+      "Short note",
+      "--fingerprint",
+      "111111111111111111111111",
+      "--repo",
+      "acme/webapp",
+      "--motif",
+      "review_no_verdict",
+      "--reason",
+      "Review run ended without verdict",
+      "--run-id",
+      "revrun0001",
+      "--work-id",
+      "github:acme/webapp/pull/12",
+      "--count",
+      "3",
+    ]);
+
+    expect(buildFeedbackDismissArgs(candidate)).toEqual([
+      "feedback",
+      "dismiss",
+      "--fingerprint",
+      "111111111111111111111111",
+      "--motif",
+      "review_no_verdict",
+      "--repo",
+      "acme/webapp",
+      "--run-id",
+      "revrun0001",
+      "--work-id",
+      "github:acme/webapp/pull/12",
+    ]);
+
+    expect(
+      parseFeedbackCreateOutput(
+        JSON.stringify({
+          created: true,
+          fingerprint: "111111111111111111111111",
+          issue_url: "https://github.com/SebastienElet/dotfiles/issues/99",
+          target_repo: "SebastienElet/dotfiles",
+          title: "Edited title",
+          v: 1,
+        }),
+      ),
+    ).toEqual({
+      fingerprint: "111111111111111111111111",
+      issueUrl: "https://github.com/SebastienElet/dotfiles/issues/99",
+      targetRepo: "SebastienElet/dotfiles",
+      title: "Edited title",
+    });
+    expect(parseFeedbackCreateOutput("not json")).toBeNull();
+    expect(
+      parseFeedbackCreateOutput(
+        JSON.stringify({
+          created: true,
+          fingerprint: "111111111111111111111111",
+          issue_url: "http://example.com/issues/1",
+          target_repo: "SebastienElet/dotfiles",
+          title: "Bad",
+          v: 1,
+        }),
+      ),
+    ).toBeNull();
+  });
+});

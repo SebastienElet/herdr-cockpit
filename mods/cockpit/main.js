@@ -7,6 +7,13 @@ import {
   v_flex,
 } from "gpui-base";
 import {
+  buildFeedbackCreateArgs,
+  buildFeedbackDismissArgs,
+  createFeedbackDraftFromCandidate,
+  createFeedbackDraftFromIntervention,
+  parseFeedbackCreateOutput,
+} from "./feedback-model.js";
+import {
   agents,
   checking,
   closeOverlay,
@@ -106,6 +113,12 @@ export default class Cockpit extends View {
     this.searchFocused = false;
     this.searchInput = this.sidebarMode ? this.createSearchInput("") : null;
     this.replyInput = this.sidebarMode ? null : this.createReplyInput("");
+    this.feedbackTitleInput = this.sidebarMode
+      ? null
+      : this.createFeedbackTitleInput("");
+    this.feedbackNoteInput = this.sidebarMode
+      ? null
+      : this.createFeedbackNoteInput("");
     this.activeTab = this.validTab(modProps?.tab) ?? "arbitrer";
     this.originFilter = "all";
     this.ticketsActionableOnly = true;
@@ -131,6 +144,8 @@ export default class Cockpit extends View {
     this.actionNotice = null;
     this.replyingFp = null;
     this.productConfirm = null;
+    this.feedbackDraft = null;
+    this.lastCreatedFeedback = null;
     this.arbitrateDrawerOpen = false;
     this.arbitrateRepo = null;
     this.lastDraftByFp = {};
@@ -181,6 +196,26 @@ export default class Cockpit extends View {
     return input;
   }
 
+  createFeedbackTitleInput(value) {
+    const input = InputState.new({
+      placeholder: msg(this.locale, "feedback.titlePlaceholder"),
+      value,
+    });
+    input.on("change", (_event, nextCx) => nextCx.notify());
+    input.on("submit", (_event, nextCx) => this.submitFeedbackCreate(nextCx));
+    return input;
+  }
+
+  createFeedbackNoteInput(value) {
+    const input = TextareaState.new({
+      placeholder: msg(this.locale, "feedback.notePlaceholder"),
+      rows: 2,
+      value,
+    });
+    input.on("change", (_event, nextCx) => nextCx.notify());
+    return input;
+  }
+
   detectLocale(cx) {
     if (this.closed || checking() || this.explicitLocale) return;
     cx.spawn(async (cx) => {
@@ -202,6 +237,16 @@ export default class Cockpit extends View {
         this.replyInput.release?.();
         this.replyInput = this.createReplyInput(currentValue);
         if (refocus) this.replyInput.focus();
+      }
+      if (this.feedbackTitleInput) {
+        const feedbackTitle = this.feedbackTitleInput.value?.() ?? "";
+        this.feedbackTitleInput.release?.();
+        this.feedbackTitleInput = this.createFeedbackTitleInput(feedbackTitle);
+      }
+      if (this.feedbackNoteInput) {
+        const feedbackNote = this.feedbackNoteInput.value?.() ?? "";
+        this.feedbackNoteInput.release?.();
+        this.feedbackNoteInput = this.createFeedbackNoteInput(feedbackNote);
       }
       cx.notify();
     });
@@ -226,6 +271,8 @@ export default class Cockpit extends View {
     this.stopWatcher();
     this.searchInput?.release?.();
     this.replyInput?.release?.();
+    this.feedbackTitleInput?.release?.();
+    this.feedbackNoteInput?.release?.();
     const pending = this.pendingUndo;
     this.pendingUndo = null;
     if (pending) {
@@ -772,6 +819,139 @@ export default class Cockpit extends View {
     });
   }
 
+  openFeedbackDraft(draft, cx) {
+    if (!draft) return;
+    this.replyingFp = null;
+    this.productConfirm = null;
+    this.feedbackDraft = draft;
+    this.feedbackTitleInput.set_value(draft.initialTitle ?? "");
+    this.feedbackNoteInput.set_value("");
+    this.feedbackTitleInput.focus();
+    cx.notify();
+  }
+
+  openFeedbackForIntervention(item, cx) {
+    const vm = buildViewModel(
+      this.effectiveState(),
+      terminals(),
+      Date.now(),
+      this.localDeliveries,
+      this.locale,
+    );
+    this.openFeedbackDraft(createFeedbackDraftFromIntervention(item, vm), cx);
+  }
+
+  openFeedbackForCandidate(candidate, cx) {
+    const vm = buildViewModel(
+      this.effectiveState(),
+      terminals(),
+      Date.now(),
+      this.localDeliveries,
+      this.locale,
+    );
+    this.openFeedbackDraft(createFeedbackDraftFromCandidate(candidate, vm), cx);
+  }
+
+  setFeedbackTarget(targetId, cx) {
+    if (!this.feedbackDraft || this.busyAction) return;
+    this.feedbackDraft = { ...this.feedbackDraft, target: targetId };
+    cx.notify();
+  }
+
+  cancelFeedback(cx) {
+    this.feedbackDraft = null;
+    this.feedbackTitleInput.blur();
+    this.feedbackNoteInput.blur();
+    cx.notify();
+  }
+
+  submitFeedbackCreate(cx) {
+    if (this.closed || checking() || this.busyAction || !this.feedbackDraft) {
+      return;
+    }
+    const draft = this.feedbackDraft;
+    const args = buildFeedbackCreateArgs(
+      draft,
+      this.feedbackTitleInput.value(),
+      this.feedbackNoteInput.value(),
+    );
+    if (!args) return;
+    this.busyAction = `feedback:create:${draft.fingerprint}`;
+    this.actionNotice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const res = await exec("cockpit-tick", args, {
+          timeout: ACTION_TIMEOUT_MS,
+        });
+        if (res.code !== 0) {
+          this.setNotice(
+            res.code === 6 ? "warn" : "error",
+            res.stderr ||
+              res.stdout ||
+              msg(this.locale, "notice.commandFailed", {
+                cmd: "cockpit-tick feedback create",
+                code: res.code,
+              }),
+          );
+          return;
+        }
+        const receipt = parseFeedbackCreateOutput(res.stdout);
+        this.feedbackDraft = null;
+        this.feedbackTitleInput.blur();
+        this.feedbackNoteInput.blur();
+        if (receipt) {
+          this.lastCreatedFeedback = {
+            issueUrl: receipt.issueUrl,
+            targetRepo: receipt.targetRepo,
+            title: receipt.title,
+          };
+        }
+      } catch (err) {
+        this.setNotice("error", err?.message ?? String(err));
+      } finally {
+        this.busyAction = null;
+        await this.readStateOnce();
+        if (!this.closed) cx.notify();
+      }
+    });
+  }
+
+  dismissFeedbackCandidate(candidate, cx) {
+    const args = buildFeedbackDismissArgs(candidate);
+    if (this.closed || checking() || this.busyAction || !args) return;
+    this.busyAction = `feedback:dismiss:${candidate.fingerprint}`;
+    this.actionNotice = null;
+    if (this.feedbackDraft?.fingerprint === candidate.fingerprint) {
+      this.feedbackDraft = null;
+    }
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const res = await exec("cockpit-tick", args, {
+          timeout: ACTION_TIMEOUT_MS,
+        });
+        if (res.code !== 0) {
+          this.setNotice(
+            "error",
+            res.stderr ||
+              res.stdout ||
+              msg(this.locale, "notice.commandFailed", {
+                cmd: "cockpit-tick feedback dismiss",
+                code: res.code,
+              }),
+          );
+        }
+      } catch (err) {
+        this.setNotice("error", err?.message ?? String(err));
+      } finally {
+        this.busyAction = null;
+        await this.readStateOnce();
+        if (!this.closed) cx.notify();
+      }
+    });
+  }
+
   openReplyComposer(fp, cx, restoreDraft = false, prefill = "") {
     if (this.replyingFp === fp) return;
     const vm = buildViewModel(
@@ -784,6 +964,7 @@ export default class Cockpit extends View {
     const item = vm?.interventions.find((entry) => entry.fingerprint === fp);
     if (!item || !item.canInlineReply || item.delivery === "sending") return;
     this.productConfirm = null;
+    this.feedbackDraft = null;
     this.replyingFp = fp;
     const initial = restoreDraft
       ? (this.lastDraftByFp[fp] ?? prefill)
@@ -803,6 +984,7 @@ export default class Cockpit extends View {
     if (!item?.canDecideProduct) return;
     if (this.productConfirm?.fp === item.fingerprint) return;
     this.replyingFp = null;
+    this.feedbackDraft = null;
     const initial = defaultProductConfirmNote(
       item,
       action,
@@ -1490,7 +1672,7 @@ export default class Cockpit extends View {
   }
 
   onKeyDown(event, cx) {
-    if (this.replyingFp || this.productConfirm) return;
+    if (this.replyingFp || this.productConfirm || this.feedbackDraft) return;
     const key = event?.key ?? event?.keystroke ?? "";
     if (key === "right" || key === "l") {
       this.stepTab(1, cx);
@@ -1870,6 +2052,20 @@ export default class Cockpit extends View {
       openFolder: (folderPath, nextCx) => this.openFolder(folderPath, nextCx),
       dismissPruneFailure: (item, nextCx) =>
         this.dismissPruneFailure(item, nextCx),
+      openFeedbackForIntervention: (item, nextCx) =>
+        this.openFeedbackForIntervention(item, nextCx),
+      openFeedbackForCandidate: (candidate, nextCx) =>
+        this.openFeedbackForCandidate(candidate, nextCx),
+      setFeedbackTarget: (targetId, nextCx) =>
+        this.setFeedbackTarget(targetId, nextCx),
+      cancelFeedback: (nextCx) => this.cancelFeedback(nextCx),
+      submitFeedbackCreate: (nextCx) => this.submitFeedbackCreate(nextCx),
+      dismissFeedbackCandidate: (candidate, nextCx) =>
+        this.dismissFeedbackCandidate(candidate, nextCx),
+      clearLastCreatedFeedback: (nextCx) => {
+        this.lastCreatedFeedback = null;
+        nextCx.notify();
+      },
       closeRun: (terminalId, fp, nextCx, state = "abandoned") =>
         this.closeRun(terminalId, fp, nextCx, state),
       closeDrawer: (nextCx) => {
@@ -2024,6 +2220,11 @@ export default class Cockpit extends View {
       triageErrors: this.triageErrors,
       replyingFp: this.replyingFp,
       productConfirm: this.productConfirm,
+      feedbackDraft: this.feedbackDraft,
+      lastCreatedFeedback: this.lastCreatedFeedback,
+      feedbackTitleInput: this.feedbackTitleInput,
+      feedbackNoteInput: this.feedbackNoteInput,
+      feedbackTitleDraft: this.feedbackTitleInput?.value?.() ?? "",
       arbitrateDrawerOpen: this.arbitrateDrawerOpen,
       arbitrateRepo: selectedArbitrateRepo,
       replyInput: this.replyInput,

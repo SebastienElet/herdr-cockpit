@@ -7,6 +7,7 @@ import {
   msg,
   normalizeLocale,
 } from "./i18n.js";
+import { buildFeedbackViewModel } from "./feedback-model.js";
 
 export const STALE_MS = 15 * 60 * 1000;
 export const UNDO_WINDOW_MS = 5000;
@@ -1486,6 +1487,7 @@ export function buildViewModel(
     liveIds,
     interventions,
     triage,
+    feedback: buildFeedbackViewModel(state),
     arbitrator,
     arbitratableRepos,
     counts: {
