@@ -5,9 +5,11 @@ import type {
   Repo,
   SourceError,
   TicketItem,
+  Timestamp,
   WorkId,
 } from "../contracts.ts";
 import type { RunRow, Sources, TicketPullRequest } from "./types.ts";
+import { pullRequestFinishedAt, timestamp } from "../contracts.ts";
 import { readRunResult, readVerdict } from "./runs.ts";
 import type { AgentCounts } from "./hc.ts";
 import type { ArbitrationNote } from "./interventions.ts";
@@ -17,7 +19,6 @@ import type { Io } from "../tool.ts";
 import type { VerdictFile } from "./runs.ts";
 import { collectAgents } from "./hc.ts";
 import { collectInbox } from "../arbitrate/inbox.ts";
-import { timestamp } from "../contracts.ts";
 
 const COLLECTION_BUDGET_MS = 30_000;
 
@@ -42,6 +43,7 @@ interface Snapshot {
   readonly repos: readonly RepoSnapshot[];
   readonly runs: readonly RunRow[];
   readonly ticketPullRequests: ReadonlyMap<WorkId, TicketPullRequest>;
+  readonly finishedWorktrees?: ReadonlyMap<WorkId, Timestamp> | undefined;
   readonly trackedPullRequestTitles?: ReadonlyMap<WorkId, string> | undefined;
   readonly verdicts: ReadonlyMap<string, VerdictFile>;
   readonly errors: readonly SourceError[];
@@ -120,6 +122,7 @@ function latestRuns(runs: readonly RunRow[]): RunRow[] {
 
 interface Tracked {
   readonly pr: TicketPullRequest | null;
+  readonly finishedAt: Timestamp | null;
   readonly title: string | null;
   readonly errors: readonly SourceError[];
 }
@@ -147,15 +150,15 @@ async function trackPullRequest(
 ): Promise<Tracked> {
   const config = context.config.repos.get(run.repo);
   if (config === undefined) {
-    return { errors: [], pr: null, title: null };
+    return { errors: [], finishedAt: null, pr: null, title: null };
   }
   const result = readRunResult(context.stateDirectory, run.run_id);
   if (result.kind === "invalid") {
-    return { errors: [result.error], pr: null, title: null };
+    return { errors: [result.error], finishedAt: null, pr: null, title: null };
   }
   const number = trackedPrNumber(result, run);
   if (number === null) {
-    return { errors: [], pr: null, title: null };
+    return { errors: [], finishedAt: null, pr: null, title: null };
   }
   const target = { config, number, repo: run.repo };
   const envelope = await withBudget(
@@ -166,6 +169,8 @@ async function trackPullRequest(
   const [item] = envelope.items;
   return {
     errors: envelope.errors,
+    finishedAt:
+      item === undefined ? null : pullRequestFinishedAt(item, context.io.now()),
     pr:
       item === undefined
         ? null
@@ -185,6 +190,7 @@ async function collectTicketPullRequests(
   runs: readonly RunRow[],
 ): Promise<{
   map: Map<WorkId, TicketPullRequest>;
+  finished: Map<WorkId, Timestamp>;
   titles: Map<WorkId, string>;
   errors: SourceError[];
 }> {
@@ -195,11 +201,15 @@ async function collectTicketPullRequests(
     tracked.map((run) => trackPullRequest(context, run)),
   );
   const map = new Map<WorkId, TicketPullRequest>();
+  const finished = new Map<WorkId, Timestamp>();
   const titles = new Map<WorkId, string>();
   for (const [index, result] of results.entries()) {
     const run = tracked[index];
     if (run !== undefined && result.pr !== null) {
       map.set(run.work_id, result.pr);
+      if (result.finishedAt !== null) {
+        finished.set(run.work_id, result.finishedAt);
+      }
       if (run.kind === "fix" && result.title !== null) {
         titles.set(run.work_id, result.title);
       }
@@ -207,6 +217,7 @@ async function collectTicketPullRequests(
   }
   return {
     errors: results.flatMap((result) => result.errors),
+    finished,
     map,
     titles,
   };
@@ -259,6 +270,7 @@ async function collect(
     inbox,
     repos: snapshots,
     runs,
+    finishedWorktrees: pullRequests.finished,
     ticketPullRequests: pullRequests.map,
     trackedPullRequestTitles: pullRequests.titles,
     verdicts: verdicts.map,

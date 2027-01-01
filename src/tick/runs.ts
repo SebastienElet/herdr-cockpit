@@ -41,6 +41,7 @@ const isVerdictFile = ajv.compile<VerdictFile>(verdictSchema);
 
 function readRegistry(path: string): {
   deliveries: ReadonlyMap<string, DeliveryRow>;
+  openWorktrees: ReadonlySet<string>;
   overrides: ReadonlyMap<string, unknown>;
   runs: RunRow[];
 } {
@@ -51,8 +52,14 @@ function readRegistry(path: string): {
         "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs ORDER BY updated_at DESC LIMIT ?",
       )
       .all(MAX_RUNS);
+    const openRows = database
+      .query<{ work_key: string }, []>(
+        "SELECT work_key FROM worktrees WHERE finished_at IS NULL",
+      )
+      .all();
     return {
       deliveries: listDeliveries(database),
+      openWorktrees: new Set(openRows.map((row) => row.work_key)),
       overrides: readOverrides(database),
       runs,
     };
