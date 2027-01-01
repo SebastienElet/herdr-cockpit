@@ -827,6 +827,7 @@ describe("reopen ticket after merged PR (#29)", () => {
       const confirmed = await resolveConfirmedPrs(
         {
           config: {
+            auto_rebase: false,
             auto_review: false,
             auto_tickets: true,
             checkout: fixture.gitFixture.cloneDir,

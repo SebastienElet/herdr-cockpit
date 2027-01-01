@@ -16,6 +16,10 @@ const lockedOffSchema = z.literal(false, {
   error: "auto_review stays off on public or untrusted repos",
 });
 
+const lockedRebaseOffSchema = z.literal(false, {
+  error: "auto_rebase stays off on untrusted repos",
+});
+
 const GLOBAL_KEYS = new Map<string, z.ZodType>([
   ["max_active", countSchema],
   ["paused", flagSchema],
@@ -23,6 +27,7 @@ const GLOBAL_KEYS = new Map<string, z.ZodType>([
 ]);
 
 const REPO_KEYS = new Map<string, z.ZodType>([
+  ["auto_rebase", flagSchema],
   ["auto_review", flagSchema],
   ["auto_tickets", flagSchema],
   ["max_active", countSchema],
@@ -47,6 +52,10 @@ function reviewable(repo: RepoConfig | undefined): boolean {
   return repo !== undefined && !repo.public && repo.trusted;
 }
 
+function rebaseable(repo: RepoConfig | undefined): boolean {
+  return repo !== undefined && repo.trusted;
+}
+
 function refuse(error: string, isProtected = false): KeyCheck {
   return { error, ok: false, protected: isProtected };
 }
@@ -65,6 +74,9 @@ function checkRepoKey(
   }
   if (field === "auto_review" && !reviewable(config.repos.get(repo))) {
     return { ok: true, schema: lockedOffSchema };
+  }
+  if (field === "auto_rebase" && !rebaseable(config.repos.get(repo))) {
+    return { ok: true, schema: lockedRebaseOffSchema };
   }
   const schema = REPO_KEYS.get(field);
   return schema === undefined
@@ -124,6 +136,8 @@ function effectiveRepo(
   ): Value => pick(overrides.get(`repo.${repo}.${field}`), schema, fallback);
   return {
     ...base,
+    auto_rebase:
+      read("auto_rebase", flagSchema, base.auto_rebase) && rebaseable(base),
     auto_review:
       read("auto_review", flagSchema, base.auto_review) && reviewable(base),
     auto_tickets: read("auto_tickets", flagSchema, base.auto_tickets),

@@ -1,6 +1,7 @@
 import type { QueueEntry, Sources, State } from "./types.ts";
 import { EXIT } from "../contracts.ts";
 import type { Io } from "../tool.ts";
+import type { Sha } from "../contracts.ts";
 import { corePidAlive } from "./core-socket.ts";
 import { loadConfig } from "../config.ts";
 import { readPreviousState } from "./publish.ts";
@@ -12,6 +13,7 @@ import { runPruneForTargets } from "../wt/prune-runner.ts";
 const DEFAULT_INTERVAL_MS = 60_000;
 const DEFAULT_PRUNE_INTERVAL_MS = 600_000;
 const MIN_INTERVAL_MS = 1000;
+const PR_NUMBER_RE = /\/(?:pull|pull-requests)\/(?<num>[1-9][0-9]*)$/u;
 
 interface WatchOptions {
   readonly intervalMs: number;
@@ -44,7 +46,28 @@ function autoEligible(entry: QueueEntry, state: State): boolean {
   if (entry.kind === "review") {
     return repo.auto_review && !repo.public;
   }
+  if (entry.kind === "fix") {
+    return repo.auto_rebase === true;
+  }
   return entry.kind === "ticket" ? repo.auto_tickets : false;
+}
+
+function fixHeadShaFor(entry: QueueEntry, state: State): Sha | null {
+  const mine = state.my_pull_requests?.find(
+    (item) => item.work_id === entry.work_id,
+  );
+  if (mine !== undefined) {
+    return mine.head_sha;
+  }
+  const prNumber = Number(PR_NUMBER_RE.exec(entry.work_id)?.groups?.num ?? "0");
+  if (!Number.isInteger(prNumber) || prNumber < 1) {
+    return null;
+  }
+  return (
+    state.tickets.find(
+      (ticket) => ticket.repo === entry.repo && ticket.pr?.number === prNumber,
+    )?.pr?.head_sha ?? null
+  );
 }
 
 function launchCommandFor(
@@ -57,6 +80,13 @@ function launchCommandFor(
       return null;
     }
     return { ifSha: rev.head_sha, kind: "review", workId: entry.work_id };
+  }
+  if (entry.kind === "fix") {
+    const sha = fixHeadShaFor(entry, state);
+    if (sha === null) {
+      return null;
+    }
+    return { ifSha: sha, kind: "fix", workId: entry.work_id };
   }
   if (entry.kind === "ticket") {
     const ticket = state.tickets.find((item) => item.work_id === entry.work_id);
@@ -90,7 +120,11 @@ async function autoDispatch(sources: Sources, io: Io): Promise<number> {
       const allowedReview =
         entry.kind !== "review" ||
         (repoConfig !== undefined && !repoConfig.public && repoConfig.trusted);
-      const command = allowedReview ? launchCommandFor(entry, state) : null;
+      const allowedFix =
+        entry.kind !== "fix" ||
+        (repoConfig !== undefined && repoConfig.trusted);
+      const command =
+        allowedReview && allowedFix ? launchCommandFor(entry, state) : null;
       if (command !== null) {
         const code = await runLaunch(command, sources, io);
         if (code === EXIT.ok || code === EXIT.uncertain) {

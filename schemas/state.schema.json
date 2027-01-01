@@ -74,6 +74,9 @@
               },
               "auto_review": {
                 "type": "boolean"
+              },
+              "auto_rebase": {
+                "type": "boolean"
               }
             }
           }
