@@ -62,6 +62,55 @@ declare module "*/mods/cockpit/i18n.js" {
     locale?: string | null,
   ): { readonly title: string; readonly body: string };
 
+  interface ActionErrorResult {
+    readonly level: "error" | "warn";
+    readonly message: string;
+    readonly detail: string | null;
+  }
+
+  interface EmptyStateCopy {
+    readonly title: string;
+    readonly body: string;
+    readonly actionLabel: string;
+  }
+
+  function actionFromCommand(
+    cmd: string | null | undefined,
+    args?: readonly string[] | null,
+  ): string;
+
+  function formatDeliveryStatus(
+    state: string | null | undefined,
+    locale?: string | null,
+  ): string | null;
+
+  function formatEmptyState(
+    parsed:
+      | Readonly<{
+          readonly kind?: string | null | undefined;
+          readonly error?: string | null | undefined;
+          readonly state?: unknown;
+        }>
+      | null
+      | undefined,
+    locale?: string | null,
+    refreshing?: boolean,
+  ): EmptyStateCopy;
+
+  function formatActionError(
+    action: string | null | undefined,
+    result:
+      | Readonly<{
+          readonly code?: number | null | undefined;
+          readonly stderr?: string | null | undefined;
+          readonly stdout?: string | null | undefined;
+          readonly error?: unknown;
+        }>
+      | null
+      | undefined,
+    locale?: string | null,
+  ): ActionErrorResult;
+
   function formatFullAutoBlockers(
     arbitrator: Readonly<Record<string, unknown>> | null | undefined,
     locale?: string | null,
@@ -70,8 +119,12 @@ declare module "*/mods/cockpit/i18n.js" {
   export {
     DEFAULT_LOCALE,
     SUPPORTED_LOCALES,
+    actionFromCommand,
     detectMacOsLocale,
     detectRuntimeLocale,
+    formatActionError,
+    formatDeliveryStatus,
+    formatEmptyState,
     formatFullAutoBlockers,
     formatInterventionSummary,
     formatQueueWait,
