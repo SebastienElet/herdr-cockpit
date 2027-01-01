@@ -19,14 +19,13 @@ import {
   workId,
 } from "../../src/contracts.ts";
 import { reserveRun, writeDelivery } from "../../src/tick/run-store.ts";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import type { RunTool } from "../../src/process.ts";
 import { captureIo } from "../support.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
 import { reconcileRun } from "../../src/tick/lifecycle.ts";
-import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
+import { stateSchema } from "../../src/tick/schemas.ts";
 import { tick } from "../../src/tick/main.ts";
 import { tmpdir } from "node:os";
 
@@ -43,12 +42,6 @@ const TS_1: Timestamp =
   parseTimestamp("2026-12-31T22:00:00.000Z") ?? fail("ts1");
 const TS_2: Timestamp =
   parseTimestamp("2026-12-31T22:05:00.000Z") ?? fail("ts2");
-const ajv = new Ajv2020({
-  allErrors: false,
-  allowUnionTypes: true,
-  strict: true,
-});
-const validateState = ajv.compile(stateSchema);
 
 interface StateSummary {
   readonly interventions: readonly {
@@ -530,7 +523,7 @@ describe("PR #12 review fixes", () => {
     const published = JSON.parse(
       await Bun.file(statePath).text(),
     ) as StateSummary;
-    expect(validateState(published)).toBe(true);
+    expect(stateSchema.safeParse(published)).toMatchObject({ success: true });
     const stuckItem = published.interventions.find(
       (item) => item.title === "#12 · Stuck ticket — Terminé sans PR",
     );
@@ -562,7 +555,7 @@ describe("PR #12 review fixes", () => {
     const republished = JSON.parse(
       await Bun.file(statePath).text(),
     ) as StateSummary;
-    expect(validateState(republished)).toBe(true);
+    expect(stateSchema.safeParse(republished)).toMatchObject({ success: true });
     expect(
       republished.interventions.find(
         (item) => item.fingerprint === blockedItem?.fingerprint,

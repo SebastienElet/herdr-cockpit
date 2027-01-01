@@ -22,7 +22,6 @@ import {
   workId,
 } from "../../src/contracts.ts";
 import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import type { RunTool } from "../../src/process.ts";
 import { autoDispatch } from "../../src/tick/watch.ts";
 import { captureIo } from "../support.ts";
@@ -32,7 +31,7 @@ import { openRegistry } from "../../src/registry.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
 import { renderPrompt } from "../../src/prompts/render.ts";
 import { resolveConfirmedPrs } from "../../src/wt/prune-runner.ts";
-import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
+import { stateSchema } from "../../src/tick/schemas.ts";
 import { tick } from "../../src/tick/main.ts";
 import { tmpdir } from "node:os";
 
@@ -54,13 +53,6 @@ const TS_PR1_MERGE: Timestamp =
 const TS_REOPENED: Timestamp =
   parseTimestamp("2026-12-31T22:05:00.000Z") ?? fail("ts4");
 const TS_TICK_NOW = new Date("2026-12-31T22:10:00.000Z");
-
-const ajv = new Ajv2020({
-  allErrors: false,
-  allowUnionTypes: true,
-  strict: true,
-});
-const validateState = ajv.compile(stateSchema);
 
 interface GitRemoteFixture {
   readonly cloneDir: string;
@@ -352,11 +344,7 @@ function okEnvelope<Item>(
 }
 
 function readState(statePath: string): State {
-  const parsed = JSON.parse(readFileSync(statePath, "utf8")) as State;
-  expect(validateState(parsed), JSON.stringify(validateState.errors)).toBe(
-    true,
-  );
-  return parsed;
+  return stateSchema.parse(JSON.parse(readFileSync(statePath, "utf8")));
 }
 
 function makeLaunchTool(): {

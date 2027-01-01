@@ -14,7 +14,6 @@ import {
   parseTimestamp,
   workId,
 } from "../../src/contracts.ts";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import type { EffectiveConfig } from "../../src/overrides/store.ts";
 import type { LiveTerminal } from "../../src/tick/hc.ts";
 import type { PruneFailureRow } from "../../src/wt/prune-store.ts";
@@ -22,7 +21,7 @@ import type { Snapshot } from "../../src/tick/collect.ts";
 import { buildInterventions } from "../../src/tick/interventions.ts";
 import { createHash } from "node:crypto";
 import { project } from "../../src/tick/project.ts";
-import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
+import { stateSchema } from "../../src/tick/schemas.ts";
 
 const fail = (message: string): never => {
   throw new Error(message);
@@ -34,13 +33,6 @@ const SHA_A: Sha =
 const NOW: Timestamp =
   parseTimestamp("2026-12-31T22:30:00.000Z") ?? fail("now");
 const NOW_DATE = new Date("2026-12-31T22:30:00.000Z");
-
-const ajv = new Ajv2020({
-  allErrors: false,
-  allowUnionTypes: true,
-  strict: true,
-});
-const validateState = ajv.compile(stateSchema);
 
 function expectedFingerprint(parts: readonly string[]): string {
   return createHash("sha256")
@@ -482,9 +474,7 @@ describe("human_action intervention formatting", () => {
       NOW_DATE,
     );
 
-    expect(validateState(state), JSON.stringify(validateState.errors)).toBe(
-      true,
-    );
+    expect(stateSchema.safeParse(state)).toMatchObject({ success: true });
     const [intervention] = state.interventions;
     expect(intervention?.title.startsWith("#1080 · ")).toBe(true);
     expect(intervention?.title.endsWith(" — Terminé sans PR")).toBe(true);
@@ -607,9 +597,7 @@ describe("human_action intervention formatting", () => {
       null,
       NOW_DATE,
     );
-    expect(validateState(state), JSON.stringify(validateState.errors)).toBe(
-      true,
-    );
+    expect(stateSchema.safeParse(state)).toMatchObject({ success: true });
     expect(state.interventions).toHaveLength(50);
 
     const primary = failures[0] ?? fail("primary");

@@ -25,7 +25,6 @@ import {
 } from "../../src/contracts.ts";
 import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
 import { AUDIT_FILE } from "../../src/arbitrate/store.ts";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import type { RunTool } from "../../src/process.ts";
 import { captureIo } from "../support.ts";
 import { evaluateClosure } from "../../src/tick/lifecycle.ts";
@@ -33,7 +32,7 @@ import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
 import packageJson from "../../package.json" with { type: "json" };
 import { runTool as realRunTool } from "../../src/process.ts";
-import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
+import { stateSchema } from "../../src/tick/schemas.ts";
 import { tick } from "../../src/tick/main.ts";
 import { tmpdir } from "node:os";
 
@@ -46,12 +45,6 @@ const TS_1: Timestamp =
   parseTimestamp("2026-12-31T22:00:00.000Z") ?? fail("ts1");
 const TS_2: Timestamp =
   parseTimestamp("2026-12-31T22:05:00.000Z") ?? fail("ts2");
-const ajv = new Ajv2020({
-  allErrors: false,
-  allowUnionTypes: true,
-  strict: true,
-});
-const validateState = ajv.compile(stateSchema);
 
 interface AuditRecord {
   readonly at: string;
@@ -263,9 +256,7 @@ function readRunState(dbPath: string, runId: string): string | null {
 }
 
 function readPublishedState(statePath: string): State {
-  const state = JSON.parse(readFileSync(statePath, "utf8")) as State;
-  expect(validateState(state), JSON.stringify(validateState.errors)).toBe(true);
-  return state;
+  return stateSchema.parse(JSON.parse(readFileSync(statePath, "utf8")));
 }
 
 function readAuditRecords(auditPath: string): AuditRecord[] {

@@ -18,7 +18,6 @@ import {
 } from "node:fs";
 import { parseRepo, parseTimestamp, workId } from "../../src/contracts.ts";
 import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import type { PruneEntry } from "../../src/wt/prune.ts";
 import { autoDispatch } from "../../src/tick/watch.ts";
 import { captureIo } from "../support.ts";
@@ -27,7 +26,7 @@ import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
 import { pruneRepoWorktrees } from "../../src/wt/prune.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
-import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
+import { stateSchema } from "../../src/tick/schemas.ts";
 import { tick } from "../../src/tick/main.ts";
 import { tmpdir } from "node:os";
 import { withLock } from "../../src/lock.ts";
@@ -45,13 +44,6 @@ const TS_FINISH: Timestamp =
 const TS_RECONCILE = new Date("2027-01-01T03:10:00.000Z");
 const TS_WITHIN_GRACE = new Date("2027-01-01T03:25:00.000Z");
 const TS_AFTER_GRACE = new Date("2027-01-01T03:45:00.000Z");
-
-const ajv = new Ajv2020({
-  allErrors: false,
-  allowUnionTypes: true,
-  strict: true,
-});
-const validateState = ajv.compile(stateSchema);
 
 const tempDirs: string[] = [];
 
@@ -382,11 +374,7 @@ function makeHcTool(spec: HcSpec): {
 }
 
 function readState(statePath: string): State {
-  const parsed = JSON.parse(readFileSync(statePath, "utf8")) as State;
-  expect(validateState(parsed), JSON.stringify(validateState.errors)).toBe(
-    true,
-  );
-  return parsed;
+  return stateSchema.parse(JSON.parse(readFileSync(statePath, "utf8")));
 }
 
 function readRegistryRow(

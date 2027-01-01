@@ -8,22 +8,14 @@ import {
   renameSync,
   writeSync,
 } from "node:fs";
-import { Ajv2020 } from "ajv/dist/2020.js";
+import { formatSchemaError, stateSchema } from "./schemas.ts";
 import type { State } from "./types.ts";
 import { dirname } from "node:path";
-import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
 
 const MAX_STATE_BYTES = 786_432;
 const PRIVATE_FILE = 0o600;
 const PRIVATE_DIRECTORY = 0o700;
 const STATE_LOCK_TIMEOUT_SECONDS = 5;
-
-const ajv = new Ajv2020({
-  allErrors: false,
-  allowUnionTypes: true,
-  strict: true,
-});
-const isState = ajv.compile<State>(stateSchema);
 
 type Publication =
   | { readonly ok: true; readonly bytes: number }
@@ -31,8 +23,10 @@ type Publication =
 
 function readPreviousState(path: string): State | null {
   try {
-    const value: unknown = JSON.parse(readFileSync(path, "utf8"));
-    return isState(value) ? value : null;
+    const parsed = stateSchema.safeParse(
+      JSON.parse(readFileSync(path, "utf8")),
+    );
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
@@ -52,13 +46,14 @@ function writeAtomically(path: string, content: string): void {
 }
 
 function publish(path: string, state: State): Publication {
-  if (!isState(state)) {
+  const parsed = stateSchema.safeParse(state);
+  if (!parsed.success) {
     return {
-      error: `state.json violates its schema: ${ajv.errorsText(isState.errors)}`,
+      error: `state.json violates its schema: ${formatSchemaError(parsed.error.issues)}`,
       ok: false,
     };
   }
-  const content = `${JSON.stringify(state)}\n`;
+  const content = `${JSON.stringify(parsed.data)}\n`;
   const bytes = Buffer.byteLength(content);
   if (bytes >= MAX_STATE_BYTES) {
     return {

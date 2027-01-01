@@ -24,13 +24,12 @@ import {
   workId,
 } from "../../src/contracts.ts";
 import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import type { RunTool } from "../../src/process.ts";
 import { captureIo } from "../support.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
 import { runTool as realRunTool } from "../../src/process.ts";
-import stateSchema from "../../schemas/state.schema.json" with { type: "json" };
+import { stateSchema } from "../../src/tick/schemas.ts";
 import { tick } from "../../src/tick/main.ts";
 import { tmpdir } from "node:os";
 
@@ -48,13 +47,6 @@ const TS_2: Timestamp =
 const TS_3: Timestamp =
   parseTimestamp("2026-12-31T22:00:00.000Z") ?? fail("ts3");
 const TS_NOW = new Date("2026-12-31T22:10:00.000Z");
-
-const ajv = new Ajv2020({
-  allErrors: false,
-  allowUnionTypes: true,
-  strict: true,
-});
-const validateState = ajv.compile(stateSchema);
 
 const tempDirs: string[] = [];
 
@@ -346,11 +338,7 @@ function makeLaunchTool(): {
 }
 
 function readState(statePath: string): State {
-  const parsed = JSON.parse(readFileSync(statePath, "utf8")) as State;
-  expect(validateState(parsed), JSON.stringify(validateState.errors)).toBe(
-    true,
-  );
-  return parsed;
+  return stateSchema.parse(JSON.parse(readFileSync(statePath, "utf8")));
 }
 
 function registryCounts(
