@@ -1118,7 +1118,7 @@ describe("wt prune --auto (real git)", () => {
     expect(state.interventions[0]?.body).toContain("cli remove failed");
   });
 
-  test("migrates an existing v1 registry.sqlite to v2 without losing existing rows", () => {
+  test("migrates an existing v1 registry.sqlite to current schema version without losing existing rows", () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), "reg-v1-")));
     const dbPath = join(base, "registry.sqlite");
     const legacy = new Database(dbPath, { create: true, strict: true });
@@ -1141,11 +1141,17 @@ describe("wt prune --auto (real git)", () => {
       const version = upgraded
         .query<{ user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(version).toBe(2);
+      expect(version).toBe(3);
       const count = upgraded
         .query<{ count: number }, []>("SELECT count(*) AS count FROM worktrees")
         .get()?.count;
       expect(count).toBe(1);
+      const autoMerges = upgraded
+        .query<{ count: number }, []>(
+          "SELECT count(*) AS count FROM auto_merges",
+        )
+        .get()?.count;
+      expect(autoMerges).toBe(0);
       expect(listPruneFailures(upgraded)).toEqual([]);
     } finally {
       upgraded.close();

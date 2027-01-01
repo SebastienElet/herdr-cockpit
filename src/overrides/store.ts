@@ -21,6 +21,10 @@ const lockedRebaseOffSchema = z.literal(false, {
   error: "auto_rebase stays off on untrusted repos",
 });
 
+const lockedMergeOffSchema = z.literal(false, {
+  error: "auto_merge stays off on bitbucket repos",
+});
+
 const GLOBAL_KEYS = new Map<string, z.ZodType>([
   ["max_active", countSchema],
   ["paused", flagSchema],
@@ -28,6 +32,7 @@ const GLOBAL_KEYS = new Map<string, z.ZodType>([
 ]);
 
 const REPO_KEYS = new Map<string, z.ZodType>([
+  ["auto_merge", flagSchema],
   ["auto_rebase", flagSchema],
   ["auto_review", flagSchema],
   ["auto_tickets", flagSchema],
@@ -57,6 +62,10 @@ function rebaseable(repo: RepoConfig | undefined): boolean {
   return repo !== undefined && repo.trusted;
 }
 
+function autoMergeable(repo: RepoConfig | undefined): boolean {
+  return repo !== undefined && repo.forge === "github";
+}
+
 function refuse(error: string, isProtected = false): KeyCheck {
   return { error, ok: false, protected: isProtected };
 }
@@ -78,6 +87,9 @@ function checkRepoKey(
   }
   if (field === "auto_rebase" && !rebaseable(config.repos.get(repo))) {
     return { ok: true, schema: lockedRebaseOffSchema };
+  }
+  if (field === "auto_merge" && !autoMergeable(config.repos.get(repo))) {
+    return { ok: true, schema: lockedMergeOffSchema };
   }
   const schema = REPO_KEYS.get(field);
   return schema === undefined
@@ -137,6 +149,8 @@ function effectiveRepo(
   ): Value => pick(overrides.get(`repo.${repo}.${field}`), schema, fallback);
   return {
     ...base,
+    auto_merge:
+      read("auto_merge", flagSchema, base.auto_merge) && autoMergeable(base),
     auto_rebase:
       read("auto_rebase", flagSchema, base.auto_rebase) && rebaseable(base),
     auto_review:

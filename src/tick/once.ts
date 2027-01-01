@@ -79,6 +79,7 @@ function finishPublication(
 
 function projectTickState(
   input: Readonly<{
+    autoMerges: ReturnType<typeof readRegistry>["autoMerges"];
     deliveries: ReturnType<typeof readRegistry>["deliveries"];
     now: Readonly<Date>;
     previous: State | null;
@@ -91,6 +92,7 @@ function projectTickState(
     {
       ...input.snapshot,
       arbitrations: input.reconciled.arbitrations,
+      autoMerges: input.autoMerges,
       deliveries: input.deliveries,
       pruneFailures: input.reconciled.pruneFailures,
       runs: input.reconciled.runs,
@@ -111,10 +113,12 @@ interface PublishedTick {
 function projectAndPublishLocked(
   input: Readonly<{
     config: Config;
-    deliveries: ReturnType<typeof readRegistry>["deliveries"];
     io: Io;
     paths: Paths;
     reconciled: Awaited<ReturnType<typeof reconcileOpenRuns>>;
+    registry: Readonly<
+      Pick<ReturnType<typeof readRegistry>, "autoMerges" | "deliveries">
+    >;
     snapshot: Awaited<ReturnType<typeof collect>>;
   }>,
 ): Promise<
@@ -129,7 +133,8 @@ function projectAndPublishLocked(
     const previous = readPreviousState(input.paths.state);
     const now = input.io.now();
     const state = projectTickState({
-      deliveries: input.deliveries,
+      autoMerges: input.registry.autoMerges,
+      deliveries: input.registry.deliveries,
       now,
       previous,
       reconciled: input.reconciled,
@@ -152,7 +157,7 @@ async function runOnce(
     io.err(`cockpit-tick: ${loaded.error}\n`);
     return EXIT.usage;
   }
-  const registry = readRegistry(paths.registry);
+  const registry = readRegistry(paths.registry, io.now());
   const config = effectiveConfig(loaded.config, registry.overrides);
   const snapshot = await collect(
     { config, io, sources, stateDirectory: paths.stateDirectory },
@@ -165,10 +170,10 @@ async function runOnce(
   );
   const locked = await projectAndPublishLocked({
     config: loaded.config,
-    deliveries: registry.deliveries,
     io,
     paths,
     reconciled,
+    registry,
     snapshot,
   });
   if (!locked.ok) {

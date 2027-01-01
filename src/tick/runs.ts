@@ -1,9 +1,9 @@
+import type { AutoMergedPullRequestRow, DeliveryRow } from "./run-store.ts";
+import { listAutoMerges, listDeliveries } from "./run-store.ts";
 import { Ajv2020 } from "ajv/dist/2020.js";
-import type { DeliveryRow } from "./run-store.ts";
 import type { RunRow } from "./types.ts";
 import type { SourceError } from "../contracts.ts";
 import { join } from "node:path";
-import { listDeliveries } from "./run-store.ts";
 import { openRegistry } from "../registry.ts";
 import { readFileSync } from "node:fs";
 import { readOverrides } from "../overrides/store.ts";
@@ -42,7 +42,11 @@ const ajv = new Ajv2020({
 const isRunResult = ajv.compile<RunResult>(runSchema);
 const isVerdictFile = ajv.compile<VerdictFile>(verdictSchema);
 
-function readRegistry(path: string): {
+function readRegistry(
+  path: string,
+  now: Readonly<Date> = new Date(),
+): {
+  autoMerges: readonly AutoMergedPullRequestRow[];
   deliveries: ReadonlyMap<string, DeliveryRow>;
   openWorktrees: ReadonlySet<string>;
   overrides: ReadonlyMap<string, unknown>;
@@ -61,6 +65,7 @@ function readRegistry(path: string): {
       )
       .all();
     return {
+      autoMerges: listAutoMerges(database, now),
       deliveries: listDeliveries(database),
       openWorktrees: new Set(openRows.map((row) => row.work_key)),
       overrides: readOverrides(database),

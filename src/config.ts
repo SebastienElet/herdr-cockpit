@@ -28,6 +28,7 @@ const promptsSchema = z
 
 const repoSchema = z
   .strictObject({
+    auto_merge: z.boolean().default(false),
     auto_rebase: z.boolean().default(false),
     auto_review: z.boolean().default(false),
     auto_tickets: z.boolean().default(false),

@@ -28,9 +28,11 @@ function buildRepoCapacities(
       repo,
       {
         active: previous.capacity.repos[repo]?.active ?? 0,
+        auto_merge: repoConfig.auto_merge,
         auto_rebase: repoConfig.auto_rebase,
         auto_review: repoConfig.auto_review,
         auto_tickets: repoConfig.auto_tickets,
+        forge: repoConfig.forge,
         max_active: repoConfig.max_active,
         public: repoConfig.public,
       },

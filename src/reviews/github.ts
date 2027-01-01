@@ -5,6 +5,7 @@ import type {
   Repo,
 } from "../contracts.ts";
 import { LIST_CAP, capped, envelope, fail, runJson } from "./source.ts";
+import { evaluateCodexReview, isCodexLogin } from "./codex.ts";
 import { parseSha, parseTimestamp, workId } from "../contracts.ts";
 import type { Fetched } from "./source.ts";
 import type { Io } from "../tool.ts";
@@ -15,7 +16,7 @@ type Ci = PullRequestItem["ci"];
 type Observed = NonNullable<PullRequestItem["my_review"]>;
 
 const FIELDS =
-  "number,title,url,author,baseRefName,headRefName,headRefOid,isDraft,mergeable,mergeStateStatus,state,statusCheckRollup,reviewDecision,reviews,updatedAt,mergedAt,closedAt";
+  "number,title,url,author,baseRefName,headRefName,headRefOid,isDraft,mergeable,mergeStateStatus,state,statusCheckRollup,reviewDecision,reviews,createdAt,updatedAt,mergedAt,closedAt";
 const MERGEABLE_STATES = new Set(["CLEAN", "HAS_HOOKS", "UNSTABLE"]);
 const OUTCOMES: readonly (readonly [string, Ci])[] = [
   ["ACTION_REQUIRED CANCELLED ERROR FAILURE STARTUP_FAILURE TIMED_OUT", "fail"],
@@ -55,6 +56,7 @@ const pullRequestSchema = z.looseObject({
   author: actor,
   baseRefName: z.string().min(1).optional(),
   closedAt: z.string().nullish(),
+  createdAt: z.string().nullish(),
   headRefName: z.string().min(1).optional(),
   headRefOid: z.string(),
   isDraft: z.boolean(),
@@ -126,6 +128,21 @@ function normalizeMergeable(
   return "unknown";
 }
 
+function optionalPrFields(
+  pr: Readonly<z.infer<typeof pullRequestSchema>>,
+): Partial<PullRequestItem> {
+  const createdAt = parseTimestamp(pr.createdAt ?? "");
+  const mergedAt = parseTimestamp(pr.mergedAt ?? "");
+  const closedAt = parseTimestamp(pr.closedAt ?? "");
+  return {
+    ...(pr.baseRefName === undefined ? {} : { base_ref: pr.baseRefName }),
+    ...(closedAt === null ? {} : { closed_at: closedAt }),
+    ...(createdAt === null ? {} : { created_at: createdAt }),
+    ...(pr.headRefName === undefined ? {} : { head_ref: pr.headRefName }),
+    ...(mergedAt === null ? {} : { merged_at: mergedAt }),
+  };
+}
+
 function toItem(context: Context, raw: unknown): Fetched<PullRequestItem> {
   const parsed = pullRequestSchema.safeParse(raw);
   const pr = parsed.data;
@@ -138,21 +155,21 @@ function toItem(context: Context, raw: unknown): Fetched<PullRequestItem> {
         : z.prettifyError(parsed.error);
     return fail(context.source, "schema", `gh pull request: ${detail}`);
   }
-  const mergedAt = parseTimestamp(pr.mergedAt ?? "");
-  const closedAt = parseTimestamp(pr.closedAt ?? "");
+  const hasCodexReview = pr.reviews.some((review) =>
+    isCodexLogin(review.author?.login),
+  );
   return {
     ok: true,
     value: {
+      ...optionalPrFields(pr),
       author: pr.author?.login ?? "ghost",
-      ...(pr.baseRefName === undefined ? {} : { base_ref: pr.baseRefName }),
       ci: rollupCi(pr.statusCheckRollup),
-      ...(closedAt === null ? {} : { closed_at: closedAt }),
+      codex_review: hasCodexReview ? "clear" : "unknown",
+      codex_unresolved_threads: 0,
       forge: "github",
-      ...(pr.headRefName === undefined ? {} : { head_ref: pr.headRefName }),
       head_sha: headSha,
       is_draft: pr.isDraft,
       mergeable: normalizeMergeable(pr.mergeable, pr.mergeStateStatus),
-      ...(mergedAt === null ? {} : { merged_at: mergedAt }),
       my_review: myReview(pr.reviews, context.viewer),
       number: pr.number,
       repo: context.repo,
@@ -193,17 +210,26 @@ async function enrichWithThreads(
     result.ok && result.value.state === "open" ? [result.value.number] : [],
   );
   const threads = await fetchUnresolvedThreads(repo, openNumbers, io);
-  const enriched: Fetched<PullRequestItem>[] = results.map((result) =>
-    result.ok && result.value.state === "open"
-      ? {
-          ok: true,
-          value: {
-            ...result.value,
-            unresolved_threads: threads.counts.get(result.value.number) ?? 0,
-          },
-        }
-      : result,
-  );
+  const now = io.now();
+  const enriched: Fetched<PullRequestItem>[] = results.map((result) => {
+    if (!result.ok || result.value.state !== "open") {
+      return result;
+    }
+    const signal = threads.codex.get(result.value.number);
+    return {
+      ok: true,
+      value: {
+        ...result.value,
+        codex_review: evaluateCodexReview(signal, {
+          createdAt: result.value.created_at,
+          hasCodexReview: result.value.codex_review === "clear",
+          now,
+        }),
+        codex_unresolved_threads: signal?.codexUnresolvedThreads ?? 0,
+        unresolved_threads: threads.counts.get(result.value.number) ?? 0,
+      },
+    };
+  });
   return [
     ...enriched,
     ...threads.errors.map((error) => ({ error, ok: false }) as const),

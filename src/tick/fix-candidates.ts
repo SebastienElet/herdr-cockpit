@@ -5,6 +5,7 @@ import type {
   TicketPullRequest,
 } from "./types.ts";
 import type {
+  CodexReviewStatus,
   Forge,
   Mergeable,
   PullRequestItem,
@@ -26,6 +27,7 @@ const ACTIVE_RUN_STATES = new Set([
 ]);
 
 interface FixCandidateGates {
+  readonly autoMergeRepos?: ReadonlySet<Repo> | undefined;
   readonly closedPullRequests?:
     | ReadonlyMap<WorkId, ClosedTicketPullRequest>
     | undefined;
@@ -48,6 +50,7 @@ interface TrackedFixPr {
   readonly is_draft: boolean;
   readonly state: PullRequestState;
   readonly mergeable: Mergeable;
+  readonly codex_review?: CodexReviewStatus | undefined;
   readonly updated_at: Timestamp;
   readonly source_ok: boolean;
 }
@@ -103,6 +106,7 @@ function ticketTrackedPr(
   const tracked = gates.openTicketPullRequests?.get(ticket.work_id);
   if (tracked !== undefined) {
     return {
+      codex_review: tracked.codex_review,
       head_sha: tracked.head_sha,
       is_draft: tracked.is_draft,
       mergeable: tracked.mergeable,
@@ -145,6 +149,7 @@ function collectTrackedPrs(
     for (const item of projection.myPullRequests.items) {
       if (!byWorkId.has(item.work_id)) {
         byWorkId.set(item.work_id, {
+          codex_review: item.codex_review,
           head_sha: item.head_sha,
           is_draft: item.is_draft,
           mergeable: item.mergeable,
@@ -191,12 +196,20 @@ function fixRunBlocks(
 function fixCandidateEligible(
   pr: TrackedFixPr,
   context: Readonly<{
+    autoMergeRepos: ReadonlySet<Repo> | undefined;
     runs: ReadonlyMap<string, RunRow>;
     fixRuns: ReadonlyMap<string, RunRow> | undefined;
     activeTicketPrs: ReadonlySet<string>;
   }>,
 ): boolean {
-  if (pr.state !== "open" || pr.is_draft || pr.mergeable !== "conflicting") {
+  const needsCodexFix =
+    pr.codex_review === "findings" &&
+    context.autoMergeRepos?.has(pr.repo) === true;
+  if (
+    pr.state !== "open" ||
+    pr.is_draft ||
+    (pr.mergeable !== "conflicting" && !needsCodexFix)
+  ) {
     return false;
   }
   if (context.activeTicketPrs.has(prKey(pr.repo, pr.number))) {
@@ -220,7 +233,12 @@ function fixCandidates(
     gates.ticketPullRequests,
   );
   const tracked = collectTrackedPrs(projections, gates);
-  const eligibilityContext = { activeTicketPrs, fixRuns: gates.fixRuns, runs };
+  const eligibilityContext = {
+    activeTicketPrs,
+    autoMergeRepos: gates.autoMergeRepos,
+    fixRuns: gates.fixRuns,
+    runs,
+  };
   return [...tracked.values()]
     .filter((pr) => fixCandidateEligible(pr, eligibilityContext))
     .map((pr) => ({

@@ -10,6 +10,7 @@ type Forge = "github" | "bitbucket";
 type Tracker = "github" | "linear";
 type Ci = "pass" | "fail" | "pending" | "none" | "unknown";
 type Mergeable = "mergeable" | "conflicting" | "unknown";
+type CodexReviewStatus = "clear" | "pending" | "findings" | "unknown";
 type TicketState = "ready" | "started" | "blocked" | "closed" | "unknown";
 type Priority = "P0" | "P1" | "P2" | "P3" | null;
 type Verdict = "approved" | "changes-needed" | "commented";
@@ -80,6 +81,9 @@ interface PullRequestItem {
   readonly url: string;
   readonly author: string;
   readonly base_ref?: string | undefined;
+  readonly codex_review?: CodexReviewStatus | undefined;
+  readonly codex_unresolved_threads?: number | undefined;
+  readonly created_at?: Timestamp | undefined;
   readonly head_ref?: string | undefined;
   readonly head_sha: Sha;
   readonly is_draft: boolean;
@@ -151,6 +155,7 @@ const workId = {
 
 export type {
   Ci,
+  CodexReviewStatus,
   Envelope,
   ErrorCode,
   Forge,

@@ -209,7 +209,9 @@ function recoverInterruptedDeliveries(
   return result.changes;
 }
 
+export type { AutoMergedPullRequestRow } from "./auto-merge-store.ts";
 export type { DeliveryRow, DeliveryState, ReserveInput, UpdateRunInput };
+export { listAutoMerges } from "./auto-merge-store.ts";
 export {
   findRunByTerminal,
   latestRunForWork,

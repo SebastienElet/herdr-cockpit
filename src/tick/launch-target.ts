@@ -157,6 +157,13 @@ function formatFixReasons(item: PullRequestItem): string {
         : `merge conflict with ${item.base_ref}`,
     );
   }
+  if (item.codex_review === "findings") {
+    const count = item.codex_unresolved_threads ?? 0;
+    const prefix = count > 0 ? `${count} ` : "";
+    reasons.push(
+      `${prefix}unresolved Codex review finding${count === 1 ? "" : "s"}`,
+    );
+  }
   if (item.unresolved_threads > 0) {
     reasons.push(
       item.unresolved_threads === 1
