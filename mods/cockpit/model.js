@@ -14,13 +14,16 @@ import { buildFeedbackViewModel } from "./feedback-model.js";
 
 export const STALE_MS = 15 * 60 * 1000;
 export const UNDO_WINDOW_MS = 5000;
+export const LAUNCH_TRIAGE_SECTION_ID = "launch-triage";
 export const YOURS_TRIAGE_SECTION_ID = "yours-triage";
 export const YOURS_FEEDBACK_SECTION_ID = "yours-feedback";
 export const DEFAULT_FOLDED_SECTIONS = [
+  LAUNCH_TRIAGE_SECTION_ID,
   YOURS_TRIAGE_SECTION_ID,
   YOURS_FEEDBACK_SECTION_ID,
 ];
 export const TRIAGE_OPTIMISTIC_TTL_MS = 60_000;
+export const TRIAGE_VISIBLE_LIMIT = 5;
 
 export const TABS = getTabs(DEFAULT_LOCALE);
 
@@ -62,6 +65,7 @@ export const SOURCE_ICONS = {
 };
 
 const GITHUB_ISSUE_RE = /^github:[^/]+\/[^/]+\/issues\/([1-9][0-9]*)$/;
+const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const PULL_REQUEST_RE =
   /^(?:github|bitbucket):[^/]+\/[^/]+\/(?:pull|pull-requests)\/([1-9][0-9]*)$/;
 const LINEAR_RE = /^linear:([A-Z][A-Z0-9]*-[1-9][0-9]*)$/;
@@ -610,6 +614,96 @@ export function pruneTriageErrors(state, triageErrors) {
     }
   }
   return next;
+}
+
+function compareTriageNewestFirst(left, right) {
+  const leftMs = Date.parse(String(left?.created_at ?? ""));
+  const rightMs = Date.parse(String(right?.created_at ?? ""));
+  const leftValid = Number.isFinite(leftMs);
+  const rightValid = Number.isFinite(rightMs);
+  if (leftValid && rightValid && leftMs !== rightMs) {
+    return rightMs - leftMs;
+  }
+  if (leftValid !== rightValid) {
+    return leftValid ? -1 : 1;
+  }
+  return String(left?.work_id ?? "").localeCompare(
+    String(right?.work_id ?? ""),
+  );
+}
+
+function triageSearchHaystack(item) {
+  const labels = Array.isArray(item?.labels) ? item.labels : [];
+  return normalizeSearchText(
+    [
+      item?.number != null ? `#${item.number}` : "",
+      item?.number != null ? String(item.number) : "",
+      item?.title ?? "",
+      item?.repo ?? "",
+      item?.repo ? shortRepo(item.repo) : "",
+      item?.author ?? "",
+      ...labels,
+      item?.body_excerpt ?? "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+}
+
+export function selectVisibleTriageItems(
+  items,
+  query = "",
+  limit = TRIAGE_VISIBLE_LIMIT,
+) {
+  const valid = (Array.isArray(items) ? items : []).filter(
+    (item) => item && typeof item === "object",
+  );
+  const sorted = [...valid];
+  sorted.sort(compareTriageNewestFirst);
+  const normalizedQuery = normalizeSearchText(query);
+  const tokens = normalizedQuery ? normalizedQuery.split(" ") : [];
+  const filtered =
+    tokens.length === 0
+      ? sorted
+      : sorted.filter((item) => {
+          const haystack = triageSearchHaystack(item);
+          return tokens.every((token) => haystack.includes(token));
+        });
+  const cap =
+    typeof limit === "number" && Number.isFinite(limit) && limit >= 0
+      ? Math.floor(limit)
+      : TRIAGE_VISIBLE_LIMIT;
+  return {
+    items: filtered.slice(0, cap),
+    matchedCount: filtered.length,
+    query: normalizedQuery,
+    totalCount: sorted.length,
+  };
+}
+
+export function buildTriageGithubUrl(items) {
+  const valid = Array.isArray(items) ? items : [];
+  const repos = [];
+  const seen = new Set();
+  for (const item of valid) {
+    const repo = typeof item?.repo === "string" ? item.repo.trim() : "";
+    if (!repo || seen.has(repo) || !GITHUB_REPO_RE.test(repo)) continue;
+    seen.add(repo);
+    repos.push(repo);
+  }
+  if (repos.length === 0) return null;
+  if (repos.length === 1) {
+    return `https://github.com/${repos[0]}/issues?q=is%3Aopen+is%3Aissue+no%3Aassignee`;
+  }
+  const sortedRepos = [...repos];
+  sortedRepos.sort((left, right) => left.localeCompare(right));
+  const terms = [
+    "is:open",
+    "is:issue",
+    "no:assignee",
+    ...sortedRepos.map((repo) => `repo:${repo}`),
+  ];
+  return `https://github.com/issues?q=${terms.map(encodeURIComponent).join("+")}`;
 }
 
 export function hasInterventionDraft(drafts, fp) {

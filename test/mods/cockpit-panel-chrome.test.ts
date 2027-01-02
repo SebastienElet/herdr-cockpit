@@ -396,10 +396,17 @@ beforeAll(async () => {
           String(id),
         ),
     },
+    Collapsible: { new: (): unknown => createFakeElement("collapsible") },
     Input: { new: (): unknown => createFakeElement("input") },
     InputState: {
       new: (opts?: { readonly value?: string }): unknown =>
         createFakeInput(opts?.value ?? ""),
+    },
+    Link: {
+      new: (id: string | number): unknown =>
+        (createFakeElement("link") as { id: (v: string) => unknown }).id(
+          String(id),
+        ),
     },
     Popover: {
       new: (id: string | number): unknown =>

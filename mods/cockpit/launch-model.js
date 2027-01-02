@@ -5,6 +5,7 @@ import {
   normalizeLocale,
 } from "./i18n.js";
 import {
+  LAUNCH_TRIAGE_SECTION_ID,
   cleanText,
   effectiveTicketPr,
   findActiveRun,
@@ -26,7 +27,7 @@ import {
   ticketLaunchBlockDetail,
 } from "./model.js";
 
-export const LAUNCH_TRIAGE_SECTION_ID = "launch-triage";
+export { LAUNCH_TRIAGE_SECTION_ID };
 
 const CAPACITY_BLOCK_CODES = new Set([
   "machine_cap_reached",

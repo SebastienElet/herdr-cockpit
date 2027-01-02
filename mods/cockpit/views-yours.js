@@ -15,6 +15,7 @@ import {
   renderArbitratorDrawer,
   renderProductConfirmDrawer,
   renderProposalBlock,
+  renderTriageSection,
 } from "./views.js";
 import {
   agentInterventionMeta,
@@ -26,9 +27,7 @@ import {
   formatAge,
   formatInterventionTitle,
   hasDatedSource,
-  oneLine,
   shortRepo,
-  triageActionBlockReason,
 } from "./model.js";
 import {
   renderCreatedFeedbackBanner,
@@ -1286,135 +1285,10 @@ function renderLostRunRow(t, vm, run, ui, handlers) {
     );
 }
 
-function renderTriageItemRow(t, item, ui, handlers, locale) {
-  const busyAssign = ui.busyAction === `triage:assign:${item.work_id}`;
-  const busyClose = ui.busyAction === `triage:close:${item.work_id}`;
-  const busyThis = busyAssign || busyClose;
-  const blockReason = triageActionBlockReason(item, ui.busyAction, locale);
-  const rowError = ui.triageErrors?.[item.work_id] ?? null;
-  const subParts = [
-    shortRepo(item.repo),
-    item.author ? `@${item.author}` : null,
-    ...(item.labels ?? []).slice(0, 3),
-  ].filter(Boolean);
-  const excerpt = cleanText(item.body_excerpt);
-
-  return v_flex()
-    .id(`yours-triage-${item.work_id}`)
-    .px(10)
-    .py(8)
-    .gap(6)
-    .rounded(7)
-    .when(busyThis, (el) => el.bg(t.selected))
-    .when(!busyThis, (el) => el.hover((s) => s.bg(t.hover)))
-    .child(
-      h_flex()
-        .gap(8)
-        .items_start()
-        .cursor_pointer()
-        .on_click((_e, cx) => handlers.openUrl(item.url, cx))
-        .child(
-          v_flex()
-            .flex_1()
-            .min_w(0)
-            .gap(3)
-            .child(
-              h_flex()
-                .gap(4)
-                .items_center()
-                .min_w(0)
-                .child(
-                  div()
-                    .flex_none()
-                    .text_size(11.5)
-                    .text_color(t.muted)
-                    .child(`#${item.number} ·`),
-                )
-                .child(
-                  div()
-                    .flex_1()
-                    .min_w(0)
-                    .truncate()
-                    .text_size(12.5)
-                    .font_medium()
-                    .text_color(t.foreground)
-                    .child(cleanText(item.title)),
-                ),
-            )
-            .child(
-              div()
-                .text_size(11.5)
-                .text_color(t.muted)
-                .truncate()
-                .child(subParts.join(" · ")),
-            )
-            .when(Boolean(excerpt), (col) =>
-              col.child(
-                div()
-                  .text_size(11.5)
-                  .text_color(t.dim)
-                  .truncate()
-                  .child(oneLine(excerpt, ui.compact ? 70 : 120)),
-              ),
-            )
-            .when(Boolean(rowError), (col) =>
-              col.child(
-                div()
-                  .text_size(11.5)
-                  .text_color(t.blocked)
-                  .child(rowError.message),
-              ),
-            ),
-        )
-        .child(
-          div()
-            .flex_none()
-            .text_size(11.5)
-            .text_color(t.dim)
-            .child(formatAge(item.created_at, ui.nowMs, locale)),
-        ),
-    )
-    .child(
-      h_flex()
-        .gap(6)
-        .items_center()
-        .child(
-          actionButton(
-            t,
-            `yours-triage-assign-${item.work_id}`,
-            busyAssign
-              ? msg(locale, "tickets.triageAssigning")
-              : msg(locale, "tickets.triageAssign"),
-            Boolean(blockReason),
-            (cx) => handlers.triageIssue("assign", item, cx),
-            !blockReason,
-            blockReason,
-          ).when(!blockReason, (btn) =>
-            btn.tooltip(msg(locale, "tickets.triageAssignTip")),
-          ),
-        )
-        .child(
-          discreetLink(
-            t,
-            `yours-triage-close-${item.work_id}`,
-            busyClose
-              ? msg(locale, "tickets.triageClosing")
-              : msg(locale, "tickets.triageClose"),
-            Boolean(blockReason),
-            (cx) => handlers.triageIssue("close", item, cx),
-            blockReason,
-          ).when(!blockReason, (btn) =>
-            btn.tooltip(msg(locale, "tickets.triageCloseTip")),
-          ),
-        ),
-    );
-}
-
 export function renderYoursTab(t, vm, ui, handlers) {
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const yours = buildYoursViewModel(vm);
   const folded = ui.foldedSections ?? new Set();
-  const triageFolded = folded.has(YOURS_TRIAGE_SECTION_ID);
   const feedbackFolded = folded.has(YOURS_FEEDBACK_SECTION_ID);
   const showArbitratorInHeader =
     yours.decisions.length > 0 ||
@@ -1536,32 +1410,16 @@ export function renderYoursTab(t, vm, ui, handlers) {
     )
     .when(yours.triage.length > 0, (root) =>
       root.child(
-        v_flex()
-          .id("yours-sec-triage")
-          .gap(2)
-          .child(
-            sectionHeader(
-              t,
-              "yours-hdr-triage",
-              msg(locale, "tickets.triage"),
-              yours.triage.length,
-              null,
-              div()
-                .text_size(11)
-                .text_color(t.dim)
-                .child(triageFolded ? "▸" : "▾"),
-              (cx) => handlers.toggleSection(YOURS_TRIAGE_SECTION_ID, cx),
-            ),
-          )
-          .when(!triageFolded, (sec) =>
-            sec.child(
-              rowList(
-                yours.triage.map((item) =>
-                  renderTriageItemRow(t, item, ui, handlers, locale),
-                ),
-              ),
-            ),
-          ),
+        renderTriageSection(t, {
+          handlers,
+          headerId: "yours-hdr-triage",
+          items: yours.triage,
+          locale,
+          prefix: "yours",
+          sectionId: "yours-sec-triage",
+          toggleId: YOURS_TRIAGE_SECTION_ID,
+          ui,
+        }),
       ),
     )
     .when(yours.feedbackCandidates.length > 0, (root) =>

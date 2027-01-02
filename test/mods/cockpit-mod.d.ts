@@ -2,9 +2,11 @@ declare module "*/mods/cockpit/model.js" {
   type StateRecord = Readonly<Record<string, unknown>>;
 
   const DEFAULT_FOLDED_SECTIONS: readonly string[];
+  const LAUNCH_TRIAGE_SECTION_ID: string;
   const SOURCE_ICONS: Readonly<Record<string, string>>;
   const STALE_MS: number;
   const TRIAGE_OPTIMISTIC_TTL_MS: number;
+  const TRIAGE_VISIBLE_LIMIT: number;
   const UNDO_WINDOW_MS: number;
 
   interface PendingStopEntry {
@@ -341,6 +343,23 @@ declare module "*/mods/cockpit/model.js" {
     nowMs: number,
   ): Record<string, number>;
 
+  interface VisibleTriageSelection {
+    readonly items: readonly StateRecord[];
+    readonly matchedCount: number;
+    readonly query: string;
+    readonly totalCount: number;
+  }
+
+  function selectVisibleTriageItems(
+    items: readonly StateRecord[] | null | undefined,
+    query?: string | null,
+    limit?: number,
+  ): VisibleTriageSelection;
+
+  function buildTriageGithubUrl(
+    items: readonly StateRecord[] | null | undefined,
+  ): string | null;
+
   function pruneTriageErrors(
     state: StateRecord | null,
     triageErrors: Readonly<Record<string, TriageErrorInfo>> | null | undefined,
@@ -400,9 +419,11 @@ declare module "*/mods/cockpit/model.js" {
 
   export {
     DEFAULT_FOLDED_SECTIONS,
+    LAUNCH_TRIAGE_SECTION_ID,
     SOURCE_ICONS,
     STALE_MS,
     TRIAGE_OPTIMISTIC_TTL_MS,
+    TRIAGE_VISIBLE_LIMIT,
     UNDO_WINDOW_MS,
     agentInterventionMeta,
     agentInterventionOptions,
@@ -416,6 +437,7 @@ declare module "*/mods/cockpit/model.js" {
     arbitrateBlockReason,
     buildPendingStopEntry,
     buildPromptPreview,
+    buildTriageGithubUrl,
     buildViewModel,
     clearInterventionDraft,
     createLaunchDrawer,
@@ -448,6 +470,7 @@ declare module "*/mods/cockpit/model.js" {
     queueManualReason,
     resolveInterventionDraft,
     resolveQueueLaunch,
+    selectVisibleTriageItems,
     setInterventionDraft,
     shouldRestoreOnUndo,
     syncInterventionDraft,

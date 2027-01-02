@@ -6,8 +6,13 @@ interface FakeNode {
   role: string | null;
   bg: string | null;
   borderColor: string | null;
+  hasBorder: boolean;
   textColor: string | null;
   tooltip: string | null;
+  href: string | null;
+  open: boolean | null;
+  disabled: boolean;
+  contentNode: unknown;
   onClick: ((event: unknown, cx: unknown) => void) | null;
   onOpenChange: ((open: boolean, cx: unknown) => void) | null;
   children: unknown[];
@@ -94,15 +99,24 @@ function isTruthy(value: unknown): boolean {
   );
 }
 
-function makeElement(kind: string, initialText?: string): unknown {
+function makeElement(
+  kind: string,
+  initialText?: string,
+  initialId?: string,
+): unknown {
   const node: FakeNode = {
     bg: null,
     borderColor: null,
     children: initialText === undefined ? [] : [initialText],
-    id: null,
+    contentNode: null,
+    disabled: false,
+    hasBorder: false,
+    href: null,
+    id: initialId ?? null,
     kind,
     onClick: null,
     onOpenChange: null,
+    open: null,
     role: null,
     textColor: null,
     tooltip: null,
@@ -114,6 +128,10 @@ function makeElement(kind: string, initialText?: string): unknown {
   > = {
     bg: (value: unknown): unknown => {
       node.bg = String(value);
+      return proxyRef;
+    },
+    border_1: (): unknown => {
+      node.hasBorder = true;
       return proxyRef;
     },
     border_color: (value: unknown): unknown => {
@@ -135,9 +153,15 @@ function makeElement(kind: string, initialText?: string): unknown {
       return proxyRef;
     },
     content: (value: unknown): unknown => {
-      if (value !== null && value !== undefined) {
-        node.children.push(value);
-      }
+      node.contentNode = value ?? null;
+      return proxyRef;
+    },
+    disabled: (value: unknown): unknown => {
+      node.disabled = Boolean(value);
+      return proxyRef;
+    },
+    href: (value: unknown): unknown => {
+      node.href = String(value);
       return proxyRef;
     },
     id: (value: unknown): unknown => {
@@ -150,6 +174,10 @@ function makeElement(kind: string, initialText?: string): unknown {
     },
     on_open_change: (fn: unknown): unknown => {
       node.onOpenChange = fn as (open: boolean, cx: unknown) => void;
+      return proxyRef;
+    },
+    open: (value: unknown): unknown => {
+      node.open = Boolean(value);
       return proxyRef;
     },
     role: (value: unknown): unknown => {
@@ -224,8 +252,13 @@ await mock.module("gpui-base", () => ({
         .id(String(id))
         .role("button"),
   },
+  Collapsible: { new: (): unknown => makeElement("collapsible") },
   Input: { new: (): unknown => makeElement("input") },
   InputState: { new: makeFakeInputState },
+  Link: {
+    new: (id: string | number): unknown =>
+      makeElement("link", undefined, String(id)),
+  },
   Popover: {
     new: (id: string | number): unknown =>
       (makeElement("popover") as { id: (v: string) => unknown }).id(String(id)),
@@ -290,6 +323,9 @@ function collectNodes(root: unknown): readonly ReadonlyFakeNode[] {
     for (const child of node.children) {
       visit(child);
     }
+    if (node.contentNode !== null && node.open !== false) {
+      visit(node.contentNode);
+    }
   };
   visit(root);
   return out;
@@ -314,6 +350,9 @@ function collectTexts(root: unknown): readonly string[] {
     }
     for (const child of node.children) {
       visit(child);
+    }
+    if (node.contentNode !== null && node.open !== false) {
+      visit(node.contentNode);
     }
   };
   visit(root);
@@ -438,12 +477,16 @@ function makeUi(overrides: ReadonlyDict = {}): ReadonlyDict {
     nowMs: NOW_MS,
     openLaunchMenuId: null,
     triageErrors: {},
+    triageSearchFocused: false,
+    triageSearchInput: makeFakeInputState(),
+    triageSearchQuery: "",
     ...overrides,
   };
 }
 
 function makeHandlers(overrides: ReadonlyDict = {}): ReadonlyDict {
   return {
+    clearTriageSearch: noop,
     closeDrawer: noop,
     confirmLaunch: noop,
     editPrompt: noop,
@@ -1392,49 +1435,184 @@ describe("cockpit To launch tab (#80)", () => {
     ]);
   });
 
-  test("renders To triage expanded by default with Unassigned label, Assign to me / Close actions, and row errors", () => {
-    const state = makeBaseState({
-      triage: [
-        {
-          author: "alice",
-          body_excerpt: "Needs triage",
-          created_at: "2026-12-31T21:00:00Z",
-          labels: ["bug"],
-          number: 91,
-          repo: "acme/dotfiles",
-          title: "Unassigned bug report",
-          url: "https://github.com/acme/dotfiles/issues/91",
-          work_id: "github:acme/dotfiles/issues/91",
-        },
-        {
-          author: "bob",
-          body_excerpt: "",
-          created_at: "2026-12-31T20:00:00Z",
-          labels: [],
-          number: 92,
-          repo: "acme/agent-skills",
-          title: "Another unassigned request",
-          url: "https://github.com/acme/agent-skills/issues/92",
-          work_id: "github:acme/agent-skills/issues/92",
-        },
-      ],
+  test("renders To triage collapsed by default with Collapsible showing only 'À trier · N' (#121)", () => {
+    const baseMs = Date.parse("2026-12-31T22:25:00Z");
+    const threeHundredTriage = Array.from({ length: 300 }, (_entry, index) => {
+      const number = 1001 + index;
+      return {
+        author: "alice",
+        body_excerpt: `Needs triage #${number}`,
+        created_at: new Date(baseMs - (299 - index) * 60_000).toISOString(),
+        labels: ["ux"],
+        number,
+        repo: "acme/monorepo",
+        title: `Unassigned issue ${number}`,
+        url: `https://github.com/acme/monorepo/issues/${number}`,
+        work_id: `github:acme/monorepo/issues/${number}`,
+      };
     });
-    const triaged: unknown[] = [];
-    const fakeCx = { stop_propagation: noop };
+    const vmFr = buildViewModel(
+      makeBaseState({ triage: threeHundredTriage }),
+      [],
+      NOW_MS,
+      {},
+      "fr",
+    );
+    const toggled: string[] = [];
 
-    expect(DEFAULT_FOLDED_SECTIONS).not.toContain(LAUNCH_TRIAGE_SECTION_ID);
-    const treeFr = renderLaunchTab(
+    expect(DEFAULT_FOLDED_SECTIONS).toContain(LAUNCH_TRIAGE_SECTION_ID);
+    const collapsedTree = renderLaunchTab(
       TEST_THEME,
-      buildViewModel(state, [], NOW_MS, {}, "fr"),
+      vmFr,
+      makeUi({ locale: "fr" }),
+      makeHandlers({
+        toggleSection: (id: unknown) => toggled.push(String(id)),
+      }),
+    );
+    assertSoberPalette(collapsedTree);
+    const collapsible = findById(collapsedTree, "launch-triage-section");
+    expect(collapsible?.kind).toBe("collapsible");
+    expect(collapsible?.open).toBe(false);
+    expect(collectTexts(findById(collapsedTree, "sec-launch-triage"))).toEqual([
+      "À trier · 300",
+      "mods/workspace-chrome/chevron-right.svg",
+    ]);
+    expect(findById(collapsedTree, "launch-triage-search")).toBeNull();
+    expect(findById(collapsedTree, "launch-triage-list")).toBeNull();
+    expect(findById(collapsedTree, "launch-triage-github-link")).toBeNull();
+    findById(collapsedTree, "sec-launch-triage")?.onClick?.(
+      {},
+      { stop_propagation: noop },
+    );
+    expect(toggled).toEqual([LAUNCH_TRIAGE_SECTION_ID]);
+  });
+
+  test("renders expanded To triage in order: bordered Input on t.background, max 5 newest rows with ghost buttons, and GitHub Link (#121)", () => {
+    const baseMs = Date.parse("2026-12-31T22:25:00Z");
+    const threeHundredTriage = Array.from({ length: 300 }, (_entry, index) => {
+      const number = 1001 + index;
+      return {
+        author: "alice",
+        body_excerpt: `Needs triage #${number}`,
+        created_at: new Date(baseMs - (299 - index) * 60_000).toISOString(),
+        labels: ["ux"],
+        number,
+        repo: "acme/monorepo",
+        title: `Unassigned issue ${number}`,
+        url: `https://github.com/acme/monorepo/issues/${number}`,
+        work_id: `github:acme/monorepo/issues/${number}`,
+      };
+    });
+    const vmFr = buildViewModel(
+      makeBaseState({ triage: threeHundredTriage }),
+      [],
+      NOW_MS,
+      {},
+      "fr",
+    );
+    const expandedTree = renderLaunchTab(
+      TEST_THEME,
+      vmFr,
       makeUi({
+        foldedSections: new Set<string>(),
         locale: "fr",
         triageErrors: {
-          "github:acme/dotfiles/issues/91": {
+          "github:acme/monorepo/issues/1300": {
             level: "error",
             message: "Permission refusée",
           },
         },
       }),
+      makeHandlers(),
+    );
+    assertSoberPalette(expandedTree);
+    expect(findById(expandedTree, "launch-triage-section")?.open).toBe(true);
+
+    const contentNode = findById(expandedTree, "launch-triage-content");
+    const contentOrder = contentNode?.children.map((child) => {
+      const node = unwrapNode(child);
+      if (node !== null && node.id !== null) {
+        return node.id;
+      }
+      return collectNodes(child).find((entry) => entry.id !== null)?.id ?? null;
+    });
+    expect(contentOrder).toEqual([
+      "launch-triage-search",
+      "launch-triage-list",
+      "launch-triage-github-link",
+    ]);
+
+    const searchBox = findById(expandedTree, "launch-triage-search");
+    expect(searchBox?.bg).toBe(TEST_THEME.background);
+    expect(searchBox?.hasBorder).toBe(true);
+    expect(collectNodes(searchBox).some((node) => node.kind === "input")).toBe(
+      true,
+    );
+
+    const triageList = findById(expandedTree, "launch-triage-list");
+    expect(triageList?.children).toHaveLength(5);
+    expect(triageList?.children.map((child) => unwrapNode(child)?.id)).toEqual([
+      "launch-triage-github:acme/monorepo/issues/1300",
+      "launch-triage-github:acme/monorepo/issues/1299",
+      "launch-triage-github:acme/monorepo/issues/1298",
+      "launch-triage-github:acme/monorepo/issues/1297",
+      "launch-triage-github:acme/monorepo/issues/1296",
+    ]);
+    expect(
+      findById(
+        expandedTree,
+        "launch-triage-error-github:acme/monorepo/issues/1300",
+      )?.textColor,
+    ).toBe(TEST_THEME.blocked);
+
+    const githubLink = findById(expandedTree, "launch-triage-github-link");
+    expect([
+      githubLink?.kind,
+      githubLink?.href,
+      collectTexts(githubLink),
+    ]).toEqual([
+      "link",
+      "https://github.com/acme/monorepo/issues?q=is%3Aopen+is%3Aissue+no%3Aassignee",
+      ["Voir les 300 sur GitHub ↗"],
+    ]);
+  });
+
+  test("renders discreet ghost Assign/Close buttons and searches all 300 triage tickets capped at 5 (#121)", () => {
+    const baseMs = Date.parse("2026-12-31T22:25:00Z");
+    const threeHundredTriage = Array.from({ length: 300 }, (_entry, index) => {
+      const number = 1001 + index;
+      return {
+        author: "alice",
+        body_excerpt:
+          number === 1003
+            ? "Ancient webhook secret rotation"
+            : `Needs triage #${number}`,
+        created_at: new Date(baseMs - (299 - index) * 60_000).toISOString(),
+        labels: index % 3 === 0 ? ["bug"] : ["ux"],
+        number,
+        repo: "acme/monorepo",
+        title:
+          number === 1003
+            ? "Legacy webhook rotation"
+            : `Unassigned issue ${number}`,
+        url: `https://github.com/acme/monorepo/issues/${number}`,
+        work_id: `github:acme/monorepo/issues/${number}`,
+      };
+    });
+    const vmFr = buildViewModel(
+      makeBaseState({ triage: threeHundredTriage }),
+      [],
+      NOW_MS,
+      {},
+      "fr",
+    );
+    const triaged: unknown[] = [];
+    const fakeCx = { stop_propagation: noop };
+
+    const expandedTree = renderLaunchTab(
+      TEST_THEME,
+      vmFr,
+      makeUi({ foldedSections: new Set<string>(), locale: "fr" }),
       makeHandlers({
         triageIssue: (action: unknown, item: unknown) =>
           triaged.push([
@@ -1443,40 +1621,60 @@ describe("cockpit To launch tab (#80)", () => {
           ]),
       }),
     );
-
-    assertSoberPalette(treeFr);
-    expect(findById(treeFr, "launch-triage-list")).not.toBeNull();
-    expect(collectTexts(findById(treeFr, "sec-launch-triage"))).toEqual([
-      "À trier",
-      "2",
-      "▾",
-    ]);
-    expect(
-      collectTexts(
-        findById(treeFr, "launch-triage-github:acme/dotfiles/issues/91"),
-      ),
-    ).toContain("dotfiles · Non assignée");
-    expect(
-      findById(treeFr, "launch-triage-error-github:acme/dotfiles/issues/91")
-        ?.textColor,
-    ).toBe(TEST_THEME.blocked);
-
     const assignBtn = findById(
-      treeFr,
-      "launch-triage-assign-github:acme/dotfiles/issues/91",
+      expandedTree,
+      "launch-triage-assign-github:acme/monorepo/issues/1300",
     );
     const closeBtn = findById(
-      treeFr,
-      "launch-triage-close-github:acme/agent-skills/issues/92",
+      expandedTree,
+      "launch-triage-close-github:acme/monorepo/issues/1299",
     );
+    expect([
+      assignBtn?.kind,
+      assignBtn?.bg,
+      assignBtn?.hasBorder,
+      closeBtn?.kind,
+      closeBtn?.bg,
+      closeBtn?.hasBorder,
+    ]).toEqual(["button", null, false, "button", null, false]);
     expect(collectTexts(assignBtn)).toEqual(["M'assigner"]);
     expect(collectTexts(closeBtn)).toEqual(["Fermer"]);
     assignBtn?.onClick?.({}, fakeCx);
     closeBtn?.onClick?.({}, fakeCx);
     expect(triaged).toEqual([
-      ["assign", "github:acme/dotfiles/issues/91"],
-      ["close", "github:acme/agent-skills/issues/92"],
+      ["assign", "github:acme/monorepo/issues/1300"],
+      ["close", "github:acme/monorepo/issues/1299"],
     ]);
+
+    const searchedOldTree = renderLaunchTab(
+      TEST_THEME,
+      vmFr,
+      makeUi({
+        foldedSections: new Set<string>(),
+        locale: "fr",
+        triageSearchQuery: "Legacy webhook",
+      }),
+      makeHandlers(),
+    );
+    expect(
+      findById(searchedOldTree, "launch-triage-list")?.children.map(
+        (child) => unwrapNode(child)?.id,
+      ),
+    ).toEqual(["launch-triage-github:acme/monorepo/issues/1003"]);
+
+    const searchedBroadTree = renderLaunchTab(
+      TEST_THEME,
+      vmFr,
+      makeUi({
+        foldedSections: new Set<string>(),
+        locale: "fr",
+        triageSearchQuery: "bug",
+      }),
+      makeHandlers(),
+    );
+    expect(
+      findById(searchedBroadTree, "launch-triage-list")?.children,
+    ).toHaveLength(5);
   });
 
   test("launch preview drawer displays title, repo, type, mode, branch, agent choice, collapsed final prompt, Cancel and Launch <Agent>", () => {

@@ -8,6 +8,8 @@ interface FakeNode {
   textColor: string | null;
   size: number | null;
   tooltip: string | null;
+  open: boolean | null;
+  contentNode: unknown;
   children: unknown[];
   hoverBg: string | null;
   hoverBorderColor: string | null;
@@ -87,12 +89,14 @@ function createFakeNode(kind: string, initialText?: string): FakeNode {
     bg: null,
     borderColor: null,
     children: initialText === undefined ? [] : [initialText],
+    contentNode: null,
     hoverBg: null,
     hoverBorderColor: null,
     hoverTextColor: null,
     id: null,
     kind,
     onClick: null,
+    open: null,
     size: null,
     textColor: null,
     tooltip: null,
@@ -143,9 +147,11 @@ function makeElement(kind: string, initialText?: string): unknown {
       return proxyRef;
     },
     content: (value: unknown): unknown => {
-      if (value !== null && value !== undefined) {
-        node.children.push(value);
-      }
+      node.contentNode = value ?? null;
+      return proxyRef;
+    },
+    open: (value: unknown): unknown => {
+      node.open = Boolean(value);
       return proxyRef;
     },
     hover: (branch: unknown): unknown => {
@@ -235,8 +241,13 @@ await mock.module("gpui-base", () => ({
     new: (id: string | number): unknown =>
       (makeElement("button") as { id: (v: string) => unknown }).id(String(id)),
   },
+  Collapsible: { new: (): unknown => makeElement("collapsible") },
   Input: { new: (): unknown => makeElement("input") },
   InputState: { new: makeFakeInputState },
+  Link: {
+    new: (id: string | number): unknown =>
+      (makeElement("link") as { id: (v: string) => unknown }).id(String(id)),
+  },
   Popover: {
     new: (id: string | number): unknown =>
       (makeElement("popover") as { id: (v: string) => unknown }).id(String(id)),
@@ -316,6 +327,9 @@ function walkNodes(root: unknown): readonly ReadonlyFakeNode[] {
     for (const child of node.children) {
       visit(child);
     }
+    if (node.contentNode !== null && node.open !== false) {
+      visit(node.contentNode);
+    }
   };
   visit(root);
   return out;
@@ -334,6 +348,9 @@ function nodeText(node: ReadonlyFakeNode): string {
     }
     for (const nested of child.children) {
       visit(nested);
+    }
+    if (child.contentNode !== null && child.open !== false) {
+      visit(child.contentNode);
     }
   };
   visit(node);
@@ -1321,5 +1338,63 @@ describe("cockpit sober grey palette (#67)", () => {
       mockSharedValues = prev.shared;
       mockRunCalls.length = 0;
     }
+  });
+
+  test("Cockpit.onKeyDown preserves typing while triage search is focused and handles Escape to clear then blur (#121)", () => {
+    const view = new Cockpit();
+    const counters = { blurred: 0, focusedHandle: 0, notified: 0, stopped: 0 };
+    let currentValue = "legacy";
+    const cx = {
+      focus_handle: (): ReadonlyDict => ({
+        focus: (): void => {
+          counters.focusedHandle += 1;
+        },
+      }),
+      notify: (): void => {
+        counters.notified += 1;
+      },
+      stop_propagation: (): void => {
+        counters.stopped += 1;
+      },
+    };
+    view.init({ tab: "launch" }, cx);
+    view.selectTab("launch", cx);
+    counters.notified = 0;
+    view.triageSearchInput = {
+      blur: (): void => {
+        counters.blurred += 1;
+      },
+      focus: (): void => {
+        counters.focusedHandle += 0;
+      },
+      set_value: (nextValue: string): void => {
+        currentValue = nextValue;
+      },
+      value: (): string => currentValue,
+    };
+    view.triageSearchFocused = true;
+
+    view.onKeyDown({ key: "h" }, cx);
+    view.onKeyDown({ key: "l" }, cx);
+    view.onKeyDown({ key: "1" }, cx);
+    expect([view.nav.activeTab, counters.stopped]).toEqual(["launch", 0]);
+
+    view.onKeyDown({ key: "escape" }, cx);
+    expect([
+      currentValue,
+      view.triageSearchFocused,
+      counters.blurred,
+      counters.stopped,
+      counters.notified,
+    ]).toEqual(["", true, 0, 1, 1]);
+
+    view.onKeyDown({ key: "escape" }, cx);
+    expect([
+      view.triageSearchFocused,
+      counters.blurred,
+      counters.focusedHandle,
+      counters.stopped,
+      counters.notified,
+    ]).toEqual([false, 1, 1, 2, 2]);
   });
 });

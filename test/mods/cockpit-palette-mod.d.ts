@@ -93,6 +93,8 @@ declare module "*/mods/cockpit/main.js" {
     public stateDir: string;
     public stateFile: string;
     public triageErrors: Record<string, unknown>;
+    public triageSearchFocused: boolean;
+    public triageSearchInput: InputStateLike;
     public width: number;
     public cancelFeedbackTargetPicker(cx: unknown): void;
     public chooseFeedbackTargetAndNote(

@@ -311,8 +311,15 @@ beforeAll(async () => {
           String(id),
         ),
     },
+    Collapsible: { new: (): unknown => makeFakeElement("collapsible") },
     Input: { new: (): unknown => makeFakeElement("input") },
     InputState: { new: createFakeInputState },
+    Link: {
+      new: (id: string | number): unknown =>
+        (makeFakeElement("link") as { id: (v: string) => unknown }).id(
+          String(id),
+        ),
+    },
     Popover: {
       new: (id: string | number): unknown =>
         (makeFakeElement("popover") as { id: (v: string) => unknown }).id(

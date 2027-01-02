@@ -204,6 +204,7 @@ await mock.module("gpui-base", () => ({
     new: (id: string | number): unknown =>
       (makeElement("button") as { id: (v: string) => unknown }).id(String(id)),
   },
+  Collapsible: { new: (): unknown => makeElement("collapsible") },
   Input: { new: (): unknown => makeElement("input") },
   InputState: {
     new: (): ReadonlyDict => ({
@@ -214,6 +215,10 @@ await mock.module("gpui-base", () => ({
       set_value: noop,
       value: () => "",
     }),
+  },
+  Link: {
+    new: (id: string | number): unknown =>
+      (makeElement("link") as { id: (v: string) => unknown }).id(String(id)),
   },
   Popover: {
     new: (id: string | number): unknown =>
