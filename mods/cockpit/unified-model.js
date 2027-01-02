@@ -1142,17 +1142,40 @@ function pickNewestPullRequest(candidates) {
   return sorted[0] ?? null;
 }
 
+function collectReservedPrWorkIds(ctx, tickets) {
+  const reserved = new Set();
+  for (const ticket of tickets) {
+    if (!ticket || typeof ticket.work_id !== "string") continue;
+    const explicitPrWorkId = prWorkIdForTicket(ticket);
+    if (explicitPrWorkId) reserved.add(explicitPrWorkId);
+    if (ctx.myPrByWorkId.has(ticket.work_id)) {
+      reserved.add(ticket.work_id);
+    }
+  }
+  return reserved;
+}
+
 function findLinkedMyPullRequest(
   ctx,
   ticket,
   explicitPrWorkId,
   consumedPrWorkIds,
+  reservedPrWorkIds,
 ) {
   if (explicitPrWorkId) {
     const explicit = ctx.myPrByWorkId.get(explicitPrWorkId) ?? null;
     if (explicit && !consumedPrWorkIds.has(explicit.work_id)) {
       return explicit;
     }
+    const sameWorkId = ctx.myPrByWorkId.get(ticket.work_id) ?? null;
+    if (
+      sameWorkId &&
+      !consumedPrWorkIds.has(sameWorkId.work_id) &&
+      sameWorkId.number === ticket.pr?.number
+    ) {
+      return sameWorkId;
+    }
+    return null;
   }
   const sameWorkId = ctx.myPrByWorkId.get(ticket.work_id) ?? null;
   if (sameWorkId && !consumedPrWorkIds.has(sameWorkId.work_id)) {
@@ -1161,7 +1184,12 @@ function findLinkedMyPullRequest(
   const repo = nonEmpty(ticket.repo);
   if (!repo) return null;
   const eligible = ctx.myPullRequests.filter((pr) => {
-    if (consumedPrWorkIds.has(pr.work_id)) return false;
+    if (
+      consumedPrWorkIds.has(pr.work_id) ||
+      reservedPrWorkIds.has(pr.work_id)
+    ) {
+      return false;
+    }
     if (nonEmpty(pr.repo) !== repo) return false;
     const headRef = nonEmpty(pr.head_ref);
     return Boolean(headRef && headRef !== "main" && headRef !== "master");
@@ -1185,6 +1213,8 @@ function findLinkedMyPullRequest(
 
 export function buildUnifiedWorkModel(input = {}) {
   const ctx = buildInputContext(input);
+  const tickets = Array.isArray(ctx.state?.tickets) ? ctx.state.tickets : [];
+  const reservedPrWorkIds = collectReservedPrWorkIds(ctx, tickets);
   const consumedPrWorkIds = new Set();
   const tracker = {
     consumedRunIds: new Set(),
@@ -1194,9 +1224,7 @@ export function buildUnifiedWorkModel(input = {}) {
   };
   const items = [];
 
-  for (const ticket of Array.isArray(ctx.state?.tickets)
-    ? ctx.state.tickets
-    : []) {
+  for (const ticket of tickets) {
     if (!ticket || typeof ticket.work_id !== "string") continue;
     const explicitPrWorkId = prWorkIdForTicket(ticket);
     const linkedMyPr = findLinkedMyPullRequest(
@@ -1204,6 +1232,7 @@ export function buildUnifiedWorkModel(input = {}) {
       ticket,
       explicitPrWorkId,
       consumedPrWorkIds,
+      reservedPrWorkIds,
     );
     const prWorkId = explicitPrWorkId ?? nonEmpty(linkedMyPr?.work_id) ?? null;
     const prRef = buildPrRef(ticket.pr, linkedMyPr, prWorkId);
