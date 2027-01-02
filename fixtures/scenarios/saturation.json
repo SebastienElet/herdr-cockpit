@@ -1,0 +1,444 @@
+{
+  "v": 1,
+  "name": "saturation",
+  "description": "Global agent gauge full (3/3) and per-project capacity reached, blocking queued launches.",
+  "default_tab": "launch",
+  "state": {
+    "v": 1,
+    "generated_at": "2026-12-31T22:30:00Z",
+    "paused": false,
+    "capacity": {
+      "max_active": 3,
+      "active": 3,
+      "repos": {
+        "acme/webapp": {
+          "max_active": 2,
+          "active": 2,
+          "public": false,
+          "auto_tickets": true,
+          "auto_review": true,
+          "forge": "github",
+          "trusted": true,
+          "checkout": "/Users/fixture/Code/webapp"
+        },
+        "acme/billing-api": {
+          "max_active": 1,
+          "active": 1,
+          "public": false,
+          "auto_tickets": true,
+          "auto_review": false,
+          "forge": "bitbucket",
+          "trusted": true,
+          "checkout": "/Users/fixture/Code/billing-api"
+        }
+      }
+    },
+    "sources": {
+      "hc": {
+        "observed_at": "2026-12-31T22:29:58Z",
+        "ok": true,
+        "complete": true,
+        "error": null
+      },
+      "inbox": {
+        "observed_at": "2026-12-31T22:29:58Z",
+        "ok": true,
+        "complete": true,
+        "error": null
+      },
+      "repos": {
+        "acme/webapp": {
+          "forge": {
+            "observed_at": "2026-12-31T22:29:57Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          },
+          "tracker": {
+            "observed_at": "2026-12-31T22:29:57Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          }
+        },
+        "acme/billing-api": {
+          "forge": {
+            "observed_at": "2026-12-31T22:29:56Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          },
+          "tracker": {
+            "observed_at": "2026-12-31T22:29:56Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          }
+        }
+      }
+    },
+    "queue": [
+      {
+        "rank": 1,
+        "work_id": "github:acme/webapp/pull/109",
+        "kind": "fix",
+        "repo": "acme/webapp",
+        "title": "Resolve merge conflicts on payment retry worker",
+        "pinned": true,
+        "launchable": false,
+        "wait": {
+          "code": "global_cap_reached",
+          "active": 3,
+          "max_active": 3
+        },
+        "wait_reason": "Machine cap reached (3/3)"
+      },
+      {
+        "rank": 2,
+        "work_id": "github:acme/webapp/pull/110",
+        "kind": "review",
+        "repo": "acme/webapp",
+        "title": "Migrate session tokens to rotating keys",
+        "pinned": false,
+        "launchable": false,
+        "wait": {
+          "code": "repo_cap_reached",
+          "active": 2,
+          "max_active": 2
+        },
+        "wait_reason": "Repo cap reached (2/2)"
+      },
+      {
+        "rank": 3,
+        "work_id": "linear:REP-24",
+        "kind": "ticket",
+        "repo": "acme/billing-api",
+        "title": "Add idempotency key validation on refund endpoint",
+        "pinned": false,
+        "launchable": false,
+        "wait": {
+          "code": "repo_cap_reached",
+          "active": 1,
+          "max_active": 1
+        },
+        "wait_reason": "Repo cap reached (1/1)"
+      },
+      {
+        "rank": 4,
+        "work_id": "github:acme/webapp/issues/44",
+        "kind": "ticket",
+        "repo": "acme/webapp",
+        "title": "Add pagination cursor to audit trail API",
+        "pinned": false,
+        "launchable": false,
+        "wait": {
+          "code": "global_cap_reached",
+          "active": 3,
+          "max_active": 3
+        },
+        "wait_reason": "Machine cap reached (3/3)"
+      }
+    ],
+    "tickets": [
+      {
+        "work_id": "github:acme/webapp/issues/41",
+        "tracker": "github",
+        "repo": "acme/webapp",
+        "key": "#41",
+        "title": "Refactor invoice webhook signer",
+        "url": "https://github.com/acme/webapp/issues/41",
+        "state": "started",
+        "priority": "P1",
+        "blocked_by": [],
+        "updated_at": "2026-12-31T22:02:00Z",
+        "run_id": "20261231T220200Z-b10001",
+        "pr": null
+      },
+      {
+        "work_id": "github:acme/webapp/issues/42",
+        "tracker": "github",
+        "repo": "acme/webapp",
+        "key": "#42",
+        "title": "Streamline customer search index rebuild",
+        "url": "https://github.com/acme/webapp/issues/42",
+        "state": "started",
+        "priority": "P2",
+        "blocked_by": [],
+        "updated_at": "2026-12-31T22:10:00Z",
+        "run_id": "20261231T221000Z-b10002",
+        "pr": null
+      },
+      {
+        "work_id": "linear:REP-23",
+        "tracker": "linear",
+        "repo": "acme/billing-api",
+        "key": "REP-23",
+        "title": "Support quarterly VAT summary totals",
+        "url": "https://linear.app/acme/issue/REP-23",
+        "state": "started",
+        "priority": "P1",
+        "blocked_by": [],
+        "updated_at": "2026-12-31T22:14:00Z",
+        "run_id": "20261231T221400Z-b10003",
+        "pr": null
+      },
+      {
+        "work_id": "linear:REP-24",
+        "tracker": "linear",
+        "repo": "acme/billing-api",
+        "key": "REP-24",
+        "title": "Add idempotency key validation on refund endpoint",
+        "url": "https://linear.app/acme/issue/REP-24",
+        "state": "ready",
+        "priority": "P1",
+        "blocked_by": [],
+        "updated_at": "2026-12-31T20:00:00Z",
+        "run_id": null,
+        "pr": null
+      },
+      {
+        "work_id": "github:acme/webapp/issues/44",
+        "tracker": "github",
+        "repo": "acme/webapp",
+        "key": "#44",
+        "title": "Add pagination cursor to audit trail API",
+        "url": "https://github.com/acme/webapp/issues/44",
+        "state": "ready",
+        "priority": "P2",
+        "blocked_by": [],
+        "updated_at": "2026-12-31T19:30:00Z",
+        "run_id": null,
+        "pr": null
+      }
+    ],
+    "reviews": [
+      {
+        "work_id": "github:acme/webapp/pull/110",
+        "forge": "github",
+        "repo": "acme/webapp",
+        "number": 110,
+        "title": "Migrate session tokens to rotating keys",
+        "url": "https://github.com/acme/webapp/pull/110",
+        "author": "fixture-alice",
+        "head_sha": "88a83fee1bb0721ce03d9f4402d7c915f6f301b5",
+        "is_draft": false,
+        "ci": "pass",
+        "mergeable": "mergeable",
+        "unresolved_threads": 0,
+        "updated_at": "2026-12-31T21:40:00Z",
+        "run_id": null,
+        "verdict": null
+      }
+    ],
+    "my_pull_requests": [
+      {
+        "work_id": "github:acme/webapp/pull/109",
+        "forge": "github",
+        "repo": "acme/webapp",
+        "number": 109,
+        "title": "Resolve merge conflicts on payment retry worker",
+        "url": "https://github.com/acme/webapp/pull/109",
+        "head_ref": "issue-39",
+        "base_ref": "main",
+        "head_sha": "99b940ff2cc1832df14e0a5513e8da26070412c6",
+        "is_draft": false,
+        "ci": "fail",
+        "review": "changes-needed",
+        "mergeable": "conflicting",
+        "unresolved_threads": 2,
+        "updated_at": "2026-12-31T21:55:00Z",
+        "run_id": null
+      }
+    ],
+    "runs": [
+      {
+        "run_id": "20261231T220200Z-b10001",
+        "work_id": "github:acme/webapp/issues/41",
+        "attempt": 1,
+        "kind": "ticket",
+        "repo": "acme/webapp",
+        "title": "Refactor invoice webhook signer",
+        "sha": null,
+        "terminal_id": "t1",
+        "state": "active",
+        "verdict": null,
+        "started_at": "2026-12-31T22:02:00Z",
+        "updated_at": "2026-12-31T22:28:00Z"
+      },
+      {
+        "run_id": "20261231T221000Z-b10002",
+        "work_id": "github:acme/webapp/issues/42",
+        "attempt": 1,
+        "kind": "ticket",
+        "repo": "acme/webapp",
+        "title": "Streamline customer search index rebuild",
+        "sha": null,
+        "terminal_id": "t2",
+        "state": "active",
+        "verdict": null,
+        "started_at": "2026-12-31T22:10:00Z",
+        "updated_at": "2026-12-31T22:27:00Z"
+      },
+      {
+        "run_id": "20261231T221400Z-b10003",
+        "work_id": "linear:REP-23",
+        "attempt": 1,
+        "kind": "ticket",
+        "repo": "acme/billing-api",
+        "title": "Support quarterly VAT summary totals",
+        "sha": null,
+        "terminal_id": "t3",
+        "state": "active",
+        "verdict": null,
+        "started_at": "2026-12-31T22:14:00Z",
+        "updated_at": "2026-12-31T22:29:00Z"
+      }
+    ],
+    "interventions": [],
+    "errors": []
+  },
+  "herdr": {
+    "spaces": [
+      {
+        "id": "sp-webapp",
+        "name": "webapp",
+        "folder": "/Users/fixture/Code/webapp",
+        "tabs": []
+      },
+      {
+        "id": "sp-webapp-41",
+        "name": "#41",
+        "folder": "/Users/fixture/.herdr/worktrees/webapp/issue-41",
+        "tabs": [
+          {
+            "id": "tb-webapp-41",
+            "name": "issue-41",
+            "panes": [{ "id": "pn-webapp-41", "terminal": "t1" }]
+          }
+        ]
+      },
+      {
+        "id": "sp-webapp-42",
+        "name": "#42",
+        "folder": "/Users/fixture/.herdr/worktrees/webapp/issue-42",
+        "tabs": [
+          {
+            "id": "tb-webapp-42",
+            "name": "issue-42",
+            "panes": [{ "id": "pn-webapp-42", "terminal": "t2" }]
+          }
+        ]
+      },
+      {
+        "id": "sp-billing",
+        "name": "billing-api",
+        "folder": "/Users/fixture/Code/billing-api",
+        "tabs": []
+      },
+      {
+        "id": "sp-billing-rep23",
+        "name": "REP-23",
+        "folder": "/Users/fixture/.herdr/worktrees/billing-api/rep-23",
+        "tabs": [
+          {
+            "id": "tb-billing-rep23",
+            "name": "rep-23",
+            "panes": [{ "id": "pn-billing-rep23", "terminal": "t3" }]
+          }
+        ]
+      }
+    ],
+    "terminals": [
+      {
+        "address": "t1",
+        "argv": ["agy"],
+        "cols": 120,
+        "rows": 40,
+        "created_ms": 1798754520000,
+        "cwd": "/Users/fixture/.herdr/worktrees/webapp/issue-41",
+        "labels": {
+          "herdr.space": "sp-webapp-41",
+          "herdr.tab": "tb-webapp-41",
+          "work.id": "github:acme/webapp/issues/41",
+          "work.kind": "ticket",
+          "work.repo": "acme/webapp",
+          "work.run": "20261231T220200Z-b10001"
+        },
+        "name": "ticket-41",
+        "parent": null,
+        "reported": true,
+        "screen": "exact",
+        "state": "live",
+        "status": {
+          "app": "antigravity",
+          "state": "working",
+          "text": "Updating HMAC signature checks"
+        },
+        "status_ms": 1798756080000,
+        "template": "agy",
+        "title": "Refactor invoice webhook signer",
+        "turn": 3
+      },
+      {
+        "address": "t2",
+        "argv": ["claude"],
+        "cols": 120,
+        "rows": 40,
+        "created_ms": 1798755000000,
+        "cwd": "/Users/fixture/.herdr/worktrees/webapp/issue-42",
+        "labels": {
+          "herdr.space": "sp-webapp-42",
+          "herdr.tab": "tb-webapp-42",
+          "work.id": "github:acme/webapp/issues/42",
+          "work.kind": "ticket",
+          "work.repo": "acme/webapp",
+          "work.run": "20261231T221000Z-b10002"
+        },
+        "name": "ticket-42",
+        "parent": null,
+        "reported": true,
+        "screen": "exact",
+        "state": "live",
+        "status": {
+          "app": "claude-code",
+          "state": "working",
+          "text": "Rebuilding search index batches"
+        },
+        "status_ms": 1798756020000,
+        "template": "claude",
+        "title": "Streamline customer search index rebuild",
+        "turn": 2
+      },
+      {
+        "address": "t3",
+        "argv": ["codex"],
+        "cols": 120,
+        "rows": 40,
+        "created_ms": 1798755240000,
+        "cwd": "/Users/fixture/.herdr/worktrees/billing-api/rep-23",
+        "labels": {
+          "herdr.space": "sp-billing-rep23",
+          "herdr.tab": "tb-billing-rep23",
+          "work.id": "linear:REP-23",
+          "work.kind": "ticket",
+          "work.repo": "acme/billing-api",
+          "work.run": "20261231T221400Z-b10003"
+        },
+        "name": "ticket-rep23",
+        "parent": null,
+        "reported": true,
+        "screen": "exact",
+        "state": "live",
+        "status": {
+          "app": "codex",
+          "state": "working",
+          "text": "Computing VAT aggregation fixtures"
+        },
+        "status_ms": 1798756140000,
+        "template": "codex",
+        "title": "Support quarterly VAT summary totals",
+        "turn": 2
+      }
+    ]
+  }
+}

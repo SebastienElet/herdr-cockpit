@@ -1,0 +1,686 @@
+{
+  "v": 1,
+  "name": "nominal",
+  "description": "Balanced day: product decisions, an agent question, a blocked agent, working agents and sub-agents.",
+  "default_tab": "yours",
+  "state": {
+    "v": 1,
+    "generated_at": "2026-12-31T22:30:00Z",
+    "paused": false,
+    "capacity": {
+      "max_active": 4,
+      "active": 3,
+      "repos": {
+        "acme/webapp": {
+          "max_active": 3,
+          "active": 3,
+          "public": false,
+          "auto_tickets": true,
+          "auto_review": true,
+          "auto_rebase": true,
+          "auto_merge": false,
+          "forge": "github",
+          "trusted": true,
+          "checkout": "/Users/fixture/Code/webapp"
+        },
+        "acme/billing-api": {
+          "max_active": 2,
+          "active": 0,
+          "public": false,
+          "auto_tickets": false,
+          "auto_review": false,
+          "forge": "bitbucket",
+          "trusted": true,
+          "checkout": "/Users/fixture/Code/billing-api"
+        }
+      }
+    },
+    "sources": {
+      "hc": {
+        "observed_at": "2026-12-31T22:29:58Z",
+        "ok": true,
+        "complete": true,
+        "error": null
+      },
+      "inbox": {
+        "observed_at": "2026-12-31T22:29:58Z",
+        "ok": true,
+        "complete": true,
+        "error": null
+      },
+      "repos": {
+        "acme/webapp": {
+          "forge": {
+            "observed_at": "2026-12-31T22:29:57Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          },
+          "tracker": {
+            "observed_at": "2026-12-31T22:29:57Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          },
+          "triage": {
+            "observed_at": "2026-12-31T22:29:57Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          }
+        },
+        "acme/billing-api": {
+          "forge": {
+            "observed_at": "2026-12-31T22:29:56Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          },
+          "tracker": {
+            "observed_at": "2026-12-31T22:29:56Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          }
+        }
+      }
+    },
+    "queue": [
+      {
+        "rank": 1,
+        "work_id": "linear:REP-10",
+        "kind": "ticket",
+        "repo": "acme/billing-api",
+        "title": "Write the reporting export specification",
+        "pinned": true,
+        "launchable": true,
+        "wait_reason": null
+      },
+      {
+        "rank": 2,
+        "work_id": "github:acme/webapp/pull/104",
+        "kind": "review",
+        "repo": "acme/webapp",
+        "title": "Streamline invoice PDF pagination",
+        "pinned": false,
+        "launchable": false,
+        "wait": {
+          "code": "repo_cap_reached",
+          "active": 3,
+          "max_active": 3
+        },
+        "wait_reason": "Repo cap reached (3/3)"
+      }
+    ],
+    "tickets": [
+      {
+        "work_id": "github:acme/webapp/issues/17",
+        "tracker": "github",
+        "repo": "acme/webapp",
+        "key": "#17",
+        "title": "Fix the notification retry delay",
+        "url": "https://github.com/acme/webapp/issues/17",
+        "state": "started",
+        "priority": "P1",
+        "blocked_by": [],
+        "updated_at": "2026-12-31T22:05:00Z",
+        "run_id": "20261231T220500Z-a10001",
+        "pr": {
+          "number": 102,
+          "url": "https://github.com/acme/webapp/pull/102",
+          "head_sha": "4a1dfd320b8994044baa09deea0b153f899ef142",
+          "ci": "pending",
+          "review": "pending",
+          "state": "open",
+          "mergeable": "mergeable",
+          "unresolved_threads": 0
+        }
+      },
+      {
+        "work_id": "github:acme/webapp/issues/21",
+        "tracker": "github",
+        "repo": "acme/webapp",
+        "key": "#21",
+        "title": "Add webhook backoff strategy for transient 503 responses",
+        "url": "https://github.com/acme/webapp/issues/21",
+        "state": "started",
+        "priority": "P2",
+        "blocked_by": [],
+        "updated_at": "2026-12-31T22:18:00Z",
+        "run_id": "20261231T221800Z-a10002",
+        "pr": null
+      },
+      {
+        "work_id": "linear:REP-10",
+        "tracker": "linear",
+        "repo": "acme/billing-api",
+        "key": "REP-10",
+        "title": "Write the reporting export specification",
+        "url": "https://linear.app/acme/issue/REP-10",
+        "state": "ready",
+        "priority": "P1",
+        "blocked_by": [],
+        "updated_at": "2026-12-31T19:40:00Z",
+        "run_id": null,
+        "pr": null
+      },
+      {
+        "work_id": "linear:REP-12",
+        "tracker": "linear",
+        "repo": "acme/billing-api",
+        "key": "REP-12",
+        "title": "Build the CSV export endpoint",
+        "url": "https://linear.app/acme/issue/REP-12",
+        "state": "blocked",
+        "priority": null,
+        "blocked_by": ["linear:REP-10"],
+        "updated_at": "2026-12-31T16:15:00Z",
+        "run_id": null,
+        "pr": null
+      }
+    ],
+    "reviews": [
+      {
+        "work_id": "github:acme/webapp/pull/101",
+        "forge": "github",
+        "repo": "acme/webapp",
+        "number": 101,
+        "title": "Export the audit log as CSV",
+        "url": "https://github.com/acme/webapp/pull/101",
+        "author": "fixture-alice",
+        "head_sha": "66e61dccf9dde509ac81c7d2280b5a7f3d4d1ef3",
+        "is_draft": false,
+        "ci": "pass",
+        "mergeable": "mergeable",
+        "unresolved_threads": 0,
+        "updated_at": "2026-12-31T21:45:00Z",
+        "run_id": "20261231T221500Z-a10003",
+        "verdict": null
+      },
+      {
+        "work_id": "github:acme/webapp/pull/104",
+        "forge": "github",
+        "repo": "acme/webapp",
+        "number": 104,
+        "title": "Streamline invoice PDF pagination",
+        "url": "https://github.com/acme/webapp/pull/104",
+        "author": "fixture-bob",
+        "head_sha": "77f72edd0aaf610bd92c8e3391c6b804e5e2f0a4",
+        "is_draft": false,
+        "ci": "pass",
+        "mergeable": "mergeable",
+        "unresolved_threads": 0,
+        "updated_at": "2026-12-31T21:10:00Z",
+        "run_id": null,
+        "verdict": null
+      }
+    ],
+    "my_pull_requests": [
+      {
+        "work_id": "github:acme/webapp/pull/102",
+        "forge": "github",
+        "repo": "acme/webapp",
+        "number": 102,
+        "title": "Fix the notification retry delay",
+        "url": "https://github.com/acme/webapp/pull/102",
+        "head_ref": "issue-17",
+        "base_ref": "main",
+        "head_sha": "4a1dfd320b8994044baa09deea0b153f899ef142",
+        "is_draft": false,
+        "ci": "pending",
+        "review": "pending",
+        "mergeable": "mergeable",
+        "unresolved_threads": 0,
+        "updated_at": "2026-12-31T22:25:00Z",
+        "run_id": "20261231T220500Z-a10001"
+      }
+    ],
+    "triage": [
+      {
+        "work_id": "github:acme/webapp/issues/305",
+        "repo": "acme/webapp",
+        "number": 305,
+        "title": "Clarify empty state copy on weekly digest settings",
+        "url": "https://github.com/acme/webapp/issues/305",
+        "author": "UX perso",
+        "created_at": "2026-12-31T21:50:00Z",
+        "labels": ["ux", "triage"],
+        "body_excerpt": "When no weekly digest is scheduled, show a concise empty message."
+      },
+      {
+        "work_id": "github:acme/webapp/issues/304",
+        "repo": "acme/webapp",
+        "number": 304,
+        "title": "Surface webhook signing secret rotation date in settings",
+        "url": "https://github.com/acme/webapp/issues/304",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T20:15:00Z",
+        "labels": ["enhancement"],
+        "body_excerpt": "Operators need to see when the current webhook secret expires."
+      }
+    ],
+    "runs": [
+      {
+        "run_id": "20261231T220500Z-a10001",
+        "work_id": "github:acme/webapp/issues/17",
+        "attempt": 1,
+        "kind": "ticket",
+        "repo": "acme/webapp",
+        "title": "Fix the notification retry delay",
+        "sha": null,
+        "terminal_id": "t1",
+        "state": "active",
+        "verdict": null,
+        "started_at": "2026-12-31T22:05:00Z",
+        "updated_at": "2026-12-31T22:28:00Z"
+      },
+      {
+        "run_id": "20261231T221800Z-a10002",
+        "work_id": "github:acme/webapp/issues/21",
+        "attempt": 1,
+        "kind": "ticket",
+        "repo": "acme/webapp",
+        "title": "Add webhook backoff strategy for transient 503 responses",
+        "sha": null,
+        "terminal_id": "t2",
+        "state": "active",
+        "verdict": null,
+        "started_at": "2026-12-31T22:18:00Z",
+        "updated_at": "2026-12-31T22:26:00Z"
+      },
+      {
+        "run_id": "20261231T221500Z-a10003",
+        "work_id": "github:acme/webapp/pull/101",
+        "attempt": 1,
+        "kind": "review",
+        "repo": "acme/webapp",
+        "title": "Export the audit log as CSV",
+        "sha": "66e61dccf9dde509ac81c7d2280b5a7f3d4d1ef3",
+        "terminal_id": "t3",
+        "state": "active",
+        "verdict": null,
+        "started_at": "2026-12-31T22:15:00Z",
+        "updated_at": "2026-12-31T22:27:00Z"
+      }
+    ],
+    "interventions": [
+      {
+        "fingerprint": "a1b2c3d4e5f60001",
+        "category": "decision",
+        "origin": "product",
+        "repo": "acme/webapp",
+        "terminal_id": null,
+        "title": "D041 · Retention window for archived audit exports",
+        "body": "2026-12-31. Export archives currently stay forever in object storage. Choose the default retention period before scheduled purge.",
+        "delivery": "none",
+        "observed_at": "2026-12-31T22:10:00Z",
+        "reason": {
+          "code": "product_decision"
+        },
+        "product": {
+          "id": "D041",
+          "project": "webapp",
+          "revision": "1111111111111111111111111111111111111111111111111111111111111111",
+          "unlocks": ["#17", "REP-10"],
+          "affects": ["audit-export"],
+          "options": [
+            {
+              "key": "A",
+              "label": "Purge archived exports automatically after 90 days",
+              "recommended": true,
+              "source_date": "2026-12-20"
+            },
+            {
+              "key": "B",
+              "label": "Keep exports for 365 days with manual cleanup",
+              "recommended": false,
+              "source_date": null
+            }
+          ]
+        },
+        "proposal": {
+          "batch_id": "batch-20261231-01",
+          "created_at": "2026-12-31T22:12:00Z",
+          "fingerprint": "a1b2c3d4e5f60001",
+          "option_key": "A",
+          "rationale": "ADR-014 sets a 90-day retention cap for operational exports unless legal hold is enabled.",
+          "repo": "acme/webapp",
+          "sources": [
+            {
+              "date": "2026-12-20",
+              "label": "ADR-014 Export retention policy"
+            }
+          ],
+          "suggested_answer": "Choose option A (90-day automatic purge)."
+        }
+      },
+      {
+        "fingerprint": "a1b2c3d4e5f60002",
+        "category": "decision",
+        "origin": "product",
+        "repo": "acme/billing-api",
+        "terminal_id": null,
+        "title": "D042 · Decimal separator for European CSV billing exports",
+        "body": "2026-12-31. Accounting tools in FR expect semicolons or locale-aware decimals.",
+        "delivery": "none",
+        "observed_at": "2026-12-31T22:20:00Z",
+        "reason": {
+          "code": "product_decision"
+        },
+        "product": {
+          "id": "D042",
+          "project": "billing-api",
+          "revision": "2222222222222222222222222222222222222222222222222222222222222222",
+          "unlocks": ["REP-12"],
+          "affects": ["csv-export"],
+          "options": [
+            {
+              "key": "A",
+              "label": "Always output RFC 4180 comma-separated UTF-8 with dot decimals",
+              "recommended": true,
+              "source_date": "2026-12-18"
+            },
+            {
+              "key": "B",
+              "label": "Expose a per-export delimiter selector (comma or semicolon)",
+              "recommended": false,
+              "source_date": null
+            }
+          ]
+        }
+      },
+      {
+        "fingerprint": "a1b2c3d4e5f60003",
+        "category": "decision",
+        "origin": "agent",
+        "repo": "acme/webapp",
+        "terminal_id": "t2",
+        "title": "#21 · Backoff ceiling: cap retries at 5 min or 15 min?",
+        "body": "The ticket does not specify the upper bound for 503 retries. Should exponential backoff cap at 5 minutes or 15 minutes?",
+        "delivery": "none",
+        "observed_at": "2026-12-31T22:26:00Z",
+        "reason": {
+          "code": "terminal_question",
+          "terminal_status": "blocked",
+          "work_key": "#21",
+          "work_title": "Add webhook backoff strategy for transient 503 responses"
+        },
+        "options": [
+          {
+            "key": "A",
+            "label": "Cap exponential backoff at 5 minutes (Recommended)",
+            "value": "Cap exponential backoff at 5 minutes."
+          },
+          {
+            "key": "B",
+            "label": "Cap exponential backoff at 15 minutes",
+            "value": "Cap exponential backoff at 15 minutes."
+          }
+        ]
+      },
+      {
+        "fingerprint": "a1b2c3d4e5f60004",
+        "category": "human_action",
+        "origin": "agent",
+        "repo": "acme/webapp",
+        "terminal_id": "t3",
+        "title": "PR #101 · Export the audit log as CSV",
+        "body": "Agent paused waiting for staging registry credentials before running integration checks.",
+        "delivery": "none",
+        "observed_at": "2026-12-31T22:27:00Z",
+        "reason": {
+          "code": "terminal_blocked",
+          "terminal_status": "blocked",
+          "work_key": "PR #101",
+          "work_title": "Export the audit log as CSV"
+        }
+      }
+    ],
+    "activity": [
+      {
+        "at": "2026-12-31T22:22:00Z",
+        "event": "auto_launched",
+        "kind": "ticket",
+        "reason": "auto_tickets",
+        "repo": "acme/webapp",
+        "run_id": "20261231T221800Z-a10002",
+        "work_id": "github:acme/webapp/issues/21"
+      },
+      {
+        "at": "2026-12-31T22:05:00Z",
+        "event": "auto_launched",
+        "kind": "ticket",
+        "reason": "auto_tickets",
+        "repo": "acme/webapp",
+        "run_id": "20261231T220500Z-a10001",
+        "work_id": "github:acme/webapp/issues/17"
+      },
+      {
+        "at": "2026-12-31T21:40:00Z",
+        "event": "auto_pruned",
+        "branch": "issue-15",
+        "reason": "worktree_removed",
+        "repo": "acme/webapp",
+        "run_id": null,
+        "work_id": "github:acme/webapp/issues/15"
+      }
+    ],
+    "errors": []
+  },
+  "herdr": {
+    "spaces": [
+      {
+        "id": "sp-webapp",
+        "name": "webapp",
+        "folder": "/Users/fixture/Code/webapp",
+        "tabs": [
+          {
+            "id": "tb-webapp-review",
+            "name": "PR #101",
+            "panes": [{ "id": "pn-webapp-review", "terminal": "t3" }]
+          }
+        ]
+      },
+      {
+        "id": "sp-webapp-17",
+        "name": "#17",
+        "folder": "/Users/fixture/.herdr/worktrees/webapp/issue-17",
+        "tabs": [
+          {
+            "id": "tb-webapp-17",
+            "name": "issue-17",
+            "panes": [{ "id": "pn-webapp-17", "terminal": "t1" }]
+          }
+        ]
+      },
+      {
+        "id": "sp-webapp-21",
+        "name": "#21",
+        "folder": "/Users/fixture/.herdr/worktrees/webapp/issue-21",
+        "tabs": [
+          {
+            "id": "tb-webapp-21",
+            "name": "issue-21",
+            "panes": [{ "id": "pn-webapp-21", "terminal": "t2" }]
+          }
+        ]
+      },
+      {
+        "id": "sp-billing",
+        "name": "billing-api",
+        "folder": "/Users/fixture/Code/billing-api",
+        "tabs": [
+          {
+            "id": "tb-billing-main",
+            "name": "main",
+            "panes": [{ "id": "pn-billing-main", "terminal": "t4" }]
+          }
+        ]
+      }
+    ],
+    "terminals": [
+      {
+        "address": "t1",
+        "argv": ["agy"],
+        "cols": 120,
+        "rows": 40,
+        "created_ms": 1798754700000,
+        "cwd": "/Users/fixture/.herdr/worktrees/webapp/issue-17",
+        "labels": {
+          "herdr.space": "sp-webapp-17",
+          "herdr.tab": "tb-webapp-17",
+          "work.id": "github:acme/webapp/issues/17",
+          "work.kind": "ticket",
+          "work.repo": "acme/webapp",
+          "work.run": "20261231T220500Z-a10001"
+        },
+        "name": "ticket-17",
+        "parent": null,
+        "reported": true,
+        "screen": "exact",
+        "state": "live",
+        "status": {
+          "app": "antigravity",
+          "state": "working",
+          "text": "Running retry tests"
+        },
+        "status_ms": 1798756080000,
+        "template": "agy",
+        "title": "Fix the notification retry delay",
+        "turn": 4
+      },
+      {
+        "address": "t1a",
+        "argv": ["claude"],
+        "cols": 120,
+        "rows": 40,
+        "created_ms": 1798755600000,
+        "cwd": "/Users/fixture/.herdr/worktrees/webapp/issue-17",
+        "labels": {
+          "herdr.space": "sp-webapp-17"
+        },
+        "name": "sub-research",
+        "parent": "t1",
+        "reported": true,
+        "screen": "exact",
+        "state": "live",
+        "status": {
+          "app": "claude-code",
+          "state": "working",
+          "text": "Inspecting notification queue consumers"
+        },
+        "status_ms": 1798756140000,
+        "template": "claude",
+        "title": "Inspect notification queue consumers",
+        "turn": 1
+      },
+      {
+        "address": "t1b",
+        "argv": ["codex"],
+        "cols": 120,
+        "rows": 40,
+        "created_ms": 1798755420000,
+        "cwd": "/Users/fixture/.herdr/worktrees/webapp/issue-17",
+        "labels": {
+          "herdr.space": "sp-webapp-17"
+        },
+        "name": "sub-tests",
+        "parent": "t1",
+        "reported": true,
+        "screen": "exact",
+        "state": "live",
+        "status": {
+          "app": "codex",
+          "state": "done",
+          "text": "Retry backoff unit tests pass"
+        },
+        "status_ms": 1798756020000,
+        "template": "codex",
+        "title": "Verify retry backoff unit tests",
+        "turn": 2
+      },
+      {
+        "address": "t2",
+        "argv": ["claude"],
+        "cols": 120,
+        "rows": 40,
+        "created_ms": 1798755480000,
+        "cwd": "/Users/fixture/.herdr/worktrees/webapp/issue-21",
+        "labels": {
+          "herdr.space": "sp-webapp-21",
+          "herdr.tab": "tb-webapp-21",
+          "work.id": "github:acme/webapp/issues/21",
+          "work.kind": "ticket",
+          "work.repo": "acme/webapp",
+          "work.run": "20261231T221800Z-a10002"
+        },
+        "name": "ticket-21",
+        "parent": null,
+        "reported": true,
+        "screen": "exact",
+        "state": "live",
+        "status": {
+          "app": "claude-code",
+          "state": "blocked",
+          "text": "Waiting for backoff ceiling decision"
+        },
+        "status_ms": 1798755960000,
+        "template": "claude",
+        "title": "Add webhook backoff strategy",
+        "turn": 2
+      },
+      {
+        "address": "t3",
+        "argv": ["codex"],
+        "cols": 120,
+        "rows": 40,
+        "created_ms": 1798755300000,
+        "cwd": "/Users/fixture/Code/webapp",
+        "labels": {
+          "herdr.space": "sp-webapp",
+          "herdr.tab": "tb-webapp-review",
+          "work.id": "github:acme/webapp/pull/101",
+          "work.kind": "review",
+          "work.repo": "acme/webapp",
+          "work.run": "20261231T221500Z-a10003"
+        },
+        "name": "review-101",
+        "parent": null,
+        "reported": true,
+        "screen": "exact",
+        "state": "live",
+        "status": {
+          "app": "codex",
+          "state": "blocked",
+          "text": "Needs staging credentials"
+        },
+        "status_ms": 1798756020000,
+        "template": "codex",
+        "title": "Review PR #101 CSV audit export",
+        "turn": 3
+      },
+      {
+        "address": "t4",
+        "argv": ["zsh"],
+        "cols": 120,
+        "rows": 40,
+        "created_ms": 1798753800000,
+        "cwd": "/Users/fixture/Code/billing-api",
+        "labels": {
+          "herdr.space": "sp-billing",
+          "herdr.tab": "tb-billing-main"
+        },
+        "name": "shell-billing",
+        "parent": null,
+        "reported": false,
+        "screen": "exact",
+        "state": "live",
+        "status": null,
+        "status_ms": null,
+        "template": null,
+        "title": "zsh",
+        "turn": 0
+      }
+    ]
+  }
+}

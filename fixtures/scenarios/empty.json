@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "name": "empty",
+  "description": "Empty cockpit with no interventions, no queue items, no triage backlog and no active agents.",
+  "default_tab": "yours",
+  "state": {
+    "v": 1,
+    "generated_at": "2026-12-31T22:30:00Z",
+    "paused": false,
+    "capacity": {
+      "max_active": 3,
+      "active": 0,
+      "repos": {
+        "acme/webapp": {
+          "max_active": 2,
+          "active": 0,
+          "public": false,
+          "auto_tickets": false,
+          "auto_review": false,
+          "forge": "github",
+          "trusted": true,
+          "checkout": "/Users/fixture/Code/webapp"
+        }
+      }
+    },
+    "sources": {
+      "hc": {
+        "observed_at": "2026-12-31T22:29:58Z",
+        "ok": true,
+        "complete": true,
+        "error": null
+      },
+      "inbox": {
+        "observed_at": "2026-12-31T22:29:58Z",
+        "ok": true,
+        "complete": true,
+        "error": null
+      },
+      "repos": {
+        "acme/webapp": {
+          "forge": {
+            "observed_at": "2026-12-31T22:29:57Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          },
+          "tracker": {
+            "observed_at": "2026-12-31T22:29:57Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          }
+        }
+      }
+    },
+    "queue": [],
+    "tickets": [],
+    "reviews": [],
+    "my_pull_requests": [],
+    "triage": [],
+    "runs": [],
+    "interventions": [],
+    "activity": [],
+    "errors": []
+  },
+  "herdr": {
+    "spaces": [],
+    "terminals": []
+  }
+}

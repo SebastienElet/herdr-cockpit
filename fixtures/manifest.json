@@ -73,5 +73,30 @@
   "fixtures/runs/20261231T220500Z-c3d4e5.json": {
     "provenance": "synthetic",
     "schema": "src/tick/schemas.ts#runResultSchema"
+  },
+  "fixtures/scenarios/big-project.json": {
+    "provenance": "synthetic",
+    "schema": "src/dev/scenarios.ts#devScenarioSchema",
+    "notes": "Shared dev mode and E2E scenario: 300 unassigned issues waiting for triage."
+  },
+  "fixtures/scenarios/empty.json": {
+    "provenance": "synthetic",
+    "schema": "src/dev/scenarios.ts#devScenarioSchema",
+    "notes": "Shared dev mode and E2E scenario: empty cockpit."
+  },
+  "fixtures/scenarios/feedback.json": {
+    "provenance": "synthetic",
+    "schema": "src/dev/scenarios.ts#devScenarioSchema",
+    "notes": "Shared dev mode and E2E scenario: feedback candidates with repeated and duplicate causes."
+  },
+  "fixtures/scenarios/nominal.json": {
+    "provenance": "synthetic",
+    "schema": "src/dev/scenarios.ts#devScenarioSchema",
+    "notes": "Shared dev mode and E2E scenario: product decisions, agent question, blocked agent, working agents and sub-agents."
+  },
+  "fixtures/scenarios/saturation.json": {
+    "provenance": "synthetic",
+    "schema": "src/dev/scenarios.ts#devScenarioSchema",
+    "notes": "Shared dev mode and E2E scenario: global agent gauge full and per-project capacity reached."
   }
 }
