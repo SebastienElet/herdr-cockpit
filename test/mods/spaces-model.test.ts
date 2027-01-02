@@ -684,4 +684,599 @@ describe("spaces-model (#116)", () => {
       { args: { id: "sidebar", px: 284 }, command: "layout.resize" },
     ]);
   });
+
+  test("preserves Git common-dir identity when two repos share a basename and matches tickets/PRs to the right repo", () => {
+    const aliceMain = "/Users/sebastien/alice/app";
+    const workMain = "/Users/sebastien/work/app";
+    const workWt = "/Users/sebastien/.herdr/worktrees/work-app/issue-7";
+    const state = baseState({
+      capacity: {
+        active: 0,
+        max_active: 3,
+        repos: {
+          "alice/app": {
+            active: 0,
+            auto_review: false,
+            auto_tickets: true,
+            checkout: aliceMain,
+            max_active: 2,
+            public: false,
+            trusted: true,
+          },
+          "work/app": {
+            active: 0,
+            auto_review: false,
+            auto_tickets: true,
+            checkout: workMain,
+            max_active: 2,
+            public: false,
+            trusted: true,
+          },
+        },
+      },
+      my_pull_requests: [
+        {
+          base_ref: "main",
+          ci: "pass",
+          forge: "github",
+          head_ref: "issue-7",
+          head_sha: "1111111111111111111111111111111111111111",
+          is_draft: false,
+          mergeable: "mergeable",
+          number: 101,
+          repo: "alice/app",
+          review: "pending",
+          run_id: null,
+          title: "Alice PR",
+          unresolved_threads: 0,
+          updated_at: "2027-01-02T08:58:00Z",
+          url: "https://github.com/alice/app/pull/101",
+          work_id: "github:alice/app/pull/101",
+        },
+        {
+          base_ref: "main",
+          ci: "pending",
+          forge: "github",
+          head_ref: "issue-7",
+          head_sha: "2222222222222222222222222222222222222222",
+          is_draft: false,
+          mergeable: "mergeable",
+          number: 202,
+          repo: "work/app",
+          review: "pending",
+          run_id: null,
+          title: "Work billing fix",
+          unresolved_threads: 0,
+          updated_at: "2027-01-02T08:59:00Z",
+          url: "https://github.com/work/app/pull/202",
+          work_id: "github:work/app/pull/202",
+        },
+      ],
+      tickets: [
+        {
+          blocked_by: [],
+          key: "#7",
+          pr: null,
+          priority: null,
+          repo: "alice/app",
+          run_id: null,
+          state: "started",
+          title: "Alice personal task",
+          tracker: "github",
+          updated_at: "2027-01-02T08:54:00Z",
+          url: "https://github.com/alice/app/issues/7",
+          work_id: "github:alice/app/issues/7",
+        },
+        {
+          blocked_by: [],
+          key: "#7",
+          pr: null,
+          priority: null,
+          repo: "work/app",
+          run_id: null,
+          state: "started",
+          title: "Work billing task",
+          tracker: "github",
+          updated_at: "2027-01-02T08:55:00Z",
+          url: "https://github.com/work/app/issues/7",
+          work_id: "github:work/app/issues/7",
+        },
+      ],
+    });
+
+    const vm = buildSpacesModel({
+      agents: [],
+      gitByLocation: {
+        [JSON.stringify([null, aliceMain])]: {
+          ahead: 0,
+          behind: 0,
+          branch: "main",
+          linked: false,
+          name: "app",
+          repo: JSON.stringify([null, `${aliceMain}/.git`]),
+          top: aliceMain,
+        },
+        [JSON.stringify([null, workMain])]: {
+          ahead: 0,
+          behind: 0,
+          branch: "main",
+          linked: false,
+          name: "app",
+          repo: JSON.stringify([null, `${workMain}/.git`]),
+          top: workMain,
+        },
+        [JSON.stringify([null, workWt])]: {
+          ahead: 0,
+          behind: 0,
+          branch: "issue-7",
+          linked: true,
+          name: "app",
+          repo: JSON.stringify([null, `${workMain}/.git`]),
+          top: workWt,
+        },
+      },
+      homeDir: "/Users/sebastien",
+      nowMs: NOW_MS,
+      spaces: [
+        {
+          active: false,
+          branch: "main",
+          folder: aliceMain,
+          id: "sp-alice",
+          index: 0,
+          machine: null,
+          name: "app",
+          named: true,
+          status: null,
+          tabs: [],
+        },
+        {
+          active: false,
+          branch: "main",
+          folder: workMain,
+          id: "sp-work",
+          index: 1,
+          machine: null,
+          name: "app",
+          named: true,
+          status: null,
+          tabs: [],
+        },
+        {
+          active: false,
+          branch: "issue-7",
+          folder: workWt,
+          id: "sp-work-wt",
+          index: 2,
+          machine: null,
+          name: "issue-7",
+          named: true,
+          status: null,
+          tabs: [],
+        },
+      ],
+      state,
+      terminals: [],
+    });
+
+    expect(vm.rows.map((row) => ({ id: row.id, tree: row.tree }))).toEqual([
+      { id: "sp-alice", tree: false },
+      { id: "sp-work", tree: false },
+      { id: "sp-work-wt", tree: true },
+    ]);
+    const wtRow = vm.rows.find((row) => row.id === "sp-work-wt");
+    expect(wtRow?.repo).toBe("work/app");
+    expect(wtRow?.repoKey).toBe(JSON.stringify([null, `${workMain}/.git`]));
+    expect(wtRow?.ticket?.work_id).toBe("github:work/app/issues/7");
+    expect(wtRow?.pr?.number).toBe(202);
+    expect(wtRow?.title).toBe("#7 Work billing task");
+  });
+
+  test("does not attach a discovered worktree or ambiguous undiscovered worktree to a different same-basename repo", () => {
+    const aliceMain = "/Users/sebastien/alice/app";
+    const otherMain = "/Users/sebastien/other/app";
+    const otherWt = "/Users/sebastien/other/app-wt";
+    const state = baseState({
+      capacity: {
+        active: 0,
+        max_active: 3,
+        repos: {
+          "alice/app": {
+            active: 0,
+            auto_review: false,
+            auto_tickets: true,
+            checkout: aliceMain,
+            max_active: 2,
+            public: false,
+            trusted: true,
+          },
+        },
+      },
+      tickets: [
+        {
+          blocked_by: [],
+          key: "#9",
+          pr: null,
+          priority: null,
+          repo: "alice/app",
+          run_id: null,
+          state: "started",
+          title: "Alice issue 9",
+          tracker: "github",
+          updated_at: "2027-01-02T08:55:00Z",
+          url: "https://github.com/alice/app/issues/9",
+          work_id: "github:alice/app/issues/9",
+        },
+      ],
+    });
+
+    const orphanOtherVm = buildSpacesModel({
+      agents: [],
+      gitByLocation: {
+        [JSON.stringify([null, aliceMain])]: {
+          ahead: 0,
+          behind: 0,
+          branch: "main",
+          linked: false,
+          name: "app",
+          repo: JSON.stringify([null, `${aliceMain}/.git`]),
+          top: aliceMain,
+        },
+        [JSON.stringify([null, otherWt])]: {
+          ahead: 0,
+          behind: 0,
+          branch: "issue-9",
+          linked: true,
+          name: "app",
+          repo: JSON.stringify([null, `${otherMain}/.git`]),
+          top: otherWt,
+        },
+      },
+      homeDir: "/Users/sebastien",
+      nowMs: NOW_MS,
+      spaces: [
+        {
+          active: false,
+          branch: "main",
+          folder: aliceMain,
+          id: "sp-alice",
+          index: 0,
+          machine: null,
+          name: "app",
+          named: true,
+          status: null,
+          tabs: [],
+        },
+        {
+          active: false,
+          branch: "issue-9",
+          folder: otherWt,
+          id: "sp-other-wt",
+          index: 1,
+          machine: null,
+          name: "issue-9",
+          named: true,
+          status: null,
+          tabs: [],
+        },
+      ],
+      state,
+      terminals: [],
+    });
+
+    expect(
+      orphanOtherVm.rows.map((row) => ({
+        spaceId: row.spaceId,
+        synthetic: row.synthetic,
+        tree: row.tree,
+      })),
+    ).toEqual([
+      { spaceId: "sp-alice", synthetic: false, tree: false },
+      { spaceId: null, synthetic: true, tree: false },
+      { spaceId: "sp-other-wt", synthetic: false, tree: true },
+    ]);
+    const otherWtRow = orphanOtherVm.rows.find(
+      (row) => row.spaceId === "sp-other-wt",
+    );
+    expect(otherWtRow?.repo).toBeNull();
+    expect(otherWtRow?.ticket).toBeNull();
+
+    const ambiguousUndiscoveredVm = buildSpacesModel({
+      agents: [],
+      homeDir: "/Users/sebastien",
+      nowMs: NOW_MS,
+      spaces: [
+        {
+          active: false,
+          branch: "main",
+          folder: aliceMain,
+          id: "sp-alice",
+          index: 0,
+          machine: null,
+          name: "app",
+          named: true,
+          status: null,
+          tabs: [],
+        },
+        {
+          active: false,
+          branch: "main",
+          folder: otherMain,
+          id: "sp-other",
+          index: 1,
+          machine: null,
+          name: "app",
+          named: true,
+          status: null,
+          tabs: [],
+        },
+        {
+          active: false,
+          branch: "issue-12",
+          folder: "/Users/sebastien/.herdr/worktrees/app/issue-12",
+          id: "sp-ambiguous-wt",
+          index: 2,
+          machine: null,
+          name: "issue-12",
+          named: true,
+          status: null,
+          tabs: [],
+        },
+      ],
+      state: baseState({
+        capacity: {
+          active: 0,
+          max_active: 3,
+          repos: {
+            "alice/app": {
+              active: 0,
+              auto_review: false,
+              auto_tickets: true,
+              checkout: aliceMain,
+              max_active: 2,
+              public: false,
+              trusted: true,
+            },
+            "other/app": {
+              active: 0,
+              auto_review: false,
+              auto_tickets: true,
+              checkout: otherMain,
+              max_active: 2,
+              public: false,
+              trusted: true,
+            },
+          },
+        },
+      }),
+      terminals: [],
+    });
+
+    expect(
+      ambiguousUndiscoveredVm.rows.map((row) => ({
+        spaceId: row.spaceId,
+        synthetic: row.synthetic,
+        tree: row.tree,
+      })),
+    ).toEqual([
+      { spaceId: "sp-alice", synthetic: false, tree: false },
+      { spaceId: "sp-other", synthetic: false, tree: false },
+      { spaceId: null, synthetic: true, tree: false },
+      { spaceId: "sp-ambiguous-wt", synthetic: false, tree: true },
+    ]);
+    expect(ambiguousUndiscoveredVm.rows[3]?.repo).toBeNull();
+  });
+
+  test("canonicalizes subdirectories to the Git worktree root so spaces and agents in the same checkout aggregate into one row", () => {
+    const repoRoot = "/Users/sebastien/Code/herdr-cockpit";
+    const repoSrc = `${repoRoot}/src`;
+    const repoLib = `${repoRoot}/lib`;
+    const wtRoot = "/Users/sebastien/.herdr/worktrees/herdr-cockpit/issue-116";
+    const wtSub = `${wtRoot}/mods/cockpit`;
+
+    const vm = buildSpacesModel({
+      agents: [
+        {
+          address: "t-root",
+          focused: false,
+          pane: "p-root",
+          program: { agent: true, key: "agy", name: "Antigravity" },
+          since: NOW_MS - 60_000,
+          space: "sp-root",
+          status: "working",
+          tab: "tab-root",
+        },
+        {
+          address: "t-src",
+          focused: false,
+          pane: "p-src",
+          program: { agent: true, key: "codex", name: "Codex" },
+          since: NOW_MS - 30_000,
+          space: "sp-src",
+          status: "blocked",
+          tab: "tab-src",
+        },
+        {
+          address: "t-wt-sub",
+          focused: false,
+          pane: "p-wt-sub",
+          program: { agent: true, key: "codex", name: "Codex" },
+          since: NOW_MS - 20_000,
+          space: "sp-wt-sub",
+          status: "working",
+          tab: "tab-wt-sub",
+        },
+      ],
+      gitByLocation: {
+        [JSON.stringify([null, repoRoot])]: {
+          ahead: 0,
+          behind: 0,
+          branch: "main",
+          linked: false,
+          name: "herdr-cockpit",
+          repo: JSON.stringify([null, `${repoRoot}/.git`]),
+          top: repoRoot,
+        },
+        [JSON.stringify([null, repoSrc])]: {
+          ahead: 0,
+          behind: 0,
+          branch: "main",
+          linked: false,
+          name: "herdr-cockpit",
+          repo: JSON.stringify([null, `${repoRoot}/.git`]),
+          top: repoRoot,
+        },
+        [JSON.stringify([null, repoLib])]: {
+          ahead: 0,
+          behind: 0,
+          branch: "main",
+          linked: false,
+          name: "herdr-cockpit",
+          repo: JSON.stringify([null, `${repoRoot}/.git`]),
+          top: repoRoot,
+        },
+        [JSON.stringify([null, wtRoot])]: {
+          ahead: 0,
+          behind: 0,
+          branch: "issue-116",
+          linked: true,
+          name: "herdr-cockpit",
+          repo: JSON.stringify([null, `${repoRoot}/.git`]),
+          top: wtRoot,
+        },
+        [JSON.stringify([null, wtSub])]: {
+          ahead: 0,
+          behind: 0,
+          branch: "issue-116",
+          linked: true,
+          name: "herdr-cockpit",
+          repo: JSON.stringify([null, `${repoRoot}/.git`]),
+          top: wtRoot,
+        },
+      },
+      homeDir: "/Users/sebastien",
+      nowMs: NOW_MS,
+      panes: [
+        { cwd: repoRoot, pane: "p-root", tab: "tab-root", terminal: "t-root" },
+        { cwd: repoSrc, pane: "p-src", tab: "tab-src", terminal: "t-src" },
+        {
+          cwd: wtSub,
+          pane: "p-wt-sub",
+          tab: "tab-wt-sub",
+          terminal: "t-wt-sub",
+        },
+      ],
+      spaces: [
+        {
+          active: false,
+          branch: "main",
+          folder: repoRoot,
+          id: "sp-root",
+          index: 0,
+          machine: null,
+          name: "herdr-cockpit",
+          named: true,
+          status: null,
+          tabs: [{ id: "tab-root" }],
+        },
+        {
+          active: false,
+          branch: "main",
+          folder: repoSrc,
+          id: "sp-src",
+          index: 1,
+          machine: null,
+          name: "src",
+          named: true,
+          status: null,
+          tabs: [{ id: "tab-src" }],
+        },
+        {
+          active: false,
+          branch: "issue-116",
+          folder: wtRoot,
+          id: "sp-wt-root",
+          index: 2,
+          machine: null,
+          name: "#116",
+          named: true,
+          status: null,
+          tabs: [],
+        },
+        {
+          active: false,
+          branch: "issue-116",
+          folder: wtSub,
+          id: "sp-wt-sub",
+          index: 3,
+          machine: null,
+          name: "cockpit",
+          named: true,
+          status: null,
+          tabs: [{ id: "tab-wt-sub" }],
+        },
+      ],
+      state: baseState(),
+      terminals: [
+        {
+          address: "t-root",
+          cwd: repoRoot,
+          labels: { "herdr.space": "sp-root" },
+          state: "live",
+          status: "working",
+          where: repoRoot,
+        },
+        {
+          address: "t-src",
+          cwd: repoSrc,
+          labels: { "herdr.space": "sp-src" },
+          state: "live",
+          status: "blocked",
+          where: repoSrc,
+        },
+        {
+          address: "t-lib",
+          cwd: repoLib,
+          program: { agent: true, key: "agy", name: "Antigravity" },
+          state: "live",
+          status: "working",
+          where: repoLib,
+        },
+        {
+          address: "t-wt-sub",
+          cwd: wtSub,
+          labels: { "herdr.space": "sp-wt-sub" },
+          state: "live",
+          status: "working",
+          where: wtSub,
+        },
+      ],
+    });
+
+    expect(vm.rows).toHaveLength(2);
+    const [projectRow, wtRow] = vm.rows;
+    expect(projectRow).toMatchObject({
+      indicator: "waiting",
+      repo: "SebastienElet/herdr-cockpit",
+      spaceIds: ["sp-root", "sp-src"],
+      tree: false,
+      worktree: repoRoot,
+    });
+    expect(projectRow?.terminalIds).toContain("t-root");
+    expect(projectRow?.terminalIds).toContain("t-src");
+    expect(projectRow?.terminalIds).toContain("t-lib");
+    expect(projectRow?.clickAction).toEqual({
+      args: { terminal: "t-src" },
+      command: "pane.focus",
+    });
+
+    expect(wtRow).toMatchObject({
+      indicator: "working",
+      repo: "SebastienElet/herdr-cockpit",
+      spaceIds: ["sp-wt-root", "sp-wt-sub"],
+      tree: true,
+      worktree: wtRoot,
+    });
+    expect(wtRow?.terminalIds).toContain("t-wt-sub");
+  });
 });

@@ -461,22 +461,76 @@ function buildPrRef(ticketPr, myPr, prWorkId) {
   };
 }
 
+function parseGitRepoKey(repoKey, homeDir = null) {
+  const raw = nonEmpty(repoKey);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length === 2) {
+      const machine = nonEmpty(parsed[0]) ?? null;
+      const commonDir = normalizePath(
+        parsed[1],
+        machine === null ? homeDir : null,
+      );
+      if (!commonDir) return null;
+      return {
+        commonDir,
+        key: JSON.stringify([machine, commonDir]),
+        machine,
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function mainCheckoutFromCommonDir(commonDir) {
+  const normalized = normalizePath(commonDir);
+  if (!normalized) return null;
+  if (normalized.endsWith("/.git")) {
+    return normalizePath(normalized.slice(0, -5));
+  }
+  if (normalized.endsWith("/.bare")) {
+    return normalizePath(normalized.slice(0, -6));
+  }
+  return normalized;
+}
+
+function normalizeGitInfo(value, machine, homeDir) {
+  if (!value || typeof value !== "object") return value ?? null;
+  const effectiveHome = machine === null ? homeDir : null;
+  const parsedRepo = parseGitRepoKey(value.repo, effectiveHome);
+  const top = normalizePath(value.top, effectiveHome);
+  return {
+    ...value,
+    repo: parsedRepo ? parsedRepo.key : nonEmpty(value.repo),
+    top,
+  };
+}
+
 function normalizeGitMap(rawGit, homeDir) {
   const map = new Map();
   if (!rawGit || typeof rawGit !== "object") return map;
-  for (const [key, value] of Object.entries(rawGit)) {
-    map.set(key, value);
+  for (const [key, rawValue] of Object.entries(rawGit)) {
+    let machine = null;
+    let normKey = null;
     try {
       const parsed = JSON.parse(key);
       if (Array.isArray(parsed) && parsed.length === 2) {
-        const normKey = JSON.stringify([
-          nonEmpty(parsed[0]) ?? null,
-          normalizePath(parsed[1], homeDir),
+        machine = nonEmpty(parsed[0]) ?? null;
+        normKey = JSON.stringify([
+          machine,
+          normalizePath(parsed[1], machine === null ? homeDir : null),
         ]);
-        if (!map.has(normKey)) map.set(normKey, value);
       }
     } catch {
-      continue;
+      normKey = null;
+    }
+    const value = normalizeGitInfo(rawValue, machine, homeDir);
+    map.set(key, value);
+    if (normKey && !map.has(normKey)) {
+      map.set(normKey, value);
     }
   }
   return map;
@@ -489,6 +543,7 @@ function isHomeRoot(path, homeDir) {
 
 function lookupConfiguredRepos(state, homeDir) {
   const byCheckout = new Map();
+  const byCommonDir = new Map();
   const byShortName = new Map();
   const checkoutByRepo = new Map();
   for (const [repo, cap] of Object.entries(state?.capacity?.repos ?? {})) {
@@ -496,13 +551,29 @@ function lookupConfiguredRepos(state, homeDir) {
     if (checkout) {
       byCheckout.set(checkout, repo);
       checkoutByRepo.set(repo, checkout);
+      byCommonDir.set(JSON.stringify([null, `${checkout}/.git`]), repo);
+      byCommonDir.set(JSON.stringify([null, `${checkout}/.bare`]), repo);
+      byCommonDir.set(JSON.stringify([null, checkout]), repo);
     }
-    const short = shortRepo(repo);
+    const short = shortRepo(repo).toLowerCase();
     if (!byShortName.has(short)) {
       byShortName.set(short, repo);
+    } else if (byShortName.get(short) !== repo) {
+      byShortName.set(short, null);
     }
   }
-  return { byCheckout, byShortName, checkoutByRepo };
+  return { byCheckout, byCommonDir, byShortName, checkoutByRepo };
+}
+
+function lookupUnambiguousShortRepo(reposIndex, shortName, hasGitIdentity) {
+  const clean = nonEmpty(shortName)?.toLowerCase();
+  if (!clean) return null;
+  const candidate = reposIndex.byShortName.get(clean) ?? null;
+  if (!candidate) return null;
+  if (hasGitIdentity && reposIndex.checkoutByRepo.has(candidate)) {
+    return null;
+  }
+  return candidate;
 }
 
 function buildContext(input) {
@@ -671,30 +742,44 @@ function buildContext(input) {
   };
 }
 
-function resolveWorktreeMetadata(ctx, machine, cwd, spaceBranch, git) {
+function resolveWorktreeMetadata(ctx, machine, worktreeRoot, spaceBranch, git) {
   if (git) {
-    const repoName = nonEmpty(git.name) ?? pathBasename(cwd);
+    const repoName = nonEmpty(git.name) ?? pathBasename(worktreeRoot);
+    const gitRepoKey = nonEmpty(git.repo);
     const repo =
       machine === null
-        ? (ctx.reposIndex.byCheckout.get(cwd) ??
-          (repoName
-            ? (ctx.reposIndex.byShortName.get(repoName) ?? null)
-            : null))
+        ? ((worktreeRoot
+            ? (ctx.reposIndex.byCheckout.get(worktreeRoot) ?? null)
+            : null) ??
+          (gitRepoKey
+            ? (ctx.reposIndex.byCommonDir.get(gitRepoKey) ?? null)
+            : null) ??
+          lookupUnambiguousShortRepo(
+            ctx.reposIndex,
+            repoName,
+            Boolean(gitRepoKey),
+          ))
         : null;
     return {
       branch: nonEmpty(git.branch) ?? nonEmpty(spaceBranch),
       git,
       linked: Boolean(git.linked),
       repo,
-      repoKey: git.repo,
+      repoKey:
+        gitRepoKey ??
+        (worktreeRoot ? JSON.stringify([machine, worktreeRoot]) : null),
       repoName,
     };
   }
-  const convention = parseWorktreeConventionPath(cwd);
+  const convention = parseWorktreeConventionPath(worktreeRoot);
   if (convention) {
     const repo =
       machine === null
-        ? (ctx.reposIndex.byShortName.get(convention.repoShort) ?? null)
+        ? lookupUnambiguousShortRepo(
+            ctx.reposIndex,
+            convention.repoShort,
+            false,
+          )
         : null;
     const mainCheckout = repo ? ctx.reposIndex.checkoutByRepo.get(repo) : null;
     return {
@@ -709,8 +794,8 @@ function resolveWorktreeMetadata(ctx, machine, cwd, spaceBranch, git) {
     };
   }
   const configuredRepo =
-    machine === null && cwd
-      ? (ctx.reposIndex.byCheckout.get(cwd) ?? null)
+    machine === null && worktreeRoot
+      ? (ctx.reposIndex.byCheckout.get(worktreeRoot) ?? null)
       : null;
   if (configuredRepo) {
     return {
@@ -718,7 +803,7 @@ function resolveWorktreeMetadata(ctx, machine, cwd, spaceBranch, git) {
       git: null,
       linked: false,
       repo: configuredRepo,
-      repoKey: JSON.stringify([machine, cwd]),
+      repoKey: JSON.stringify([machine, worktreeRoot]),
       repoName: shortRepo(configuredRepo),
     };
   }
@@ -727,8 +812,8 @@ function resolveWorktreeMetadata(ctx, machine, cwd, spaceBranch, git) {
     git: null,
     linked: false,
     repo: null,
-    repoKey: cwd ? JSON.stringify([machine, cwd]) : null,
-    repoName: pathBasename(cwd),
+    repoKey: worktreeRoot ? JSON.stringify([machine, worktreeRoot]) : null,
+    repoName: pathBasename(worktreeRoot),
   };
 }
 
@@ -835,6 +920,13 @@ function resolveTerminalDirectBucket(
     if (bucketByLocKey.has(key)) {
       return bucketByLocKey.get(key);
     }
+    const gitTop = ctx.gitMap.get(key)?.top ?? null;
+    if (gitTop) {
+      const topKey = JSON.stringify([machine, gitTop]);
+      if (bucketByLocKey.has(topKey)) {
+        return bucketByLocKey.get(topKey);
+      }
+    }
   }
   return null;
 }
@@ -865,30 +957,38 @@ function buildBucketsFromSpaces(ctx) {
     const loc = ctx.locations[i];
     const machine = loc.machine;
     const cwd = loc.cwd;
-    const locKey = cwd ? loc.key : `space:${rawSpace.id}`;
     const git = cwd ? (ctx.gitMap.get(loc.key) ?? null) : null;
+    const worktreeRoot = git?.top ?? cwd;
+    const bucketKey = worktreeRoot
+      ? JSON.stringify([machine, worktreeRoot])
+      : `space:${rawSpace.id}`;
     const meta = resolveWorktreeMetadata(
       ctx,
       machine,
-      cwd,
+      worktreeRoot,
       rawSpace.branch,
       git,
     );
 
-    let bucket = bucketByLocKey.get(locKey);
+    let bucket = bucketByLocKey.get(bucketKey);
     if (!bucket) {
-      bucket = createBucket(rawSpace.id, machine, cwd, meta, i);
+      bucket = createBucket(rawSpace.id, machine, worktreeRoot, meta, i);
       buckets.push(bucket);
-      bucketByLocKey.set(locKey, bucket);
+      bucketByLocKey.set(bucketKey, bucket);
     } else {
       if (!bucket.git && meta.git) {
         bucket.git = meta.git;
         bucket.linked = meta.linked;
         bucket.repoKey = meta.repoKey;
         bucket.repoName = meta.repoName ?? bucket.repoName;
+        if (meta.repo) bucket.repo = meta.repo;
       }
       if (!bucket.branch && meta.branch) bucket.branch = meta.branch;
       if (!bucket.repo && meta.repo) bucket.repo = meta.repo;
+    }
+
+    if (cwd && loc.key !== bucketKey) {
+      bucketByLocKey.set(loc.key, bucket);
     }
 
     bucket.spaces.push(rawSpace);
@@ -900,33 +1000,103 @@ function buildBucketsFromSpaces(ctx) {
     }
   }
 
+  return { bucketByLocKey, bucketBySpaceId, buckets };
+}
+
+function linkWorktreeBuckets(buckets) {
+  const mainByGitRepo = new Map();
+  const mainByWorktree = new Map();
+  const mainByRepo = new Map();
   const mainByRepoName = new Map();
+
   for (const bucket of buckets) {
     if (bucket.linked) continue;
+    const gitRepoKey = nonEmpty(bucket.git?.repo);
+    if (gitRepoKey && !mainByGitRepo.has(gitRepoKey)) {
+      mainByGitRepo.set(gitRepoKey, bucket);
+    }
+    if (bucket.worktree) {
+      const wtKey = JSON.stringify([bucket.machine, bucket.worktree]);
+      if (!mainByWorktree.has(wtKey)) {
+        mainByWorktree.set(wtKey, bucket);
+      }
+    }
+    if (bucket.repo) {
+      const repoIdKey = JSON.stringify([bucket.machine, bucket.repo]);
+      if (!mainByRepo.has(repoIdKey)) {
+        mainByRepo.set(repoIdKey, bucket);
+      } else if (mainByRepo.get(repoIdKey) !== bucket) {
+        mainByRepo.set(repoIdKey, null);
+      }
+    }
     const names = new Set(
       [
         bucket.repoName,
         bucket.repo ? shortRepo(bucket.repo) : null,
         nonEmpty(bucket.space?.name),
-      ].filter(Boolean),
+      ]
+        .filter(Boolean)
+        .map((name) => name.toLowerCase()),
     );
     for (const name of names) {
-      const key = JSON.stringify([bucket.machine, name.toLowerCase()]);
-      if (!mainByRepoName.has(key)) mainByRepoName.set(key, bucket);
+      const key = JSON.stringify([bucket.machine, name]);
+      if (!mainByRepoName.has(key)) {
+        mainByRepoName.set(key, bucket);
+      } else if (mainByRepoName.get(key) !== bucket) {
+        mainByRepoName.set(key, null);
+      }
     }
   }
+
   for (const bucket of buckets) {
-    if (!bucket.linked || !bucket.repoName) continue;
-    const main = mainByRepoName.get(
-      JSON.stringify([bucket.machine, bucket.repoName.toLowerCase()]),
-    );
-    if (main) {
+    if (!bucket.linked) continue;
+    const gitRepoKey = nonEmpty(bucket.git?.repo);
+    if (gitRepoKey) {
+      let main = mainByGitRepo.get(gitRepoKey) ?? null;
+      if (!main) {
+        const parsed = parseGitRepoKey(gitRepoKey);
+        const mainCheckout = parsed
+          ? mainCheckoutFromCommonDir(parsed.commonDir)
+          : null;
+        if (mainCheckout) {
+          const candidate =
+            mainByWorktree.get(
+              JSON.stringify([bucket.machine, mainCheckout]),
+            ) ?? null;
+          if (
+            candidate &&
+            (!nonEmpty(candidate.git?.repo) ||
+              candidate.git.repo === gitRepoKey)
+          ) {
+            main = candidate;
+            if (!nonEmpty(main.git?.repo)) {
+              main.repoKey = gitRepoKey;
+            }
+          }
+        }
+      }
+      if (main) {
+        bucket.repoKey = main.repoKey ?? gitRepoKey;
+        if (!bucket.repo && main.repo) bucket.repo = main.repo;
+        if (!main.repo && bucket.repo) main.repo = bucket.repo;
+      }
+      continue;
+    }
+
+    let main = bucket.repo
+      ? (mainByRepo.get(JSON.stringify([bucket.machine, bucket.repo])) ?? null)
+      : null;
+    if (!main && !bucket.repo && bucket.repoName) {
+      main =
+        mainByRepoName.get(
+          JSON.stringify([bucket.machine, bucket.repoName.toLowerCase()]),
+        ) ?? null;
+    }
+    if (main && (!bucket.repo || !main.repo || bucket.repo === main.repo)) {
       if (main.repoKey) bucket.repoKey = main.repoKey;
       if (!bucket.repo && main.repo) bucket.repo = main.repo;
     }
   }
-
-  return { bucketByLocKey, bucketBySpaceId, buckets };
 }
 
 function attachTerminalsAndAgents(ctx, stateBuckets) {
@@ -967,16 +1137,30 @@ function attachTerminalsAndAgents(ctx, stateBuckets) {
         const machine = machineOfAddress(addr);
         const locKey = JSON.stringify([machine, cwd]);
         const git = ctx.gitMap.get(locKey) ?? null;
-        const meta = resolveWorktreeMetadata(ctx, machine, cwd, null, git);
-        bucket = createBucket(
-          `wt:${machine ?? "local"}:${cwd}`,
-          machine,
-          cwd,
-          meta,
-          buckets.length,
-        );
-        buckets.push(bucket);
-        bucketByLocKey.set(locKey, bucket);
+        const worktreeRoot = git?.top ?? cwd;
+        const bucketKey = JSON.stringify([machine, worktreeRoot]);
+        bucket = bucketByLocKey.get(bucketKey) ?? null;
+        if (!bucket) {
+          const meta = resolveWorktreeMetadata(
+            ctx,
+            machine,
+            worktreeRoot,
+            null,
+            git,
+          );
+          bucket = createBucket(
+            `wt:${machine ?? "local"}:${worktreeRoot}`,
+            machine,
+            worktreeRoot,
+            meta,
+            buckets.length,
+          );
+          buckets.push(bucket);
+          bucketByLocKey.set(bucketKey, bucket);
+        }
+        if (locKey !== bucketKey) {
+          bucketByLocKey.set(locKey, bucket);
+        }
       }
     }
     if (!bucket) continue;
@@ -1122,11 +1306,23 @@ function findLinkedMyPullRequest(
   return pickNewestPullRequest(prefixMatches);
 }
 
-function bucketMatchesRepo(bucket, repo) {
+function bucketMatchesRepo(ctx, bucket, repo) {
   const cleanRepo = nonEmpty(repo);
   if (!cleanRepo) return true;
   if (bucket.repo) return bucket.repo === cleanRepo;
+  if (
+    nonEmpty(bucket.git?.repo) &&
+    ctx.reposIndex.checkoutByRepo.has(cleanRepo)
+  ) {
+    return false;
+  }
   const targetShort = shortRepo(cleanRepo).toLowerCase();
+  if (
+    ctx.reposIndex.byShortName.has(targetShort) &&
+    ctx.reposIndex.byShortName.get(targetShort) === null
+  ) {
+    return false;
+  }
   if (bucket.repoName && bucket.repoName.toLowerCase() === targetShort) {
     return true;
   }
@@ -1165,7 +1361,7 @@ function findBucketForWork(ctx, buckets, bucketByTerminal, spec) {
   if (branchRef) {
     const byBranch = ordered.find(
       (bucket) =>
-        bucketMatchesRepo(bucket, repo) &&
+        bucketMatchesRepo(ctx, bucket, repo) &&
         bucket.branch &&
         bucket.branch.toLowerCase() === branchRef.toLowerCase(),
     );
@@ -1174,7 +1370,7 @@ function findBucketForWork(ctx, buckets, bucketByTerminal, spec) {
   for (const workId of workIds) {
     const byPrefix = ordered.find(
       (bucket) =>
-        bucketMatchesRepo(bucket, repo) &&
+        bucketMatchesRepo(ctx, bucket, repo) &&
         branchMatchesWorkId(bucket.branch, workId, keys[0] ?? null),
     );
     if (byPrefix) return byPrefix;
@@ -1183,7 +1379,7 @@ function findBucketForWork(ctx, buckets, bucketByTerminal, spec) {
   if (keySet.size > 0) {
     const byKey = ordered.find(
       (bucket) =>
-        bucketMatchesRepo(bucket, repo) &&
+        bucketMatchesRepo(ctx, bucket, repo) &&
         bucket.spaces.some((space) => keySet.has(nonEmpty(space.name))),
     );
     if (byKey) return byKey;
@@ -1376,7 +1572,7 @@ function attachWorkEntities(ctx, buckets, bucketByTerminal) {
         buckets.find(
           (candidate) =>
             candidate.machine === null &&
-            bucketMatchesRepo(candidate, item.repo) &&
+            bucketMatchesRepo(ctx, candidate, item.repo) &&
             (candidate.tickets.some((t) => t.key === workKey) ||
               candidate.prs.some((p) => `PR #${p.number}` === workKey) ||
               candidate.runs.some(
@@ -1649,7 +1845,7 @@ function buildSyntheticProjectRow(ctx, worktreeBucket) {
       : null;
   const canQuickLaunch =
     worktreeBucket.machine === null && Boolean(worktreeBucket.repo || checkout);
-  const id = `project:${worktreeBucket.machine ?? "local"}:${worktreeBucket.repo ?? projectName}`;
+  const id = `project:${worktreeBucket.machine ?? "local"}:${worktreeBucket.repo ?? worktreeBucket.repoKey ?? projectName}`;
 
   return {
     active: false,
@@ -1747,6 +1943,7 @@ export function buildSpacesModel(input = {}) {
   const ctx = buildContext(input);
   const stateBuckets = buildBucketsFromSpaces(ctx);
   const bucketByTerminal = attachTerminalsAndAgents(ctx, stateBuckets);
+  linkWorktreeBuckets(stateBuckets.buckets);
   attachWorkEntities(ctx, stateBuckets.buckets, bucketByTerminal);
   const rows = buildTreeRows(ctx, stateBuckets.buckets);
 

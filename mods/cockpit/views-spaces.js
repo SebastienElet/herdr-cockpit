@@ -415,7 +415,13 @@ function renderGroupedRows(t, vm, ui, handlers) {
   const foldedMachines = ui.foldedMachines ?? new Set();
   const shownSpaceIds = ui.shownSpaceIds ?? null;
   const visibleRows = shownSpaceIds
-    ? vm.rows.filter((row) => !row.spaceId || shownSpaceIds.has(row.spaceId))
+    ? vm.rows.filter(
+        (row) =>
+          !row.spaceId ||
+          shownSpaceIds.has(row.spaceId) ||
+          (Array.isArray(row.spaceIds) &&
+            row.spaceIds.some((id) => shownSpaceIds.has(id))),
+      )
     : vm.rows;
   const rawSpaces = Array.isArray(ui.rawSpaces) ? ui.rawSpaces : [];
 

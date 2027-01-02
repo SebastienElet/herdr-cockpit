@@ -228,12 +228,20 @@ await mock.module("gpui-base", () => ({
 }));
 
 const hostState: {
+  execHandler:
+    | ((
+        cmd: string,
+        args: readonly string[],
+        opts: ReadonlyDict,
+      ) => Promise<ReadonlyDict>)
+    | null;
   layout: ReadonlyDict;
   overlayCalls: unknown[];
   props: ReadonlyDict;
   runCalls: { command: string; args: unknown }[];
   spaces: readonly ReadonlyDict[];
 } = {
+  execHandler: null,
   layout: { children: [], id: "root" },
   overlayCalls: [],
   props: {},
@@ -245,8 +253,14 @@ await mock.module("herdr", () => ({
   agents: (): readonly unknown[] => [],
   checking: (): boolean => true,
   closeOverlay: noop,
-  exec: (): Promise<ReadonlyDict> =>
-    Promise.resolve({ code: 1, stderr: "", stdout: "" }),
+  exec: (
+    cmd: string,
+    args: readonly string[],
+    opts: ReadonlyDict,
+  ): Promise<ReadonlyDict> =>
+    hostState.execHandler
+      ? hostState.execHandler(cmd, args, opts)
+      : Promise.resolve({ code: 1, stderr: "", stdout: "" }),
   focused: (): null => null,
   hc: (): Promise<ReadonlyDict> =>
     Promise.resolve({ code: 1, stderr: "", stdout: "" }),
@@ -277,6 +291,8 @@ await mock.module("herdr", () => ({
 }));
 
 const { buildSpacesModel } = await import("../../mods/cockpit/spaces-model.js");
+const { SpaceController } =
+  await import("../../mods/cockpit/spaces-controller.js");
 const { renderSpacesSidebar } =
   await import("../../mods/cockpit/views-spaces.js");
 const { default: Cockpit } = await import("../../mods/cockpit/main.js");
@@ -713,6 +729,54 @@ describe("Spaces sidebar view (#116)", () => {
       args: { id: "sp-alpha", index: 2 },
       command: "space.move",
     });
+  });
+
+  test("SpaceController.check retains --show-toplevel root under the original location key", async () => {
+    const locationKey = JSON.stringify([null, "/Users/sebastien/Code/app/src"]);
+    hostState.execHandler = (
+      _cmd: string,
+      args: readonly string[],
+    ): Promise<ReadonlyDict> => {
+      if (args.includes("--show-toplevel")) {
+        return Promise.resolve({
+          code: 0,
+          stderr: "",
+          stdout: "/Users/sebastien/Code/app\n",
+        });
+      }
+      if (args.includes("--git-common-dir")) {
+        return Promise.resolve({
+          code: 0,
+          stderr: "",
+          stdout: "/Users/sebastien/Code/app/.git\n",
+        });
+      }
+      if (args.includes("symbolic-ref")) {
+        return Promise.resolve({
+          code: 0,
+          stderr: "",
+          stdout: "refs/heads/main\n",
+        });
+      }
+      return Promise.resolve({ code: 0, stderr: "", stdout: "0\t0\n" });
+    };
+
+    try {
+      const controller = new SpaceController({}, false);
+      await controller.check(locationKey, {});
+      expect(controller.git[locationKey]).toEqual({
+        ahead: 0,
+        behind: 0,
+        branch: "main",
+        linked: false,
+        name: "app",
+        repo: JSON.stringify([null, "/Users/sebastien/Code/app/.git"]),
+        top: "/Users/sebastien/Code/app",
+      });
+      controller.close();
+    } finally {
+      hostState.execHandler = null;
+    }
   });
 
   test("mod.json preview-sidebar entries reference Spaces instead of unified work list", () => {

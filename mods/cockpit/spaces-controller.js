@@ -489,6 +489,7 @@ export class SpaceController {
         linked: repo !== `${top}/.git`,
         name,
         repo: JSON.stringify([on, repo]),
+        top,
       };
       if (!on) this.watch(repo, cx);
     } catch {
