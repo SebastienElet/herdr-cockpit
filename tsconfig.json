@@ -18,5 +18,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "oxfmt.config.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "tests/**/*.ts", "oxfmt.config.ts"]
 }

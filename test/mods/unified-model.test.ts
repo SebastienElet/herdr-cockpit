@@ -1589,4 +1589,165 @@ describe("unified work-item data model", () => {
       new Set(["sp-dotfiles", "sp-pollen", "sp-assert", "sp-search"]),
     );
   });
+
+  test("keeps ready tickets with live labeled terminals visible and merges unlinked PRs by work_id or head_ref without prefix collisions", () => {
+    const state = makeBaseState({
+      my_pull_requests: [
+        {
+          base_ref: "main",
+          ci: "pending",
+          forge: "github",
+          head_ref: "issue-1138",
+          head_sha: "187c1358ef86c653e1b9428f5ade80e6a3b6d712",
+          is_draft: false,
+          mergeable: "mergeable",
+          number: 1139,
+          repo: "SebastienElet/dotfiles",
+          review: "pending",
+          run_id: null,
+          title: "Restore Spaces and Agents",
+          unresolved_threads: 0,
+          updated_at: "2026-12-31T22:28:00Z",
+          url: "https://github.com/SebastienElet/dotfiles/pull/1139",
+          work_id: "github:SebastienElet/dotfiles/pull/1139",
+        },
+        {
+          base_ref: "main",
+          ci: "pass",
+          forge: "github",
+          head_ref: "issue-10",
+          head_sha: "4a1dfd320b8994044baa09deea0b153f899ef142",
+          is_draft: false,
+          mergeable: "mergeable",
+          number: 10,
+          repo: "SebastienElet/dotfiles",
+          review: "pending",
+          run_id: "run-pr-10",
+          title: "Unrelated issue 10",
+          unresolved_threads: 0,
+          updated_at: "2026-12-31T22:29:00Z",
+          url: "https://github.com/SebastienElet/dotfiles/pull/10",
+          work_id: "github:SebastienElet/dotfiles/pull/10",
+        },
+      ],
+      runs: [
+        {
+          attempt: 1,
+          kind: "fix",
+          repo: "SebastienElet/dotfiles",
+          run_id: "run-pr-10",
+          sha: "4a1dfd320b8994044baa09deea0b153f899ef142",
+          started_at: "2026-12-31T22:20:00Z",
+          state: "active",
+          terminal_id: "t-pr-10",
+          updated_at: "2026-12-31T22:29:00Z",
+          verdict: null,
+          work_id: "github:SebastienElet/dotfiles/pull/10",
+        },
+      ],
+      tickets: [
+        {
+          blocked_by: [],
+          key: "#1",
+          pr: null,
+          priority: null,
+          repo: "SebastienElet/dotfiles",
+          run_id: null,
+          state: "ready",
+          title: "Issue one",
+          tracker: "github",
+          updated_at: "2026-12-31T22:00:00Z",
+          url: "https://github.com/SebastienElet/dotfiles/issues/1",
+          work_id: "github:SebastienElet/dotfiles/issues/1",
+        },
+        {
+          blocked_by: [],
+          key: "#1138",
+          pr: null,
+          priority: null,
+          repo: "SebastienElet/dotfiles",
+          run_id: null,
+          state: "ready",
+          title: "Restore Spaces and Agents",
+          tracker: "github",
+          updated_at: "2026-12-31T22:25:00Z",
+          url: "https://github.com/SebastienElet/dotfiles/issues/1138",
+          work_id: "github:SebastienElet/dotfiles/issues/1138",
+        },
+        {
+          blocked_by: [],
+          key: "#1140",
+          pr: null,
+          priority: null,
+          repo: "SebastienElet/dotfiles",
+          run_id: null,
+          state: "ready",
+          title: "Finished terminal only",
+          tracker: "github",
+          updated_at: "2026-12-31T22:10:00Z",
+          url: "https://github.com/SebastienElet/dotfiles/issues/1140",
+          work_id: "github:SebastienElet/dotfiles/issues/1140",
+        },
+      ],
+    });
+
+    const model = buildUnifiedWorkModel({
+      agents: [],
+      locale: "en",
+      nowMs: NOW_MS,
+      spaces: [
+        makeSpace({
+          branch: "issue-1138",
+          folder: "/Users/tester/.herdr/worktrees/dotfiles/issue-1138",
+          id: "sp-1138",
+          name: "#1138",
+        }),
+      ],
+      state,
+      terminals: [
+        {
+          address: "t9s",
+          cwd: "/Users/tester/.herdr/worktrees/dotfiles/issue-1138",
+          labels: {
+            "herdr.space": "sp-1138",
+            "work.id": "github:SebastienElet/dotfiles/issues/1138",
+          },
+          state: "live",
+          status: "working",
+        },
+        {
+          address: "t-pr-10",
+          cwd: "/Users/tester/.herdr/worktrees/dotfiles/issue-10",
+          labels: { "work.id": "github:SebastienElet/dotfiles/pull/10" },
+          state: "live",
+          status: "working",
+        },
+        {
+          address: "t-finished-1140",
+          cwd: "/Users/tester/.herdr/worktrees/dotfiles/issue-1140",
+          labels: { "work.id": "github:SebastienElet/dotfiles/issues/1140" },
+          state: "finished",
+          status: "done",
+        },
+      ],
+    });
+
+    expect(idsOf(model.items)).toEqual([
+      "github:SebastienElet/dotfiles/pull/10",
+      "github:SebastienElet/dotfiles/issues/1138",
+    ]);
+    const item1138 = model.items.find(
+      (item) => item.id === "github:SebastienElet/dotfiles/issues/1138",
+    );
+    expect(item1138).toMatchObject({
+      group: "running",
+      pr: { head_ref: "issue-1138", number: 1139 },
+      statusCode: "running",
+      terminalId: "t9s",
+      workIds: [
+        "github:SebastienElet/dotfiles/issues/1138",
+        "github:SebastienElet/dotfiles/pull/1139",
+      ],
+    });
+  });
 });
