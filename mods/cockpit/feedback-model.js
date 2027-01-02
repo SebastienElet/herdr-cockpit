@@ -5,6 +5,7 @@ export const DEFAULT_COCKPIT_FEEDBACK_REPO = "SebastienElet/herdr-cockpit";
 const GITHUB_WORK_RE = /^github:([^/]+\/[^/]+)\/(issues|pull)\/([1-9][0-9]*)$/;
 const BITBUCKET_WORK_RE =
   /^bitbucket:([^/]+\/[^/]+)\/pull-requests\/([1-9][0-9]*)$/;
+const PREVIEW_HASH_RE = /^sha256:[0-9a-f]{64}$/;
 const UNIQUE_FINGERPRINT_MOTIFS = new Set(["prune_failed", "source_error"]);
 
 const COCKPIT_MOTIFS = new Set([
@@ -14,6 +15,26 @@ const COCKPIT_MOTIFS = new Set([
   "terminal_close_failed",
   "source_error",
 ]);
+
+const MOTIF_LABELS = {
+  fix_no_push: "Fix run without push",
+  intervention_recurring: "Recurring intervention",
+  launch_uncertain: "Uncertain launch",
+  post_pr_fix_cycle: "Post-PR fix cycle",
+  prune_failed: "Worktree prune failed",
+  review_no_verdict: "Review without verdict",
+  run_blocked: "Blocked run",
+  run_no_change: "Run without changes",
+  run_no_pr: "Run without PR",
+  source_error: "Repeated source error",
+  terminal_auth: "Terminal auth required",
+  terminal_blocked: "Blocked terminal",
+  terminal_close_failed: "Terminal close failed",
+  terminal_error: "Terminal error",
+  terminal_not_found: "Lost terminal",
+  terminal_status: "Terminal attention required",
+  terminal_trust: "Terminal trust prompt",
+};
 
 const REASON_TO_MOTIF = {
   fix_no_push: "fix_no_push",
@@ -37,6 +58,12 @@ function cleanOneLine(value) {
   return String(value ?? "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function isTargetRepoPublic(repo, state) {
+  if (typeof repo !== "string" || repo.length === 0) return true;
+  const cap = state?.capacity?.repos?.[repo];
+  return typeof cap?.public === "boolean" ? cap.public : true;
 }
 
 export function shortHarnessFingerprint(fingerprint) {
@@ -265,7 +292,7 @@ export function availableFeedbackTargetRepos(candidate, feedbackVm, state) {
 }
 
 export function buildDirectFeedbackCreateArgs(candidate, target) {
-  if (!candidate || !target) return null;
+  if (!candidate || (target !== "cockpit" && target !== "harness")) return null;
   const title = cleanOneLine(candidate.title);
   if (title.length === 0) return null;
   const draft = {
@@ -275,7 +302,6 @@ export function buildDirectFeedbackCreateArgs(candidate, target) {
         : 1,
     fingerprint: candidate.fingerprint,
     motif: candidate.motif ?? null,
-    reason: cleanOneLine(candidate.reason) || null,
     repo: candidate.repo ?? null,
     runId: candidate.run_id ?? null,
     sha: candidate.sha ?? null,
@@ -296,31 +322,27 @@ function repoForgeFor(state, repo) {
   return typeof pr?.forge === "string" ? pr.forge : null;
 }
 
-export function feedbackTargetsForDraft(draft, feedbackVm, state) {
+export function feedbackTargetsForDraft(_draft, feedbackVm, state) {
   const targets = feedbackVm?.targets ?? {
     cockpit_repo: DEFAULT_COCKPIT_FEEDBACK_REPO,
     harness_repo: null,
   };
-  const repo =
-    typeof draft?.repo === "string" && draft.repo.length > 0
-      ? draft.repo
+  const harnessRepo =
+    typeof targets.harness_repo === "string" && targets.harness_repo.length > 0
+      ? targets.harness_repo
       : null;
-  const forge = repoForgeFor(state, repo);
   return [
     {
       available: true,
       id: "cockpit",
+      isPublic: isTargetRepoPublic(targets.cockpit_repo, state),
       repo: targets.cockpit_repo,
     },
     {
-      available: Boolean(targets.harness_repo),
+      available: Boolean(harnessRepo),
       id: "harness",
-      repo: targets.harness_repo,
-    },
-    {
-      available: Boolean(repo) && forge !== "bitbucket",
-      id: "current_repo",
-      repo,
+      isPublic: harnessRepo ? isTargetRepoPublic(harnessRepo, state) : false,
+      repo: harnessRepo,
     },
   ];
 }
@@ -335,14 +357,7 @@ export function resolveInitialFeedbackTarget(
   const preferred = options.find(
     (option) => option.id === suggestedTarget && option.available,
   );
-  if (preferred) return preferred.id;
-  if (suggestedTarget === "harness") {
-    const currentRepo = options.find(
-      (option) => option.id === "current_repo" && option.available,
-    );
-    if (currentRepo) return currentRepo.id;
-  }
-  return "cockpit";
+  return preferred ? preferred.id : null;
 }
 
 export function createFeedbackDraftFromCandidate(candidate, vm) {
@@ -369,7 +384,7 @@ export function createFeedbackDraftFromCandidate(candidate, vm) {
     initialTitle: cleanOneLine(candidate.title),
     key: `cand:${candidate.fingerprint}`,
     motif: candidate?.motif ?? "intervention_recurring",
-    reason: cleanOneLine(candidate?.reason) || null,
+    reason: null,
     repo,
     runId: candidate?.run_id ?? null,
     sha: candidate?.sha ?? null,
@@ -417,12 +432,12 @@ export function createFeedbackDraftFromIntervention(item, vm) {
     ? (runs.find((run) => run.terminal_id === item.terminal_id) ?? null)
     : null;
   const repo = item?.repo ?? matchedRun?.repo ?? null;
-  const reason = cleanOneLine(
+  const localMatchReason = cleanOneLine(
     item?.pruneFailure?.reason ?? item?.body ?? item?.title ?? "",
   );
   const matchedCandidate = findMatchingCandidate(feedbackVm.candidates, {
     motif,
-    reason,
+    reason: localMatchReason,
     repo,
     runId: matchedRun?.run_id ?? null,
   });
@@ -432,15 +447,12 @@ export function createFeedbackDraftFromIntervention(item, vm) {
     feedbackVm,
     vm?.state,
   );
-  const version = feedbackVm.cockpit_version;
-  const baseTitle = cleanOneLine(matchedCandidate?.title ?? item?.title ?? "");
+  const motifTitle = MOTIF_LABELS[motif] ?? "Feedback";
   const initialTitle = matchedCandidate?.title
-    ? baseTitle
-    : suggestedTarget === "cockpit" && version && !baseTitle.includes(version)
-      ? `${baseTitle} (v${version})`
-      : baseTitle;
+    ? cleanOneLine(matchedCandidate.title)
+    : motifTitle;
   return {
-    cockpitVersion: version,
+    cockpitVersion: feedbackVm.cockpit_version,
     count: matchedCandidate?.count ?? 1,
     fingerprint: matchedCandidate?.fingerprint ?? item.fingerprint,
     harnessFingerprint:
@@ -450,25 +462,44 @@ export function createFeedbackDraftFromIntervention(item, vm) {
     initialTitle,
     key: `int:${item.fingerprint}`,
     motif,
-    reason: reason || null,
+    reason: null,
     repo,
     runId: matchedRun?.run_id ?? matchedCandidate?.run_id ?? null,
+    sha: matchedRun?.sha ?? matchedCandidate?.sha ?? null,
     suggestedTarget,
     target,
+    url: matchedCandidate?.url ?? null,
     workId: matchedRun?.work_id ?? matchedCandidate?.work_id ?? null,
   };
 }
 
-export function buildFeedbackCreateArgs(draft, title, note = "") {
+export function feedbackPreviewInputKey(draft, title, note = "") {
+  if (!draft) return "";
+  return JSON.stringify([
+    draft.key ?? draft.fingerprint ?? "",
+    draft.target ?? null,
+    cleanOneLine(title),
+    String(note ?? "").trim(),
+  ]);
+}
+
+function buildFeedbackCommandArgs(subverb, draft, title, note, extraFlags) {
   const cleanTitle = cleanOneLine(title);
-  if (!draft || !draft.target || cleanTitle.length === 0) return null;
+  if (
+    !draft ||
+    (draft.target !== "cockpit" && draft.target !== "harness") ||
+    cleanTitle.length === 0
+  ) {
+    return null;
+  }
   const args = [
     "feedback",
-    "create",
+    subverb,
     "--target",
     draft.target,
     "--title",
     cleanTitle,
+    ...extraFlags,
   ];
   const trimmedNote = String(note ?? "").trim();
   if (trimmedNote.length > 0) {
@@ -482,9 +513,6 @@ export function buildFeedbackCreateArgs(draft, title, note = "") {
   }
   if (draft.motif) {
     args.push("--motif", draft.motif);
-  }
-  if (draft.reason) {
-    args.push("--reason", draft.reason);
   }
   if (draft.runId) {
     args.push("--run-id", draft.runId);
@@ -502,6 +530,56 @@ export function buildFeedbackCreateArgs(draft, title, note = "") {
     args.push("--count", String(draft.count));
   }
   return args;
+}
+
+export function buildFeedbackPreviewArgs(draft, title, note = "") {
+  return buildFeedbackCommandArgs("preview", draft, title, note, []);
+}
+
+export function buildFeedbackCreateArgs(
+  draft,
+  title,
+  note = "",
+  previewHash = null,
+) {
+  const extraFlags = ["--yes"];
+  if (typeof previewHash === "string" && previewHash.length > 0) {
+    extraFlags.push("--if-preview-hash", previewHash);
+  }
+  return buildFeedbackCommandArgs("create", draft, title, note, extraFlags);
+}
+
+export function parseFeedbackPreviewOutput(stdout) {
+  if (typeof stdout !== "string" || stdout.trim().length === 0) return null;
+  try {
+    const data = JSON.parse(stdout);
+    if (
+      !data ||
+      typeof data !== "object" ||
+      data.v !== 1 ||
+      typeof data.target_repo !== "string" ||
+      data.target_repo.length === 0 ||
+      typeof data.target_public !== "boolean" ||
+      typeof data.origin_redacted !== "boolean" ||
+      typeof data.title !== "string" ||
+      data.title.length === 0 ||
+      typeof data.body !== "string" ||
+      typeof data.preview_hash !== "string" ||
+      !PREVIEW_HASH_RE.test(data.preview_hash)
+    ) {
+      return null;
+    }
+    return {
+      body: data.body,
+      originRedacted: data.origin_redacted,
+      previewHash: data.preview_hash,
+      targetPublic: data.target_public,
+      targetRepo: data.target_repo,
+      title: data.title,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function buildFeedbackDismissArgs(candidate) {
@@ -547,17 +625,4 @@ export function parseFeedbackCreateOutput(stdout) {
   } catch {
     return null;
   }
-}
-
-export function formatFeedbackAutoAttachedSummary(draft) {
-  if (!draft) return "";
-  const shortHarness = shortHarnessFingerprint(draft.harnessFingerprint);
-  const parts = [
-    draft.cockpitVersion ? `v${draft.cockpitVersion}` : null,
-    shortHarness ? `harness ${shortHarness}` : null,
-    draft.runId ? `run ${draft.runId}` : null,
-    draft.workId ?? null,
-    draft.motif ?? null,
-  ].filter(Boolean);
-  return parts.join(" · ");
 }

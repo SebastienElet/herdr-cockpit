@@ -330,3 +330,172 @@ describe("cockpit feedback Note and Dismiss controller flows (#122)", () => {
     ]);
   });
 });
+
+const HASH_V1 = `sha256:${"1".repeat(64)}`;
+const HASH_V2 = `sha256:${"2".repeat(64)}`;
+const noopVoid = (): void => undefined;
+
+function makeStatefulInput(): Readonly<{
+  blur: () => void;
+  focus: () => void;
+  set_value: (nextValue: string) => void;
+  value: () => string;
+}> {
+  let current = "";
+  return {
+    blur: noopVoid,
+    focus: noopVoid,
+    set_value: (nextValue: string): void => {
+      current = nextValue;
+    },
+    value: (): string => current,
+  };
+}
+
+function makePreviewFlowView(
+  state: ReadonlyDict,
+): InstanceType<typeof Cockpit> {
+  const view = makeView(state);
+  view.feedbackTitleInput = makeStatefulInput();
+  view.feedbackNoteInput = makeStatefulInput();
+  view.feedbackPreview = null;
+  view.feedbackPreviewReqSeq = 0;
+  return view;
+}
+
+function installPreviewExecStub(getMode: () => "conflict" | "ok"): void {
+  let previewCount = 0;
+  nextExecHandler = (cmd, args): ExecOutcome => {
+    if (
+      cmd === "cockpit-tick" &&
+      args[0] === "feedback" &&
+      args[1] === "preview"
+    ) {
+      previewCount += 1;
+      return {
+        code: 0,
+        stderr: "",
+        stdout: JSON.stringify({
+          body: `## Diagnostic context\n\n- **Harness fingerprint:** \`v${previewCount}\``,
+          origin_redacted: true,
+          preview_hash: previewCount === 1 ? HASH_V1 : HASH_V2,
+          target: "harness",
+          target_public: true,
+          target_repo: "SebastienElet/dotfiles",
+          title: "Blocked terminal (private repository)",
+          v: 1,
+        }),
+      };
+    }
+    if (
+      cmd === "cockpit-tick" &&
+      args[0] === "feedback" &&
+      args[1] === "create"
+    ) {
+      if (getMode() === "conflict") {
+        return {
+          code: 5,
+          stderr: "cockpit-tick feedback: preview is stale\n",
+          stdout: "",
+        };
+      }
+      return {
+        code: 0,
+        stderr: "",
+        stdout: JSON.stringify({
+          created: true,
+          fingerprint: "fp-int-1",
+          issue_url: "https://github.com/SebastienElet/dotfiles/issues/501",
+          target_repo: "SebastienElet/dotfiles",
+          title: "Blocked terminal (private repository)",
+          v: 1,
+        }),
+      };
+    }
+    return { code: 0, stderr: "", stdout: "" };
+  };
+}
+
+const SAMPLE_INTERVENTION = {
+  body: "Blocked on /Users/dev/acme",
+  category: "human_action",
+  fingerprint: "fp-int-1",
+  origin: "agent",
+  reason: { code: "terminal_blocked" },
+  repo: "acme/private-app",
+  terminal_id: null,
+  title: "Secret title",
+} as const;
+
+async function openBlockedPreviewFlow(
+  getMode: () => "conflict" | "ok",
+): Promise<{
+  readonly cx: ReturnType<typeof makeCx>;
+  readonly view: InstanceType<typeof Cockpit>;
+}> {
+  const state = makeState("SebastienElet/dotfiles");
+  const view = makePreviewFlowView(state);
+  installPreviewExecStub(getMode);
+  mockStateText = JSON.stringify(state);
+  const cx = makeCx();
+  view.openFeedbackForIntervention(SAMPLE_INTERVENTION, cx);
+  await Promise.all(cx.pending);
+  return { cx, view };
+}
+
+describe("cockpit inline feedback preview flow (#125)", () => {
+  test("inline feedback form fetches engine preview, guards stale edits, passes --if-preview-hash, and refreshes on conflict (#125)", async () => {
+    let createMode: "conflict" | "ok" = "conflict";
+    const { cx, view } = await openBlockedPreviewFlow(() => createMode);
+    expect({
+      previewArgs: execCalls[0]?.args.slice(0, 2),
+      previewHash: view.feedbackPreview?.preview?.previewHash,
+      previewStatus: view.feedbackPreview?.status,
+    }).toEqual({
+      previewArgs: ["feedback", "preview"],
+      previewHash: HASH_V1,
+      previewStatus: "ready",
+    });
+
+    view.feedbackTitleInput.set_value("Edited before preview");
+    view.submitFeedbackCreate(cx);
+    expect(execCalls.filter((call) => call.args[1] === "create")).toHaveLength(
+      0,
+    );
+    view.feedbackTitleInput.set_value("Blocked terminal");
+
+    cx.pending.length = 0;
+    view.submitFeedbackCreate(cx);
+    await Promise.all(cx.pending);
+    await Promise.all(cx.pending);
+    const firstCreate = execCalls.find((call) => call.args[1] === "create");
+    expect({
+      draftOpen: view.feedbackDraft !== null,
+      hasHashFlag: firstCreate?.args.includes("--if-preview-hash"),
+      refreshedHash: view.feedbackPreview?.preview?.previewHash,
+      sentHash: firstCreate?.args.includes(HASH_V1),
+    }).toEqual({
+      draftOpen: true,
+      hasHashFlag: true,
+      refreshedHash: HASH_V2,
+      sentHash: true,
+    });
+
+    createMode = "ok";
+    execCalls.length = 0;
+    cx.pending.length = 0;
+    view.submitFeedbackCreate(cx);
+    await Promise.all(cx.pending);
+    expect({
+      draft: view.feedbackDraft,
+      issueUrl: view.lastCreatedFeedback?.issueUrl,
+      preview: view.feedbackPreview,
+      sentHash: execCalls[0]?.args.includes(HASH_V2),
+    }).toEqual({
+      draft: null,
+      issueUrl: "https://github.com/SebastienElet/dotfiles/issues/501",
+      preview: null,
+      sentHash: true,
+    });
+  });
+});

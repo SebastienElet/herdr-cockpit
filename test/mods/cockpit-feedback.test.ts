@@ -4,13 +4,15 @@ import {
   buildDirectFeedbackCreateArgs,
   buildFeedbackCreateArgs,
   buildFeedbackDismissArgs,
+  buildFeedbackPreviewArgs,
   buildFeedbackViewModel,
   createFeedbackDraftFromCandidate,
   createFeedbackDraftFromIntervention,
+  feedbackPreviewInputKey,
   feedbackTargetsForDraft,
-  formatFeedbackAutoAttachedSummary,
   formatFeedbackCandidateSentence,
   parseFeedbackCreateOutput,
+  parseFeedbackPreviewOutput,
   resolveConfiguredFeedbackTarget,
   shortHarnessFingerprint,
 } from "../../mods/cockpit/feedback-model.js";
@@ -156,7 +158,7 @@ describe("cockpit UI feedback model", () => {
     });
   });
 
-  test("pre-selects suggested target with fallback when harness_repo is unconfigured and disables Bitbucket current_repo", () => {
+  test("exposes only Cockpit and Harness targets and never falls back to another target when harness_repo is unconfigured", () => {
     const state = makeState({
       feedback: {
         candidates: [
@@ -204,41 +206,52 @@ describe("cockpit UI feedback model", () => {
       throw new Error("expected two candidates");
     }
     const ghDraft = createFeedbackDraftFromCandidate(ghCandidate, vm);
-    expect(ghDraft.target).toBe("current_repo");
+    expect(ghDraft.target).toBeNull();
+    expect(buildFeedbackCreateArgs(ghDraft, "Title", "")).toBeNull();
+    expect(buildFeedbackPreviewArgs(ghDraft, "Title", "")).toBeNull();
     expect(feedbackTargetsForDraft(ghDraft, feedback, state)).toEqual([
-      { available: true, id: "cockpit", repo: "SebastienElet/herdr-cockpit" },
-      { available: false, id: "harness", repo: null },
-      { available: true, id: "current_repo", repo: "acme/webapp" },
+      {
+        available: true,
+        id: "cockpit",
+        isPublic: true,
+        repo: "SebastienElet/herdr-cockpit",
+      },
+      { available: false, id: "harness", isPublic: false, repo: null },
     ]);
 
     const bbDraft = createFeedbackDraftFromCandidate(bbCandidate, vm);
-    expect(bbDraft.target).toBe("cockpit");
+    expect(bbDraft.target).toBeNull();
     expect(feedbackTargetsForDraft(bbDraft, feedback, state)).toEqual([
-      { available: true, id: "cockpit", repo: "SebastienElet/herdr-cockpit" },
-      { available: false, id: "harness", repo: null },
-      { available: false, id: "current_repo", repo: "acme/legacy" },
+      {
+        available: true,
+        id: "cockpit",
+        isPublic: true,
+        repo: "SebastienElet/herdr-cockpit",
+      },
+      { available: false, id: "harness", isPublic: false, repo: null },
     ]);
   });
 
-  test("builds intervention feedback draft with matched run metadata and reuses matching prune candidate fingerprint", () => {
+  test("builds intervention feedback draft without leaking ticket title or local paths", () => {
     const state = makeState();
     const vm = buildViewModel(state, [], FIXTURE_NOW_MS);
 
     const blockedDraft = createFeedbackDraftFromIntervention(
       {
-        body: "Should closed sub-issues count?",
+        body: "Should closed sub-issues count for /Users/me/acme/webapp?",
         category: "human_action",
         fingerprint: "999999999999999999999999",
         origin: "agent",
         reason: { code: "terminal_blocked" },
         repo: "acme/webapp",
         terminal_id: "t42",
-        title: "#42 · Add triage view — Blocked",
+        title: "#42 · Secret billing feature — Blocked",
       },
       vm,
     );
     expect(blockedDraft).toMatchObject({
       fingerprint: "999999999999999999999999",
+      initialTitle: "Blocked terminal",
       key: "int:999999999999999999999999",
       motif: "terminal_blocked",
       repo: "acme/webapp",
@@ -247,11 +260,8 @@ describe("cockpit UI feedback model", () => {
       target: "harness",
       workId: "github:acme/webapp/issues/42",
     });
-    expect(formatFeedbackAutoAttachedSummary(blockedDraft)).toContain("v0.3.2");
-    expect(formatFeedbackAutoAttachedSummary(blockedDraft)).toContain("a1b2c3");
-    expect(formatFeedbackAutoAttachedSummary(blockedDraft)).toContain(
-      "run420001",
-    );
+    expect(blockedDraft.initialTitle).not.toContain("Secret billing");
+    expect(blockedDraft.initialTitle).not.toContain("/Users/me");
 
     const pruneDraft = createFeedbackDraftFromIntervention(
       {
@@ -267,9 +277,126 @@ describe("cockpit UI feedback model", () => {
       },
       vm,
     );
-    expect(pruneDraft.suggestedTarget).toBe("cockpit");
-    expect(pruneDraft.target).toBe("cockpit");
-    expect(pruneDraft.fingerprint).toBe("222222222222222222222222");
+    expect({
+      fingerprint: pruneDraft.fingerprint,
+      reason: pruneDraft.reason,
+      suggestedTarget: pruneDraft.suggestedTarget,
+      target: pruneDraft.target,
+      titleHasPath: pruneDraft.initialTitle.includes("/tmp/"),
+    }).toEqual({
+      fingerprint: "222222222222222222222222",
+      reason: null,
+      suggestedTarget: "cockpit",
+      target: "cockpit",
+      titleHasPath: false,
+    });
+  });
+
+  test("builds engine preview CLI args, tracks preview input key, and parses engine preview JSON", () => {
+    const state = makeState();
+    const vm = buildViewModel(state, [], FIXTURE_NOW_MS);
+    const feedback = buildFeedbackViewModel(state);
+    const [candidate] = feedback.candidates;
+    if (candidate === undefined) {
+      throw new Error("expected candidate");
+    }
+    const draft = createFeedbackDraftFromCandidate(candidate, vm);
+    const validHash = `sha256:${"a".repeat(64)}`;
+
+    expect(buildFeedbackPreviewArgs(draft, "   ", "")).toBeNull();
+    expect(
+      buildFeedbackPreviewArgs(draft, "Edited title", "Short note"),
+    ).toEqual([
+      "feedback",
+      "preview",
+      "--target",
+      "harness",
+      "--title",
+      "Edited title",
+      "--note",
+      "Short note",
+      "--fingerprint",
+      "111111111111111111111111",
+      "--repo",
+      "acme/webapp",
+      "--motif",
+      "review_no_verdict",
+      "--run-id",
+      "revrun0001",
+      "--work-id",
+      "github:acme/webapp/pull/12",
+      "--count",
+      "3",
+    ]);
+
+    expect(
+      buildFeedbackCreateArgs(draft, "Edited title", "Short note", validHash),
+    ).toEqual([
+      "feedback",
+      "create",
+      "--target",
+      "harness",
+      "--title",
+      "Edited title",
+      "--yes",
+      "--if-preview-hash",
+      validHash,
+      "--note",
+      "Short note",
+      "--fingerprint",
+      "111111111111111111111111",
+      "--repo",
+      "acme/webapp",
+      "--motif",
+      "review_no_verdict",
+      "--run-id",
+      "revrun0001",
+      "--work-id",
+      "github:acme/webapp/pull/12",
+      "--count",
+      "3",
+    ]);
+
+    expect(feedbackPreviewInputKey(draft, "Title", "Note")).not.toBe(
+      feedbackPreviewInputKey(draft, "Title", "Note 2"),
+    );
+
+    expect(
+      parseFeedbackPreviewOutput(
+        JSON.stringify({
+          body: "## Diagnostic context",
+          origin_redacted: true,
+          preview_hash: validHash,
+          target: "harness",
+          target_public: true,
+          target_repo: "SebastienElet/dotfiles",
+          title: "Review without verdict (private repository)",
+          v: 1,
+        }),
+      ),
+    ).toEqual({
+      body: "## Diagnostic context",
+      originRedacted: true,
+      previewHash: validHash,
+      targetPublic: true,
+      targetRepo: "SebastienElet/dotfiles",
+      title: "Review without verdict (private repository)",
+    });
+    expect(parseFeedbackPreviewOutput("not json")).toBeNull();
+    expect(
+      parseFeedbackPreviewOutput(
+        JSON.stringify({
+          body: "## Diagnostic context",
+          origin_redacted: true,
+          preview_hash: "invalid-hash",
+          target: "harness",
+          target_public: true,
+          target_repo: "SebastienElet/dotfiles",
+          title: "Title",
+          v: 1,
+        }),
+      ),
+    ).toBeNull();
   });
 
   test("builds CLI args and parses created issue receipt safely", () => {
@@ -295,6 +422,7 @@ describe("cockpit UI feedback model", () => {
       "harness",
       "--title",
       "Edited title",
+      "--yes",
       "--note",
       "Short note",
       "--fingerprint",
@@ -303,8 +431,6 @@ describe("cockpit UI feedback model", () => {
       "acme/webapp",
       "--motif",
       "review_no_verdict",
-      "--reason",
-      "Review run ended without verdict",
       "--run-id",
       "revrun0001",
       "--work-id",

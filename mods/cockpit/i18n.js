@@ -128,7 +128,6 @@ const MESSAGES = {
     "empty.unreadableTitle": "Unable to read cockpit state",
     "empty.unsupportedVersionBody":
       "This state file was created by an incompatible version. Click Refresh to update it.",
-    "feedback.autoAttached": "Auto-attached: {fields}",
     "feedback.chooseTargetPrompt":
       "Choose a repository for feedback issues (remembered for next time):",
     "feedback.create": "Create",
@@ -138,6 +137,8 @@ const MESSAGES = {
     "feedback.dismissTip":
       "Dismiss this feedback candidate without opening an issue",
     "feedback.dismissing": "Dismissing…",
+    "feedback.harnessConfigureHint":
+      "Configure feedback.harness_repo in ~/.config/herdr-cockpit/config.toml to create Harness issues.",
     "feedback.modeAuto": "Automatic",
     "feedback.modeAutoTip":
       "Automatically create one deduplicated issue per cause",
@@ -167,16 +168,23 @@ const MESSAGES = {
     "feedback.noting": "Noting…",
     "feedback.openIssue": "Open issue…",
     "feedback.openLink": "Open issue",
+    "feedback.previewHeader": "Preview · {repo}",
+    "feedback.previewInvalid": "Invalid preview response",
+    "feedback.previewLoading": "Loading preview…",
+    "feedback.previewPending": "Wait for the preview before creating",
+    "feedback.previewUnavailable": "Preview unavailable",
+    "feedback.publicBadge": "Public",
     "feedback.reportIssue": "Report issue…",
     "feedback.section": "Feedback to capture",
     "feedback.suggestedCockpit": "Suggested: Cockpit",
     "feedback.suggestedHarness": "Suggested: Harness",
     "feedback.targetCockpit": "Cockpit ({repo})",
-    "feedback.targetCurrentRepo": "Current repo ({repo})",
     "feedback.targetHarness": "Harness ({repo})",
     "feedback.targetHarnessUnconfigured":
       "Harness (configure feedback.harness_repo)",
     "feedback.targetLabel": "Target",
+    "feedback.targetRequired":
+      "Configure feedback.harness_repo or select a target",
     "feedback.titleLabel": "Title",
     "feedback.titlePlaceholder": "Issue title…",
     "fix.changesRequested": "Changes requested",
@@ -567,7 +575,6 @@ const MESSAGES = {
     "empty.unreadableTitle": "Impossible de lire l'état du cockpit",
     "empty.unsupportedVersionBody":
       "Ce fichier d'état provient d'une version incompatible. Cliquez sur Actualiser pour le mettre à jour.",
-    "feedback.autoAttached": "Joint automatiquement : {fields}",
     "feedback.chooseTargetPrompt":
       "Choisir la cible pour les retours (mémorisée pour la suite) :",
     "feedback.create": "Créer",
@@ -576,6 +583,8 @@ const MESSAGES = {
     "feedback.dismiss": "Ignorer",
     "feedback.dismissTip": "Ignorer ce retour sans ouvrir d'issue",
     "feedback.dismissing": "Masquage…",
+    "feedback.harnessConfigureHint":
+      "Configurez feedback.harness_repo dans ~/.config/herdr-cockpit/config.toml pour créer une issue Harnais.",
     "feedback.modeAuto": "Automatique",
     "feedback.modeAutoTip":
       "Crée automatiquement une issue dédupliquée par cause",
@@ -605,16 +614,23 @@ const MESSAGES = {
     "feedback.noting": "Notation…",
     "feedback.openIssue": "Ouvrir une issue…",
     "feedback.openLink": "Ouvrir l'issue",
+    "feedback.previewHeader": "Aperçu · {repo}",
+    "feedback.previewInvalid": "Réponse d’aperçu invalide",
+    "feedback.previewLoading": "Chargement de l’aperçu…",
+    "feedback.previewPending": "Attendez l’aperçu avant de créer",
+    "feedback.previewUnavailable": "Aperçu indisponible",
+    "feedback.publicBadge": "Public",
     "feedback.reportIssue": "Signaler…",
     "feedback.section": "Retours à capturer",
     "feedback.suggestedCockpit": "Suggéré : Cockpit",
-    "feedback.suggestedHarness": "Suggéré : Harness",
+    "feedback.suggestedHarness": "Suggéré : Harnais",
     "feedback.targetCockpit": "Cockpit ({repo})",
-    "feedback.targetCurrentRepo": "Dépôt courant ({repo})",
-    "feedback.targetHarness": "Harness ({repo})",
+    "feedback.targetHarness": "Harnais ({repo})",
     "feedback.targetHarnessUnconfigured":
-      "Harness (configurer feedback.harness_repo)",
+      "Harnais (configurer feedback.harness_repo)",
     "feedback.targetLabel": "Cible",
+    "feedback.targetRequired":
+      "Configurez feedback.harness_repo ou choisissez une cible",
     "feedback.titleLabel": "Titre",
     "feedback.titlePlaceholder": "Titre de l'issue…",
     "fix.changesRequested": "Corrections demandées",

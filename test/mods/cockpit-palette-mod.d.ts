@@ -44,6 +44,21 @@ declare module "*/mods/cockpit/main.js" {
     public expandedActivityKey: string | null;
     public feedbackDraft: Readonly<Record<string, unknown>> | null;
     public feedbackNoteInput: InputStateLike;
+    public feedbackPreview: Readonly<{
+      readonly error?: string;
+      readonly inputKey: string;
+      readonly preview?: Readonly<{
+        readonly body: string;
+        readonly originRedacted: boolean;
+        readonly previewHash: string;
+        readonly targetPublic: boolean;
+        readonly targetRepo: string;
+        readonly title: string;
+      }>;
+      readonly reqId: number;
+      readonly status: "loading" | "ready" | "error";
+    }> | null;
+    public feedbackPreviewReqSeq: number;
     public feedbackTargetPicker: Readonly<{
       readonly candidate?: unknown;
       readonly fingerprint: string;
@@ -110,6 +125,7 @@ declare module "*/mods/cockpit/main.js" {
     public init(initialProps: unknown, cx: unknown): void;
     public noteFeedbackCandidate(candidate: unknown, cx: unknown): void;
     public onKeyDown(event: unknown, cx: unknown): void;
+    public openFeedbackForIntervention(item: unknown, cx: unknown): void;
     public openQuickLaunch(target?: unknown): void;
     public openSecondaryView(viewId: string, cx: unknown): void;
     public render(cx: unknown): unknown;
@@ -128,6 +144,7 @@ declare module "*/mods/cockpit/main.js" {
       filteredProjects: readonly Readonly<{ readonly id: string }>[],
     ): Readonly<{ readonly id: string }> | null;
     public selectTab(tabId: string, cx: unknown): void;
+    public submitFeedbackCreate(cx: unknown): void;
     public submitQuickLaunch(cx: unknown): void;
     public toggleSecondaryView(viewId: string, cx: unknown): void;
     public openSidebarPreview(): void;

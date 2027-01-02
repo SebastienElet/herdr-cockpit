@@ -399,8 +399,9 @@ function expectGhIssueBody(ghArgs: readonly string[], fixWork: WorkId): void {
   expect(body).toContain("Agent missed lint step before push");
   expect(body).toContain(packageJson.version);
   expect(body).toContain("sha256:");
-  expect(body).toContain("fixrun5501");
-  expect(body).toContain(fixWork);
+  expect(body).toContain("post_pr_fix_cycle");
+  expect(body).toContain("private repository");
+  expect(body).not.toContain(fixWork);
 }
 
 function seedFixRuns(
@@ -559,6 +560,7 @@ describe("feedback projection and explicit CLI actions", () => {
         "create",
         "--target",
         "harness",
+        "--yes",
         "--fingerprint",
         candidate.fingerprint,
         "--title",
@@ -696,7 +698,7 @@ describe("feedback projection and explicit CLI actions", () => {
     ).toBe(false);
   });
 
-  test("feedback create validates targets, supports current_repo, and handles missing URL without marking reported", async () => {
+  test("feedback create validates targets, rejects current_repo, and handles missing URL without marking reported", async () => {
     const fixture = makeFixture({ includeBitbucketRepo: true });
     const missingHarness = captureIo({
       env: fixture.env,
@@ -709,6 +711,7 @@ describe("feedback projection and explicit CLI actions", () => {
           "create",
           "--target",
           "harness",
+          "--yes",
           "--title",
           "Harness issue",
         ],
@@ -717,7 +720,7 @@ describe("feedback projection and explicit CLI actions", () => {
     ).toBe(EXIT.usage);
     expect(missingHarness.stderr()).toContain("harness_repo");
 
-    const bitbucketCurrent = captureIo({
+    const rejectedCurrent = captureIo({
       env: fixture.env,
       now: () => new Date(TS_3),
     });
@@ -728,12 +731,13 @@ describe("feedback projection and explicit CLI actions", () => {
           "create",
           "--target",
           "current_repo",
+          "--yes",
           "--repo",
-          BB_REPO,
+          REPO,
           "--title",
-          "BB",
+          "Current repo rejected",
         ],
-        bitbucketCurrent,
+        rejectedCurrent,
       ),
     ).toBe(EXIT.usage);
 
@@ -750,7 +754,8 @@ describe("feedback projection and explicit CLI actions", () => {
           "feedback",
           "create",
           "--target",
-          "current_repo",
+          "cockpit",
+          "--yes",
           "--repo",
           REPO,
           "--fingerprint",
@@ -762,14 +767,14 @@ describe("feedback projection and explicit CLI actions", () => {
       ),
     ).toBe(EXIT.uncertain);
 
-    const validCurrent = captureIo({
+    const validCockpit = captureIo({
       env: fixture.env,
       now: () => new Date(TS_3),
       runTool: () =>
         Promise.resolve({
           kind: "ok",
           stderr: "",
-          stdout: `https://github.com/${REPO}/issues/777\n`,
+          stdout: "https://github.com/SebastienElet/herdr-cockpit/issues/777\n",
         }),
     });
     expect(
@@ -778,9 +783,8 @@ describe("feedback projection and explicit CLI actions", () => {
           "feedback",
           "create",
           "--target",
-          "current_repo",
-          "--repo",
-          REPO,
+          "cockpit",
+          "--yes",
           "--fingerprint",
           fp,
           "--title",
@@ -788,14 +792,14 @@ describe("feedback projection and explicit CLI actions", () => {
           "--note",
           "--flag-like note",
         ],
-        validCurrent,
+        validCockpit,
       ),
     ).toBe(EXIT.ok);
-    expect(JSON.parse(validCurrent.stdout())).toMatchObject({
+    expect(JSON.parse(validCockpit.stdout())).toMatchObject({
       created: true,
-      issue_url: `https://github.com/${REPO}/issues/777`,
-      target: "current_repo",
-      target_repo: REPO,
+      issue_url: "https://github.com/SebastienElet/herdr-cockpit/issues/777",
+      target: "cockpit",
+      target_repo: "SebastienElet/herdr-cockpit",
     });
   });
 
@@ -883,16 +887,12 @@ describe("feedback projection and explicit CLI actions", () => {
 
     expect(
       await configMain(
-        [
-          "set",
-          "feedback.harness_repo",
-          JSON.stringify("SebastienElet/dotfiles"),
-        ],
+        ["set", "feedback.harness_repo", JSON.stringify(REPO)],
         captureIo({ env: fixture.env, now: () => new Date(TS_3) }),
       ),
     ).toBe(EXIT.ok);
     expect(readState(fixture.statePath).feedback?.targets.harness_repo).toBe(
-      parseRepo("SebastienElet/dotfiles"),
+      REPO,
     );
 
     const createdCalls: string[][] = [];
@@ -904,7 +904,7 @@ describe("feedback projection and explicit CLI actions", () => {
         return Promise.resolve({
           kind: "ok",
           stderr: "",
-          stdout: "https://github.com/SebastienElet/dotfiles/issues/404\n",
+          stdout: `https://github.com/${REPO}/issues/404\n`,
         });
       },
     });
@@ -913,6 +913,7 @@ describe("feedback projection and explicit CLI actions", () => {
       "create",
       "--target",
       "harness",
+      "--yes",
       "--fingerprint",
       candidate.fingerprint,
       "--title",
@@ -937,13 +938,7 @@ describe("feedback projection and explicit CLI actions", () => {
     expect(await tick(emptySources())(createArgs, createIo)).toBe(EXIT.ok);
     const [call = []] = createdCalls;
     const body = call[call.indexOf("--body") + 1] ?? "";
-    expect(call.slice(0, 5)).toEqual([
-      "gh",
-      "issue",
-      "create",
-      "-R",
-      "SebastienElet/dotfiles",
-    ]);
+    expect(call.slice(0, 5)).toEqual(["gh", "issue", "create", "-R", REPO]);
     expect([
       body.includes(SHA_A),
       body.includes("fixrun1131c"),

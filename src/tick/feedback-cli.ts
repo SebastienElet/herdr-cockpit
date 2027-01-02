@@ -3,17 +3,21 @@ import {
   FEEDBACK_USAGE,
   type FeedbackCreateCommand,
   type FeedbackDismissCommand,
-  extractCreatedIssueUrl,
-  formatIssueBody,
   parseCreateCommand,
   parseDismissCommand,
-  resolveTargetRepo,
+  parsePreviewCommand,
 } from "./feedback-parse.ts";
+import {
+  type FeedbackIssuePreview,
+  confirmFeedbackCreate,
+  prepareFeedbackPreview,
+  publishGithubIssue,
+} from "./feedback-target.ts";
 import { type Paths, resolvePaths } from "../paths.ts";
 import {
   appendFeedbackAudit,
+  persistFeedbackReported,
   recordFeedbackDismissed,
-  recordFeedbackReported,
 } from "./feedback-store.ts";
 import { publish, readPreviousState, withStateLock } from "./publish.ts";
 import type { Io } from "../tool.ts";
@@ -22,7 +26,19 @@ import { readHarnessFingerprint } from "./intervention-audit.ts";
 import { withLock } from "../lock.ts";
 
 const LOCK_TIMEOUT_SECONDS = 10;
-const GH_CREATE_TIMEOUT_MS = 30_000;
+
+interface FeedbackCreateReceipt {
+  readonly fingerprint: string;
+  readonly issueUrl: string;
+  readonly recordedAt: ReturnType<typeof timestamp>;
+  readonly target: FeedbackCreateCommand["target"];
+  readonly targetRepo: Repo;
+  readonly title: string;
+}
+
+type FeedbackCreateResult =
+  | { readonly ok: true; readonly receipt: FeedbackCreateReceipt }
+  | { readonly ok: false; readonly code: number };
 
 function usage(io: Io): Promise<number> {
   io.err(FEEDBACK_USAGE);
@@ -66,128 +82,27 @@ async function removeCandidateFromState(
   return locked.value;
 }
 
-async function publishGithubIssue(
-  targetRepo: Repo,
-  command: FeedbackCreateCommand,
-  io: Io,
-): Promise<
-  | { readonly ok: true; readonly issueUrl: string }
-  | { readonly ok: false; readonly code: number }
-> {
-  const body = formatIssueBody(command, readHarnessFingerprint(io.env));
-  const args = [
-    "gh",
-    "issue",
-    "create",
-    "-R",
-    targetRepo,
-    "--title",
-    command.title,
-    "--body",
-    body,
-  ];
-  const result = await io.runTool(args, { timeoutMs: GH_CREATE_TIMEOUT_MS });
-  if (result.kind === "timeout") {
-    io.err("cockpit-tick feedback: gh issue create timed out\n");
-    return { code: EXIT.uncertain, ok: false };
-  }
-  if (result.kind !== "ok") {
-    const detail =
-      result.kind === "missing"
-        ? "gh CLI not found"
-        : result.stderr.trim() ||
-          result.stdout.trim() ||
-          "gh issue create failed";
-    io.err(`cockpit-tick feedback: ${detail}\n`);
-    return { code: EXIT.source, ok: false };
-  }
-  const issueUrl = extractCreatedIssueUrl(result.stdout);
-  if (issueUrl === null) {
-    io.err(
-      "cockpit-tick feedback: gh issue create succeeded without returning an issue URL\n",
-    );
-    return { code: EXIT.uncertain, ok: false };
-  }
-  return { issueUrl, ok: true };
-}
-
-function persistReported(
-  paths: Paths,
+async function publishPrepared(
   input: Readonly<{
     command: FeedbackCreateCommand;
-    issueUrl: string;
-    now: Readonly<Date>;
-    targetRepo: Repo;
+    paths: Paths;
+    preview: FeedbackIssuePreview;
   }>,
   io: Io,
-): Promise<ReturnType<typeof timestamp>> {
-  const recordedAt = timestamp(input.now);
-  return withLock(paths.lock, LOCK_TIMEOUT_SECONDS, () => {
-    const database = openRegistry(paths.registry);
-    try {
-      recordFeedbackReported(database, {
-        ...input.command,
-        issueUrl: input.issueUrl,
-        recordedAt,
-        targetRepo: input.targetRepo,
-      });
-    } finally {
-      database.close();
-    }
-  }).then(() => {
-    appendFeedbackAudit(
-      {
-        environment: io.env,
-        now: input.now,
-        stateDirectory: paths.stateDirectory,
-      },
-      {
-        ...input.command,
-        event: "feedback_reported",
-        issueUrl: input.issueUrl,
-        targetRepo: input.targetRepo,
-      },
-    );
-    return recordedAt;
-  });
-}
-
-interface FeedbackCreateReceipt {
-  readonly fingerprint: string;
-  readonly issueUrl: string;
-  readonly recordedAt: ReturnType<typeof timestamp>;
-  readonly target: FeedbackCreateCommand["target"];
-  readonly targetRepo: Repo;
-  readonly title: string;
-}
-
-async function createFeedbackIssue(
-  command: FeedbackCreateCommand,
-  paths: Paths,
-  io: Io,
-): Promise<
-  | { readonly ok: true; readonly receipt: FeedbackCreateReceipt }
-  | { readonly ok: false; readonly code: number }
-> {
-  const resolved = resolveTargetRepo(command, paths.config, paths.registry);
-  if (!resolved.ok) {
-    io.err(`cockpit-tick feedback: ${resolved.error}\n`);
-    return { code: EXIT.usage, ok: false };
-  }
-  const published = await publishGithubIssue(resolved.repo, command, io);
+): Promise<FeedbackCreateResult> {
+  const { command, paths, preview } = input;
+  const published = await publishGithubIssue(preview, io);
   if (!published.ok) {
     return published;
   }
-  const recordedAt = await persistReported(
-    paths,
-    {
-      command,
-      issueUrl: published.issueUrl,
-      now: io.now(),
-      targetRepo: resolved.repo,
-    },
-    io,
-  );
+  const recordedAt = await persistFeedbackReported(paths, {
+    ...command,
+    environment: io.env,
+    issueUrl: published.issueUrl,
+    now: io.now(),
+    targetRepo: preview.targetRepo,
+    title: preview.title,
+  });
   const stateCode = await removeCandidateFromState(
     paths,
     command.fingerprint,
@@ -203,17 +118,84 @@ async function createFeedbackIssue(
       issueUrl: published.issueUrl,
       recordedAt,
       target: command.target,
-      targetRepo: resolved.repo,
-      title: command.title,
+      targetRepo: preview.targetRepo,
+      title: preview.title,
     },
   };
+}
+
+function prepareLivePreview(
+  command: FeedbackCreateCommand,
+  paths: Paths,
+  io: Io,
+): ReturnType<typeof prepareFeedbackPreview> {
+  return prepareFeedbackPreview(
+    command,
+    { harnessFingerprint: readHarnessFingerprint(io.env), paths },
+    io,
+  );
+}
+
+function createFeedbackIssue(
+  command: FeedbackCreateCommand,
+  paths: Paths,
+  io: Io,
+): Promise<FeedbackCreateResult> {
+  const prepared = prepareLivePreview(command, paths, io);
+  return prepared.ok
+    ? publishPrepared({ command, paths, preview: prepared.preview }, io)
+    : Promise.resolve(prepared);
+}
+
+function runFeedbackPreview(
+  command: FeedbackCreateCommand,
+  io: Io,
+): Promise<number> {
+  const prepared = prepareLivePreview(command, resolvePaths(io.env), io);
+  if (!prepared.ok) {
+    return Promise.resolve(prepared.code);
+  }
+  const { preview } = prepared;
+  io.out(
+    `${JSON.stringify({
+      body: preview.body,
+      origin_redacted: preview.originRedacted,
+      preview_hash: preview.previewHash,
+      target: command.target,
+      target_public: preview.targetPublic,
+      target_repo: preview.targetRepo,
+      title: preview.title,
+      v: 1,
+    })}\n`,
+  );
+  return Promise.resolve(EXIT.ok);
 }
 
 async function runFeedbackCreate(
   command: FeedbackCreateCommand,
   io: Io,
 ): Promise<number> {
-  const created = await createFeedbackIssue(command, resolvePaths(io.env), io);
+  const paths = resolvePaths(io.env);
+  const prepared = prepareLivePreview(command, paths, io);
+  if (!prepared.ok) {
+    return prepared.code;
+  }
+  if (
+    command.ifPreviewHash !== null &&
+    prepared.preview.previewHash !== command.ifPreviewHash
+  ) {
+    io.err(
+      "cockpit-tick feedback: preview is stale; refresh preview before publishing\n",
+    );
+    return EXIT.conflict;
+  }
+  if (!command.yes && !(await confirmFeedbackCreate(prepared.preview, io))) {
+    return EXIT.usage;
+  }
+  const created = await publishPrepared(
+    { command, paths, preview: prepared.preview },
+    io,
+  );
   if (!created.ok) {
     return created.code;
   }
@@ -276,6 +258,10 @@ async function runFeedbackDismiss(
 
 function dispatchFeedback(flags: readonly string[], io: Io): Promise<number> {
   const [subverb = "", ...rest] = flags;
+  if (subverb === "preview") {
+    const command = parsePreviewCommand(rest);
+    return command === null ? usage(io) : runFeedbackPreview(command, io);
+  }
   if (subverb === "create") {
     const command = parseCreateCommand(rest);
     return command === null ? usage(io) : runFeedbackCreate(command, io);
@@ -293,4 +279,5 @@ export {
   dispatchFeedback,
   runFeedbackCreate,
   runFeedbackDismiss,
+  runFeedbackPreview,
 };

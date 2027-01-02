@@ -20,12 +20,14 @@ const MAX_NOTE_LENGTH = 4000;
 const MAX_REASON_LENGTH = 1000;
 const FLAG_STEP = 2;
 const ISSUE_URL_RE = /^https:\/\/[^\s/]+\/[^\s]+\/issues\/[1-9][0-9]*$/u;
+const PREVIEW_HASH_PATTERN = /^sha256:[0-9a-f]{64}$/u;
 
-const FEEDBACK_USAGE = `Usage: cockpit-tick feedback create --target <cockpit|harness|current_repo> --title <text> [--note <text>] [--fingerprint <fp>] [--repo <owner/name>] [--motif <motif>] [--reason <text>] [--run-id <run_id>] [--work-id <work_id>] [--sha <sha>] [--url <url>] [--count <n>]
+const FEEDBACK_USAGE = `Usage: cockpit-tick feedback preview --target <cockpit|harness> --title <text> [--note <text>] [--fingerprint <fp>] [--repo <owner/name>] [--motif <motif>] [--reason <text>] [--run-id <run_id>] [--work-id <work_id>] [--sha <sha>] [--url <url>] [--count <n>]
+       cockpit-tick feedback create --target <cockpit|harness> --title <text> [--note <text>] [--fingerprint <fp>] [--repo <owner/name>] [--motif <motif>] [--reason <text>] [--run-id <run_id>] [--work-id <work_id>] [--sha <sha>] [--url <url>] [--count <n>] [--if-preview-hash <sha256>] [--yes]
        cockpit-tick feedback dismiss --fingerprint <fp> [--motif <motif>] [--repo <owner/name>] [--run-id <run_id>] [--work-id <work_id>]
 `;
 
-const CREATE_FLAGS = new Set([
+const PREVIEW_FLAGS = new Set([
   "--target",
   "--title",
   "--note",
@@ -39,6 +41,8 @@ const CREATE_FLAGS = new Set([
   "--url",
   "--count",
 ]);
+const CREATE_FLAGS = new Set([...PREVIEW_FLAGS, "--if-preview-hash"]);
+const CREATE_BOOL_FLAGS = new Set(["--yes"]);
 const DISMISS_FLAGS = new Set([
   "--fingerprint",
   "--motif",
@@ -51,6 +55,7 @@ const FREE_TEXT_FLAGS = new Set(["--title", "--note", "--reason"]);
 interface FeedbackCreateCommand {
   readonly count: number;
   readonly fingerprint: string;
+  readonly ifPreviewHash: string | null;
   readonly motif: FeedbackMotif | null;
   readonly note: string;
   readonly reason: string | null;
@@ -61,6 +66,7 @@ interface FeedbackCreateCommand {
   readonly title: string;
   readonly url: string | null;
   readonly workId: WorkId | null;
+  readonly yes: boolean;
 }
 
 interface FeedbackDismissCommand {
@@ -81,23 +87,31 @@ interface FeedbackMetadata {
 function parseFeedbackFlags(
   argv: readonly string[],
   allowed: ReadonlySet<string>,
+  boolFlags: ReadonlySet<string> = new Set(),
 ): ReadonlyMap<string, string> | null {
   const values = new Map<string, string>();
   let index = 0;
   while (index < argv.length) {
     const token = argv[index] ?? "";
-    if (!allowed.has(token) || values.has(token)) {
+    if (values.has(token)) {
       return null;
     }
-    const next = argv[index + 1];
-    if (
-      next === undefined ||
-      (!FREE_TEXT_FLAGS.has(token) && next.startsWith("--"))
-    ) {
+    if (boolFlags.has(token)) {
+      values.set(token, "true");
+      index += 1;
+    } else if (allowed.has(token)) {
+      const next = argv[index + 1];
+      if (
+        next === undefined ||
+        (!FREE_TEXT_FLAGS.has(token) && next.startsWith("--"))
+      ) {
+        return null;
+      }
+      values.set(token, next);
+      index += FLAG_STEP;
+    } else {
       return null;
     }
-    values.set(token, next);
-    index += FLAG_STEP;
   }
   return values;
 }
@@ -133,10 +147,7 @@ function parseOptionalMetadata(
 }
 
 function parseCount(raw: string | undefined): number | null {
-  if (raw === undefined) {
-    return 1;
-  }
-  const count = Number(raw);
+  const count = raw === undefined ? 1 : Number(raw);
   return Number.isInteger(count) && count >= 1 ? count : null;
 }
 
@@ -162,29 +173,40 @@ function resolveFingerprint(
   ]);
 }
 
-function parseOptionalShaAndUrl(
-  parsed: ReadonlyMap<string, string>,
-): Readonly<{ sha: Sha | null; url: string | null }> | null {
+function parseOptionalShaAndUrl(parsed: ReadonlyMap<string, string>): Readonly<{
+  ifPreviewHash: string | null;
+  sha: Sha | null;
+  url: string | null;
+}> | null {
   const rawSha = parsed.get("--sha");
   const sha = rawSha === undefined ? null : parseSha(rawSha);
   const rawUrl = parsed.get("--url");
   const urlParsed = rawUrl === undefined ? null : urlSchema.safeParse(rawUrl);
+  const rawHash = parsed.get("--if-preview-hash");
+  const ifPreviewHash =
+    rawHash !== undefined && PREVIEW_HASH_PATTERN.test(rawHash)
+      ? rawHash
+      : null;
   if (
     (rawSha !== undefined && sha === null) ||
-    (urlParsed !== null && !urlParsed.success)
+    (urlParsed !== null && !urlParsed.success) ||
+    (rawHash !== undefined && ifPreviewHash === null)
   ) {
     return null;
   }
   return {
+    ifPreviewHash,
     sha,
     url: urlParsed === null ? null : urlParsed.data,
   };
 }
 
-function parseCreateCommand(
+function parseFeedbackCommandFlags(
   flags: readonly string[],
+  allowed: ReadonlySet<string>,
+  boolFlags: ReadonlySet<string>,
 ): FeedbackCreateCommand | null {
-  const parsed = parseFeedbackFlags(flags, CREATE_FLAGS);
+  const parsed = parseFeedbackFlags(flags, allowed, boolFlags);
   if (parsed === null) {
     return null;
   }
@@ -218,13 +240,25 @@ function parseCreateCommand(
         count,
         fingerprint,
         ...meta,
+        ...extra,
         note,
         reason,
-        sha: extra.sha,
         target: targetParsed.data,
         title,
-        url: extra.url,
+        yes: parsed.has("--yes"),
       };
+}
+
+function parseCreateCommand(
+  flags: readonly string[],
+): FeedbackCreateCommand | null {
+  return parseFeedbackCommandFlags(flags, CREATE_FLAGS, CREATE_BOOL_FLAGS);
+}
+
+function parsePreviewCommand(
+  flags: readonly string[],
+): FeedbackCreateCommand | null {
+  return parseFeedbackCommandFlags(flags, PREVIEW_FLAGS, new Set());
 }
 
 function parseDismissCommand(
@@ -256,8 +290,9 @@ function extractCreatedIssueUrl(stdout: string): string | null {
 export type { FeedbackCreateCommand, FeedbackDismissCommand };
 export {
   FEEDBACK_USAGE,
+  PREVIEW_HASH_PATTERN,
   extractCreatedIssueUrl,
   parseCreateCommand,
   parseDismissCommand,
+  parsePreviewCommand,
 };
-export { formatIssueBody, resolveTargetRepo } from "./feedback-target.ts";
