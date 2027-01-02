@@ -55,7 +55,7 @@ async function processAutoCandidate(
     readOverridesFromRegistry(context.paths.registry),
   );
   const feedbackConfig = effective.feedback ?? context.config.feedback;
-  if (feedbackConfig.mode !== "auto") {
+  if (effective.paused || feedbackConfig.mode !== "auto") {
     return "stop";
   }
   if (!targetConfiguredForCandidate(candidate, feedbackConfig)) {

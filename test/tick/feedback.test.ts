@@ -952,7 +952,7 @@ describe("feedback projection and explicit CLI actions", () => {
     ]).toEqual([true, true, true, true]);
   });
 
-  test("manual mode (default) never auto-creates issues; auto mode creates exactly one deduplicated issue across repeated occurrences", async () => {
+  test("manual mode (default) and global pause never auto-create issues; unpaused auto mode creates one deduplicated issue", async () => {
     const fixture = makeFixture({
       cockpitRepo: "SebastienElet/herdr-cockpit",
       harnessRepo: "SebastienElet/dotfiles",
@@ -977,11 +977,6 @@ describe("feedback projection and explicit CLI actions", () => {
     };
 
     expect(await runSingleWatchCycle(fixture, TS_3, runTool)).toBe(EXIT.ok);
-    expect(
-      await autoFeedback(
-        captureIo({ env: fixture.env, now: () => new Date(TS_3), runTool }),
-      ),
-    ).toBe(0);
     expect(ghCalls).toHaveLength(0);
 
     expect(
@@ -993,8 +988,21 @@ describe("feedback projection and explicit CLI actions", () => {
         }),
       ),
     ).toBe(EXIT.ok);
-    expect(readState(fixture.statePath).feedback?.mode).toBe("auto");
+    expect(
+      await runSingleWatchCycle(fixture, "2026-12-31T22:03:00.000Z", runTool),
+    ).toBe(EXIT.ok);
+    expect(ghCalls).toHaveLength(0);
+    expect(readState(fixture.statePath).feedback?.candidates).toHaveLength(1);
 
+    expect(
+      await configMain(
+        ["set", "paused", "false"],
+        captureIo({
+          env: fixture.env,
+          now: () => new Date("2026-12-31T22:04:00.000Z"),
+        }),
+      ),
+    ).toBe(EXIT.ok);
     expect(
       await runSingleWatchCycle(fixture, "2026-12-31T22:05:00.000Z", runTool),
     ).toBe(EXIT.ok);
@@ -1009,5 +1017,79 @@ describe("feedback projection and explicit CLI actions", () => {
     ).toBe(EXIT.ok);
     expect(ghCalls).toHaveLength(1);
     expect(readState(fixture.statePath).feedback?.candidates).toHaveLength(0);
+  });
+
+  test("autoFeedback stops mid-batch if global pause is enabled between candidates", async () => {
+    const fixture = makeFixture({
+      cockpitRepo: "SebastienElet/herdr-cockpit",
+      harnessRepo: "SebastienElet/dotfiles",
+    });
+    seedFixRuns(fixture.dbPath, workId.githubPullRequest(REPO, 89), [
+      ["autofix089a", TS_1, "tb1"],
+    ]);
+    seedSingleRun(fixture.dbPath, {
+      kind: "ticket",
+      runId: "lostrun089",
+      state: "lost",
+      terminalId: "tb2",
+      work: workId.githubIssue(REPO, 89),
+    });
+    expect(
+      await tick(emptySources())(
+        ["once", "--read-only"],
+        captureIo({
+          env: fixture.env,
+          now: () => new Date(TS_3),
+          runTool: hcOkTool,
+        }),
+      ),
+    ).toBe(EXIT.ok);
+    expect(
+      await configMain(
+        ["set", "feedback.mode", '"auto"'],
+        captureIo({ env: fixture.env, now: () => new Date(TS_3) }),
+      ),
+    ).toBe(EXIT.ok);
+    expect(
+      await configMain(
+        ["set", "paused", "false"],
+        captureIo({ env: fixture.env, now: () => new Date(TS_3) }),
+      ),
+    ).toBe(EXIT.ok);
+    expect(readState(fixture.statePath).feedback?.candidates).toHaveLength(2);
+
+    const ghCalls: string[][] = [];
+    const midBatchTool: RunTool = async (
+      argv,
+      options,
+    ): Promise<ToolResult> => {
+      if (argv[0] === "gh") {
+        ghCalls.push([...argv]);
+        await configMain(
+          ["set", "paused", "true"],
+          captureIo({
+            env: fixture.env,
+            now: () => new Date("2026-12-31T22:01:00.000Z"),
+          }),
+        );
+        return {
+          kind: "ok",
+          stderr: "",
+          stdout: `https://github.com/SebastienElet/dotfiles/issues/${200 + ghCalls.length}\n`,
+        };
+      }
+      return hcOkTool(argv, options);
+    };
+    expect(
+      await autoFeedback(
+        captureIo({
+          env: fixture.env,
+          now: () => new Date("2026-12-31T22:01:00.000Z"),
+          runTool: midBatchTool,
+        }),
+      ),
+    ).toBe(1);
+    expect(ghCalls).toHaveLength(1);
+    expect(readState(fixture.statePath).feedback?.candidates).toHaveLength(1);
   });
 });
