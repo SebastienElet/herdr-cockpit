@@ -1,0 +1,249 @@
+{
+  "v": 1,
+  "name": "feedback",
+  "description": "Feedback candidates with repeated and duplicate causes for harness and cockpit triage.",
+  "default_tab": "yours",
+  "state": {
+    "v": 1,
+    "generated_at": "2026-12-31T22:30:00Z",
+    "paused": false,
+    "capacity": {
+      "max_active": 3,
+      "active": 0,
+      "repos": {
+        "acme/webapp": {
+          "max_active": 2,
+          "active": 0,
+          "public": false,
+          "auto_tickets": true,
+          "auto_review": true,
+          "forge": "github",
+          "trusted": true,
+          "checkout": "/Users/fixture/Code/webapp"
+        },
+        "acme/billing-api": {
+          "max_active": 1,
+          "active": 0,
+          "public": false,
+          "auto_tickets": false,
+          "auto_review": false,
+          "forge": "bitbucket",
+          "trusted": true,
+          "checkout": "/Users/fixture/Code/billing-api"
+        }
+      }
+    },
+    "sources": {
+      "hc": {
+        "observed_at": "2026-12-31T22:29:58Z",
+        "ok": true,
+        "complete": true,
+        "error": null
+      },
+      "inbox": {
+        "observed_at": "2026-12-31T22:29:58Z",
+        "ok": true,
+        "complete": true,
+        "error": null
+      },
+      "repos": {
+        "acme/webapp": {
+          "forge": {
+            "observed_at": "2026-12-31T22:29:57Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          },
+          "tracker": {
+            "observed_at": "2026-12-31T22:29:57Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          }
+        },
+        "acme/billing-api": {
+          "forge": {
+            "observed_at": "2026-12-31T22:29:56Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          },
+          "tracker": {
+            "observed_at": "2026-12-31T22:29:56Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          }
+        }
+      }
+    },
+    "queue": [],
+    "tickets": [],
+    "reviews": [],
+    "my_pull_requests": [],
+    "runs": [],
+    "interventions": [
+      {
+        "fingerprint": "f00d100000000001",
+        "category": "human_action",
+        "origin": "agent",
+        "repo": "acme/webapp",
+        "terminal_id": null,
+        "title": "Worktree prune failed on issue-113",
+        "body": "git worktree remove failed because build artifacts remained untracked.",
+        "delivery": "none",
+        "observed_at": "2026-12-31T22:18:00Z",
+        "reason": {
+          "code": "worktree_prune_failed",
+          "work_key": "#113",
+          "work_title": "Cleanup stale export worktree"
+        },
+        "prune_failure": {
+          "path": "/Users/fixture/.herdr/worktrees/webapp/issue-113",
+          "reason": "fatal: '/Users/fixture/.herdr/worktrees/webapp/issue-113' contains modified or untracked files"
+        }
+      }
+    ],
+    "feedback": {
+      "cockpit_version": "0.4.0",
+      "harness_fingerprint": "fcf395a1b2c3d4e5",
+      "targets": {
+        "cockpit_repo": "acme/herdr-cockpit",
+        "harness_repo": "acme/dotfiles"
+      },
+      "candidates": [
+        {
+          "fingerprint": "fb00000000000001",
+          "motif": "post_pr_fix_cycle",
+          "count": 3,
+          "repo": "acme/webapp",
+          "work_id": "github:acme/webapp/pull/113",
+          "run_id": "20261231T214500Z-f10001",
+          "title": "Post-PR CI fix cycle repeated on PR #113",
+          "reason": "Agent pushed 3 consecutive CI fix attempts after opening PR #113 because formatting was not checked before push.",
+          "suggested_target": "harness",
+          "cockpit_version": "0.4.0",
+          "harness_fingerprint": "fcf395a1b2c3d4e5",
+          "last_observed_at": "2026-12-31T22:24:00Z"
+        },
+        {
+          "fingerprint": "fb00000000000002",
+          "motif": "post_pr_fix_cycle",
+          "count": 2,
+          "repo": "acme/webapp",
+          "work_id": "github:acme/webapp/pull/118",
+          "run_id": "20261231T220000Z-f10002",
+          "title": "Post-PR CI fix cycle repeated on PR #118",
+          "reason": "Agent pushed 2 consecutive CI fix attempts after opening PR #118 for the same lint rule violation.",
+          "suggested_target": "harness",
+          "cockpit_version": "0.4.0",
+          "harness_fingerprint": "fcf395a1b2c3d4e5",
+          "last_observed_at": "2026-12-31T22:20:00Z"
+        },
+        {
+          "fingerprint": "fb00000000000003",
+          "motif": "prune_failed",
+          "count": 2,
+          "repo": "acme/webapp",
+          "work_id": "github:acme/webapp/issues/113",
+          "run_id": null,
+          "title": "Worktree prune failed twice on untracked build output",
+          "reason": "Auto-prune failed on 2 merged worktrees because ignored dist/ artifacts blocked removal.",
+          "suggested_target": "cockpit",
+          "cockpit_version": "0.4.0",
+          "harness_fingerprint": "fcf395a1b2c3d4e5",
+          "last_observed_at": "2026-12-31T22:18:00Z"
+        },
+        {
+          "fingerprint": "fb00000000000004",
+          "motif": "intervention_recurring",
+          "count": 3,
+          "repo": "acme/billing-api",
+          "work_id": "linear:REP-19",
+          "run_id": "20261231T213000Z-f10004",
+          "title": "Recurring auth prompt during Bitbucket review",
+          "reason": "Agent paused 3 times asking for Bitbucket credentials before running bkt pr view.",
+          "suggested_target": "harness",
+          "cockpit_version": "0.4.0",
+          "harness_fingerprint": "fcf395a1b2c3d4e5",
+          "last_observed_at": "2026-12-31T22:10:00Z"
+        },
+        {
+          "fingerprint": "fb00000000000005",
+          "motif": "intervention_recurring",
+          "count": 2,
+          "repo": "acme/billing-api",
+          "work_id": "linear:REP-22",
+          "run_id": "20261231T211500Z-f10005",
+          "title": "Recurring auth prompt during Bitbucket ticket launch",
+          "reason": "Same Bitbucket context prompt recurred twice on billing-api.",
+          "suggested_target": "harness",
+          "cockpit_version": "0.4.0",
+          "harness_fingerprint": "fcf395a1b2c3d4e5",
+          "last_observed_at": "2026-12-31T21:55:00Z"
+        },
+        {
+          "fingerprint": "fb00000000000006",
+          "motif": "review_no_verdict",
+          "count": 1,
+          "repo": "acme/billing-api",
+          "work_id": "bitbucket:acme/billing-api/pull-requests/88",
+          "run_id": "20261231T210000Z-f10006",
+          "title": "Review run exited without writing verdict file",
+          "reason": "Review agent finished cleanly without producing verdicts/20261231T210000Z-f10006.json.",
+          "suggested_target": "cockpit",
+          "cockpit_version": "0.4.0",
+          "harness_fingerprint": "fcf395a1b2c3d4e5",
+          "last_observed_at": "2026-12-31T21:40:00Z"
+        }
+      ]
+    },
+    "errors": []
+  },
+  "herdr": {
+    "spaces": [
+      {
+        "id": "sp-webapp",
+        "name": "webapp",
+        "folder": "/Users/fixture/Code/webapp",
+        "tabs": [
+          {
+            "id": "tb-webapp-main",
+            "name": "main",
+            "panes": [{ "id": "pn-webapp-main", "terminal": "t1" }]
+          }
+        ]
+      },
+      {
+        "id": "sp-billing",
+        "name": "billing-api",
+        "folder": "/Users/fixture/Code/billing-api",
+        "tabs": []
+      }
+    ],
+    "terminals": [
+      {
+        "address": "t1",
+        "argv": ["zsh"],
+        "cols": 120,
+        "rows": 40,
+        "created_ms": 1798754400000,
+        "cwd": "/Users/fixture/Code/webapp",
+        "labels": {
+          "herdr.space": "sp-webapp",
+          "herdr.tab": "tb-webapp-main"
+        },
+        "name": "shell-webapp",
+        "parent": null,
+        "reported": false,
+        "screen": "exact",
+        "state": "live",
+        "status": null,
+        "status_ms": null,
+        "template": null,
+        "title": "zsh",
+        "turn": 0
+      }
+    ]
+  }
+}

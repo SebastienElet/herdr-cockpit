@@ -1,0 +1,4292 @@
+{
+  "v": 1,
+  "name": "big-project",
+  "description": "Large project with 300 unassigned issues waiting for triage.",
+  "default_tab": "launch",
+  "state": {
+    "v": 1,
+    "generated_at": "2026-12-31T22:30:00Z",
+    "paused": false,
+    "capacity": {
+      "max_active": 4,
+      "active": 1,
+      "repos": {
+        "acme/monorepo": {
+          "max_active": 3,
+          "active": 1,
+          "public": false,
+          "auto_tickets": true,
+          "auto_review": true,
+          "forge": "github",
+          "trusted": true,
+          "checkout": "/Users/fixture/Code/monorepo"
+        }
+      }
+    },
+    "sources": {
+      "hc": {
+        "observed_at": "2026-12-31T22:29:58Z",
+        "ok": true,
+        "complete": true,
+        "error": null
+      },
+      "inbox": {
+        "observed_at": "2026-12-31T22:29:58Z",
+        "ok": true,
+        "complete": true,
+        "error": null
+      },
+      "repos": {
+        "acme/monorepo": {
+          "forge": {
+            "observed_at": "2026-12-31T22:29:57Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          },
+          "tracker": {
+            "observed_at": "2026-12-31T22:29:57Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          },
+          "triage": {
+            "observed_at": "2026-12-31T22:29:57Z",
+            "ok": true,
+            "complete": true,
+            "error": null
+          }
+        }
+      }
+    },
+    "queue": [
+      {
+        "rank": 1,
+        "work_id": "github:acme/monorepo/issues/998",
+        "kind": "ticket",
+        "repo": "acme/monorepo",
+        "title": "Consolidate billing webhook schema validation",
+        "pinned": false,
+        "launchable": true,
+        "wait_reason": null
+      },
+      {
+        "rank": 2,
+        "work_id": "github:acme/monorepo/issues/999",
+        "kind": "ticket",
+        "repo": "acme/monorepo",
+        "title": "Speed up workspace dependency graph checks",
+        "pinned": false,
+        "launchable": true,
+        "wait_reason": null
+      }
+    ],
+    "tickets": [
+      {
+        "work_id": "github:acme/monorepo/issues/997",
+        "tracker": "github",
+        "repo": "acme/monorepo",
+        "key": "#997",
+        "title": "Index search queries across archived projects",
+        "url": "https://github.com/acme/monorepo/issues/997",
+        "state": "started",
+        "priority": "P1",
+        "blocked_by": [],
+        "updated_at": "2026-12-31T22:12:00Z",
+        "run_id": "20261231T221200Z-c10001",
+        "pr": null
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/998",
+        "tracker": "github",
+        "repo": "acme/monorepo",
+        "key": "#998",
+        "title": "Consolidate billing webhook schema validation",
+        "url": "https://github.com/acme/monorepo/issues/998",
+        "state": "ready",
+        "priority": "P1",
+        "blocked_by": [],
+        "updated_at": "2026-12-31T20:45:00Z",
+        "run_id": null,
+        "pr": null
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/999",
+        "tracker": "github",
+        "repo": "acme/monorepo",
+        "key": "#999",
+        "title": "Speed up workspace dependency graph checks",
+        "url": "https://github.com/acme/monorepo/issues/999",
+        "state": "ready",
+        "priority": "P2",
+        "blocked_by": [],
+        "updated_at": "2026-12-31T19:30:00Z",
+        "run_id": null,
+        "pr": null
+      }
+    ],
+    "reviews": [],
+    "my_pull_requests": [],
+    "triage": [
+      {
+        "work_id": "github:acme/monorepo/issues/1300",
+        "repo": "acme/monorepo",
+        "number": 1300,
+        "title": "Tighten invoice CSV delimiter validation (batch 1)",
+        "url": "https://github.com/acme/monorepo/issues/1300",
+        "author": "UX perso",
+        "created_at": "2026-12-31T22:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1300 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1299",
+        "repo": "acme/monorepo",
+        "number": 1299,
+        "title": "Surface webhook timeout threshold in settings (batch 1)",
+        "url": "https://github.com/acme/monorepo/issues/1299",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T22:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1299 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1298",
+        "repo": "acme/monorepo",
+        "number": 1298,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 1)",
+        "url": "https://github.com/acme/monorepo/issues/1298",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T22:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1298 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1297",
+        "repo": "acme/monorepo",
+        "number": 1297,
+        "title": "Handle empty pagination cursor on ledger export (batch 1)",
+        "url": "https://github.com/acme/monorepo/issues/1297",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T21:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1297 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1296",
+        "repo": "acme/monorepo",
+        "number": 1296,
+        "title": "Support dark-mode contrast checks on status badges (batch 1)",
+        "url": "https://github.com/acme/monorepo/issues/1296",
+        "author": "UX perso",
+        "created_at": "2026-12-31T21:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1296 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1295",
+        "repo": "acme/monorepo",
+        "number": 1295,
+        "title": "Cache compiled OAuth metadata per tenant (batch 1)",
+        "url": "https://github.com/acme/monorepo/issues/1295",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T21:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1295 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1294",
+        "repo": "acme/monorepo",
+        "number": 1294,
+        "title": "Document migration steps for legacy webhook keys (batch 1)",
+        "url": "https://github.com/acme/monorepo/issues/1294",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T21:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1294 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1293",
+        "repo": "acme/monorepo",
+        "number": 1293,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 1)",
+        "url": "https://github.com/acme/monorepo/issues/1293",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T21:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1293 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1292",
+        "repo": "acme/monorepo",
+        "number": 1292,
+        "title": "Trim whitespace from pasted API key labels (batch 1)",
+        "url": "https://github.com/acme/monorepo/issues/1292",
+        "author": "UX perso",
+        "created_at": "2026-12-31T20:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1292 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1291",
+        "repo": "acme/monorepo",
+        "number": 1291,
+        "title": "Emit structured log line on stalled queue worker (batch 1)",
+        "url": "https://github.com/acme/monorepo/issues/1291",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T20:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1291 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1290",
+        "repo": "acme/monorepo",
+        "number": 1290,
+        "title": "Tighten invoice CSV delimiter validation (batch 2)",
+        "url": "https://github.com/acme/monorepo/issues/1290",
+        "author": "UX perso",
+        "created_at": "2026-12-31T20:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1290 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1289",
+        "repo": "acme/monorepo",
+        "number": 1289,
+        "title": "Surface webhook timeout threshold in settings (batch 2)",
+        "url": "https://github.com/acme/monorepo/issues/1289",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T20:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1289 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1288",
+        "repo": "acme/monorepo",
+        "number": 1288,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 2)",
+        "url": "https://github.com/acme/monorepo/issues/1288",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T20:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1288 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1287",
+        "repo": "acme/monorepo",
+        "number": 1287,
+        "title": "Handle empty pagination cursor on ledger export (batch 2)",
+        "url": "https://github.com/acme/monorepo/issues/1287",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T19:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1287 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1286",
+        "repo": "acme/monorepo",
+        "number": 1286,
+        "title": "Support dark-mode contrast checks on status badges (batch 2)",
+        "url": "https://github.com/acme/monorepo/issues/1286",
+        "author": "UX perso",
+        "created_at": "2026-12-31T19:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1286 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1285",
+        "repo": "acme/monorepo",
+        "number": 1285,
+        "title": "Cache compiled OAuth metadata per tenant (batch 2)",
+        "url": "https://github.com/acme/monorepo/issues/1285",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T19:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1285 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1284",
+        "repo": "acme/monorepo",
+        "number": 1284,
+        "title": "Document migration steps for legacy webhook keys (batch 2)",
+        "url": "https://github.com/acme/monorepo/issues/1284",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T19:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1284 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1283",
+        "repo": "acme/monorepo",
+        "number": 1283,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 2)",
+        "url": "https://github.com/acme/monorepo/issues/1283",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T19:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1283 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1282",
+        "repo": "acme/monorepo",
+        "number": 1282,
+        "title": "Trim whitespace from pasted API key labels (batch 2)",
+        "url": "https://github.com/acme/monorepo/issues/1282",
+        "author": "UX perso",
+        "created_at": "2026-12-31T18:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1282 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1281",
+        "repo": "acme/monorepo",
+        "number": 1281,
+        "title": "Emit structured log line on stalled queue worker (batch 2)",
+        "url": "https://github.com/acme/monorepo/issues/1281",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T18:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1281 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1280",
+        "repo": "acme/monorepo",
+        "number": 1280,
+        "title": "Tighten invoice CSV delimiter validation (batch 3)",
+        "url": "https://github.com/acme/monorepo/issues/1280",
+        "author": "UX perso",
+        "created_at": "2026-12-31T18:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1280 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1279",
+        "repo": "acme/monorepo",
+        "number": 1279,
+        "title": "Surface webhook timeout threshold in settings (batch 3)",
+        "url": "https://github.com/acme/monorepo/issues/1279",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T18:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1279 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1278",
+        "repo": "acme/monorepo",
+        "number": 1278,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 3)",
+        "url": "https://github.com/acme/monorepo/issues/1278",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T18:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1278 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1277",
+        "repo": "acme/monorepo",
+        "number": 1277,
+        "title": "Handle empty pagination cursor on ledger export (batch 3)",
+        "url": "https://github.com/acme/monorepo/issues/1277",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T17:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1277 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1276",
+        "repo": "acme/monorepo",
+        "number": 1276,
+        "title": "Support dark-mode contrast checks on status badges (batch 3)",
+        "url": "https://github.com/acme/monorepo/issues/1276",
+        "author": "UX perso",
+        "created_at": "2026-12-31T17:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1276 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1275",
+        "repo": "acme/monorepo",
+        "number": 1275,
+        "title": "Cache compiled OAuth metadata per tenant (batch 3)",
+        "url": "https://github.com/acme/monorepo/issues/1275",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T17:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1275 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1274",
+        "repo": "acme/monorepo",
+        "number": 1274,
+        "title": "Document migration steps for legacy webhook keys (batch 3)",
+        "url": "https://github.com/acme/monorepo/issues/1274",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T17:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1274 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1273",
+        "repo": "acme/monorepo",
+        "number": 1273,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 3)",
+        "url": "https://github.com/acme/monorepo/issues/1273",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T17:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1273 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1272",
+        "repo": "acme/monorepo",
+        "number": 1272,
+        "title": "Trim whitespace from pasted API key labels (batch 3)",
+        "url": "https://github.com/acme/monorepo/issues/1272",
+        "author": "UX perso",
+        "created_at": "2026-12-31T16:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1272 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1271",
+        "repo": "acme/monorepo",
+        "number": 1271,
+        "title": "Emit structured log line on stalled queue worker (batch 3)",
+        "url": "https://github.com/acme/monorepo/issues/1271",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T16:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1271 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1270",
+        "repo": "acme/monorepo",
+        "number": 1270,
+        "title": "Tighten invoice CSV delimiter validation (batch 4)",
+        "url": "https://github.com/acme/monorepo/issues/1270",
+        "author": "UX perso",
+        "created_at": "2026-12-31T16:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1270 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1269",
+        "repo": "acme/monorepo",
+        "number": 1269,
+        "title": "Surface webhook timeout threshold in settings (batch 4)",
+        "url": "https://github.com/acme/monorepo/issues/1269",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T16:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1269 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1268",
+        "repo": "acme/monorepo",
+        "number": 1268,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 4)",
+        "url": "https://github.com/acme/monorepo/issues/1268",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T16:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1268 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1267",
+        "repo": "acme/monorepo",
+        "number": 1267,
+        "title": "Handle empty pagination cursor on ledger export (batch 4)",
+        "url": "https://github.com/acme/monorepo/issues/1267",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T15:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1267 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1266",
+        "repo": "acme/monorepo",
+        "number": 1266,
+        "title": "Support dark-mode contrast checks on status badges (batch 4)",
+        "url": "https://github.com/acme/monorepo/issues/1266",
+        "author": "UX perso",
+        "created_at": "2026-12-31T15:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1266 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1265",
+        "repo": "acme/monorepo",
+        "number": 1265,
+        "title": "Cache compiled OAuth metadata per tenant (batch 4)",
+        "url": "https://github.com/acme/monorepo/issues/1265",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T15:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1265 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1264",
+        "repo": "acme/monorepo",
+        "number": 1264,
+        "title": "Document migration steps for legacy webhook keys (batch 4)",
+        "url": "https://github.com/acme/monorepo/issues/1264",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T15:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1264 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1263",
+        "repo": "acme/monorepo",
+        "number": 1263,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 4)",
+        "url": "https://github.com/acme/monorepo/issues/1263",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T15:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1263 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1262",
+        "repo": "acme/monorepo",
+        "number": 1262,
+        "title": "Trim whitespace from pasted API key labels (batch 4)",
+        "url": "https://github.com/acme/monorepo/issues/1262",
+        "author": "UX perso",
+        "created_at": "2026-12-31T14:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1262 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1261",
+        "repo": "acme/monorepo",
+        "number": 1261,
+        "title": "Emit structured log line on stalled queue worker (batch 4)",
+        "url": "https://github.com/acme/monorepo/issues/1261",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T14:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1261 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1260",
+        "repo": "acme/monorepo",
+        "number": 1260,
+        "title": "Tighten invoice CSV delimiter validation (batch 5)",
+        "url": "https://github.com/acme/monorepo/issues/1260",
+        "author": "UX perso",
+        "created_at": "2026-12-31T14:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1260 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1259",
+        "repo": "acme/monorepo",
+        "number": 1259,
+        "title": "Surface webhook timeout threshold in settings (batch 5)",
+        "url": "https://github.com/acme/monorepo/issues/1259",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T14:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1259 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1258",
+        "repo": "acme/monorepo",
+        "number": 1258,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 5)",
+        "url": "https://github.com/acme/monorepo/issues/1258",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T14:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1258 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1257",
+        "repo": "acme/monorepo",
+        "number": 1257,
+        "title": "Handle empty pagination cursor on ledger export (batch 5)",
+        "url": "https://github.com/acme/monorepo/issues/1257",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T13:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1257 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1256",
+        "repo": "acme/monorepo",
+        "number": 1256,
+        "title": "Support dark-mode contrast checks on status badges (batch 5)",
+        "url": "https://github.com/acme/monorepo/issues/1256",
+        "author": "UX perso",
+        "created_at": "2026-12-31T13:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1256 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1255",
+        "repo": "acme/monorepo",
+        "number": 1255,
+        "title": "Cache compiled OAuth metadata per tenant (batch 5)",
+        "url": "https://github.com/acme/monorepo/issues/1255",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T13:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1255 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1254",
+        "repo": "acme/monorepo",
+        "number": 1254,
+        "title": "Document migration steps for legacy webhook keys (batch 5)",
+        "url": "https://github.com/acme/monorepo/issues/1254",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T13:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1254 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1253",
+        "repo": "acme/monorepo",
+        "number": 1253,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 5)",
+        "url": "https://github.com/acme/monorepo/issues/1253",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T13:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1253 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1252",
+        "repo": "acme/monorepo",
+        "number": 1252,
+        "title": "Trim whitespace from pasted API key labels (batch 5)",
+        "url": "https://github.com/acme/monorepo/issues/1252",
+        "author": "UX perso",
+        "created_at": "2026-12-31T12:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1252 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1251",
+        "repo": "acme/monorepo",
+        "number": 1251,
+        "title": "Emit structured log line on stalled queue worker (batch 5)",
+        "url": "https://github.com/acme/monorepo/issues/1251",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T12:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1251 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1250",
+        "repo": "acme/monorepo",
+        "number": 1250,
+        "title": "Tighten invoice CSV delimiter validation (batch 6)",
+        "url": "https://github.com/acme/monorepo/issues/1250",
+        "author": "UX perso",
+        "created_at": "2026-12-31T12:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1250 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1249",
+        "repo": "acme/monorepo",
+        "number": 1249,
+        "title": "Surface webhook timeout threshold in settings (batch 6)",
+        "url": "https://github.com/acme/monorepo/issues/1249",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T12:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1249 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1248",
+        "repo": "acme/monorepo",
+        "number": 1248,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 6)",
+        "url": "https://github.com/acme/monorepo/issues/1248",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T12:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1248 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1247",
+        "repo": "acme/monorepo",
+        "number": 1247,
+        "title": "Handle empty pagination cursor on ledger export (batch 6)",
+        "url": "https://github.com/acme/monorepo/issues/1247",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T11:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1247 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1246",
+        "repo": "acme/monorepo",
+        "number": 1246,
+        "title": "Support dark-mode contrast checks on status badges (batch 6)",
+        "url": "https://github.com/acme/monorepo/issues/1246",
+        "author": "UX perso",
+        "created_at": "2026-12-31T11:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1246 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1245",
+        "repo": "acme/monorepo",
+        "number": 1245,
+        "title": "Cache compiled OAuth metadata per tenant (batch 6)",
+        "url": "https://github.com/acme/monorepo/issues/1245",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T11:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1245 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1244",
+        "repo": "acme/monorepo",
+        "number": 1244,
+        "title": "Document migration steps for legacy webhook keys (batch 6)",
+        "url": "https://github.com/acme/monorepo/issues/1244",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T11:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1244 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1243",
+        "repo": "acme/monorepo",
+        "number": 1243,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 6)",
+        "url": "https://github.com/acme/monorepo/issues/1243",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T11:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1243 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1242",
+        "repo": "acme/monorepo",
+        "number": 1242,
+        "title": "Trim whitespace from pasted API key labels (batch 6)",
+        "url": "https://github.com/acme/monorepo/issues/1242",
+        "author": "UX perso",
+        "created_at": "2026-12-31T10:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1242 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1241",
+        "repo": "acme/monorepo",
+        "number": 1241,
+        "title": "Emit structured log line on stalled queue worker (batch 6)",
+        "url": "https://github.com/acme/monorepo/issues/1241",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T10:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1241 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1240",
+        "repo": "acme/monorepo",
+        "number": 1240,
+        "title": "Tighten invoice CSV delimiter validation (batch 7)",
+        "url": "https://github.com/acme/monorepo/issues/1240",
+        "author": "UX perso",
+        "created_at": "2026-12-31T10:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1240 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1239",
+        "repo": "acme/monorepo",
+        "number": 1239,
+        "title": "Surface webhook timeout threshold in settings (batch 7)",
+        "url": "https://github.com/acme/monorepo/issues/1239",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T10:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1239 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1238",
+        "repo": "acme/monorepo",
+        "number": 1238,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 7)",
+        "url": "https://github.com/acme/monorepo/issues/1238",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T10:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1238 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1237",
+        "repo": "acme/monorepo",
+        "number": 1237,
+        "title": "Handle empty pagination cursor on ledger export (batch 7)",
+        "url": "https://github.com/acme/monorepo/issues/1237",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T09:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1237 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1236",
+        "repo": "acme/monorepo",
+        "number": 1236,
+        "title": "Support dark-mode contrast checks on status badges (batch 7)",
+        "url": "https://github.com/acme/monorepo/issues/1236",
+        "author": "UX perso",
+        "created_at": "2026-12-31T09:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1236 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1235",
+        "repo": "acme/monorepo",
+        "number": 1235,
+        "title": "Cache compiled OAuth metadata per tenant (batch 7)",
+        "url": "https://github.com/acme/monorepo/issues/1235",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T09:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1235 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1234",
+        "repo": "acme/monorepo",
+        "number": 1234,
+        "title": "Document migration steps for legacy webhook keys (batch 7)",
+        "url": "https://github.com/acme/monorepo/issues/1234",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T09:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1234 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1233",
+        "repo": "acme/monorepo",
+        "number": 1233,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 7)",
+        "url": "https://github.com/acme/monorepo/issues/1233",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T09:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1233 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1232",
+        "repo": "acme/monorepo",
+        "number": 1232,
+        "title": "Trim whitespace from pasted API key labels (batch 7)",
+        "url": "https://github.com/acme/monorepo/issues/1232",
+        "author": "UX perso",
+        "created_at": "2026-12-31T08:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1232 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1231",
+        "repo": "acme/monorepo",
+        "number": 1231,
+        "title": "Emit structured log line on stalled queue worker (batch 7)",
+        "url": "https://github.com/acme/monorepo/issues/1231",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T08:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1231 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1230",
+        "repo": "acme/monorepo",
+        "number": 1230,
+        "title": "Tighten invoice CSV delimiter validation (batch 8)",
+        "url": "https://github.com/acme/monorepo/issues/1230",
+        "author": "UX perso",
+        "created_at": "2026-12-31T08:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1230 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1229",
+        "repo": "acme/monorepo",
+        "number": 1229,
+        "title": "Surface webhook timeout threshold in settings (batch 8)",
+        "url": "https://github.com/acme/monorepo/issues/1229",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T08:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1229 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1228",
+        "repo": "acme/monorepo",
+        "number": 1228,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 8)",
+        "url": "https://github.com/acme/monorepo/issues/1228",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T08:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1228 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1227",
+        "repo": "acme/monorepo",
+        "number": 1227,
+        "title": "Handle empty pagination cursor on ledger export (batch 8)",
+        "url": "https://github.com/acme/monorepo/issues/1227",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T07:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1227 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1226",
+        "repo": "acme/monorepo",
+        "number": 1226,
+        "title": "Support dark-mode contrast checks on status badges (batch 8)",
+        "url": "https://github.com/acme/monorepo/issues/1226",
+        "author": "UX perso",
+        "created_at": "2026-12-31T07:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1226 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1225",
+        "repo": "acme/monorepo",
+        "number": 1225,
+        "title": "Cache compiled OAuth metadata per tenant (batch 8)",
+        "url": "https://github.com/acme/monorepo/issues/1225",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T07:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1225 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1224",
+        "repo": "acme/monorepo",
+        "number": 1224,
+        "title": "Document migration steps for legacy webhook keys (batch 8)",
+        "url": "https://github.com/acme/monorepo/issues/1224",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T07:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1224 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1223",
+        "repo": "acme/monorepo",
+        "number": 1223,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 8)",
+        "url": "https://github.com/acme/monorepo/issues/1223",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T07:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1223 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1222",
+        "repo": "acme/monorepo",
+        "number": 1222,
+        "title": "Trim whitespace from pasted API key labels (batch 8)",
+        "url": "https://github.com/acme/monorepo/issues/1222",
+        "author": "UX perso",
+        "created_at": "2026-12-31T06:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1222 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1221",
+        "repo": "acme/monorepo",
+        "number": 1221,
+        "title": "Emit structured log line on stalled queue worker (batch 8)",
+        "url": "https://github.com/acme/monorepo/issues/1221",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T06:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1221 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1220",
+        "repo": "acme/monorepo",
+        "number": 1220,
+        "title": "Tighten invoice CSV delimiter validation (batch 9)",
+        "url": "https://github.com/acme/monorepo/issues/1220",
+        "author": "UX perso",
+        "created_at": "2026-12-31T06:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1220 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1219",
+        "repo": "acme/monorepo",
+        "number": 1219,
+        "title": "Surface webhook timeout threshold in settings (batch 9)",
+        "url": "https://github.com/acme/monorepo/issues/1219",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T06:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1219 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1218",
+        "repo": "acme/monorepo",
+        "number": 1218,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 9)",
+        "url": "https://github.com/acme/monorepo/issues/1218",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T06:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1218 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1217",
+        "repo": "acme/monorepo",
+        "number": 1217,
+        "title": "Handle empty pagination cursor on ledger export (batch 9)",
+        "url": "https://github.com/acme/monorepo/issues/1217",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T05:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1217 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1216",
+        "repo": "acme/monorepo",
+        "number": 1216,
+        "title": "Support dark-mode contrast checks on status badges (batch 9)",
+        "url": "https://github.com/acme/monorepo/issues/1216",
+        "author": "UX perso",
+        "created_at": "2026-12-31T05:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1216 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1215",
+        "repo": "acme/monorepo",
+        "number": 1215,
+        "title": "Cache compiled OAuth metadata per tenant (batch 9)",
+        "url": "https://github.com/acme/monorepo/issues/1215",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T05:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1215 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1214",
+        "repo": "acme/monorepo",
+        "number": 1214,
+        "title": "Document migration steps for legacy webhook keys (batch 9)",
+        "url": "https://github.com/acme/monorepo/issues/1214",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T05:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1214 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1213",
+        "repo": "acme/monorepo",
+        "number": 1213,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 9)",
+        "url": "https://github.com/acme/monorepo/issues/1213",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T05:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1213 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1212",
+        "repo": "acme/monorepo",
+        "number": 1212,
+        "title": "Trim whitespace from pasted API key labels (batch 9)",
+        "url": "https://github.com/acme/monorepo/issues/1212",
+        "author": "UX perso",
+        "created_at": "2026-12-31T04:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1212 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1211",
+        "repo": "acme/monorepo",
+        "number": 1211,
+        "title": "Emit structured log line on stalled queue worker (batch 9)",
+        "url": "https://github.com/acme/monorepo/issues/1211",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T04:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1211 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1210",
+        "repo": "acme/monorepo",
+        "number": 1210,
+        "title": "Tighten invoice CSV delimiter validation (batch 10)",
+        "url": "https://github.com/acme/monorepo/issues/1210",
+        "author": "UX perso",
+        "created_at": "2026-12-31T04:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1210 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1209",
+        "repo": "acme/monorepo",
+        "number": 1209,
+        "title": "Surface webhook timeout threshold in settings (batch 10)",
+        "url": "https://github.com/acme/monorepo/issues/1209",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T04:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1209 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1208",
+        "repo": "acme/monorepo",
+        "number": 1208,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 10)",
+        "url": "https://github.com/acme/monorepo/issues/1208",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T04:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1208 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1207",
+        "repo": "acme/monorepo",
+        "number": 1207,
+        "title": "Handle empty pagination cursor on ledger export (batch 10)",
+        "url": "https://github.com/acme/monorepo/issues/1207",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T03:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1207 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1206",
+        "repo": "acme/monorepo",
+        "number": 1206,
+        "title": "Support dark-mode contrast checks on status badges (batch 10)",
+        "url": "https://github.com/acme/monorepo/issues/1206",
+        "author": "UX perso",
+        "created_at": "2026-12-31T03:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1206 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1205",
+        "repo": "acme/monorepo",
+        "number": 1205,
+        "title": "Cache compiled OAuth metadata per tenant (batch 10)",
+        "url": "https://github.com/acme/monorepo/issues/1205",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T03:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1205 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1204",
+        "repo": "acme/monorepo",
+        "number": 1204,
+        "title": "Document migration steps for legacy webhook keys (batch 10)",
+        "url": "https://github.com/acme/monorepo/issues/1204",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T03:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1204 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1203",
+        "repo": "acme/monorepo",
+        "number": 1203,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 10)",
+        "url": "https://github.com/acme/monorepo/issues/1203",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T03:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1203 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1202",
+        "repo": "acme/monorepo",
+        "number": 1202,
+        "title": "Trim whitespace from pasted API key labels (batch 10)",
+        "url": "https://github.com/acme/monorepo/issues/1202",
+        "author": "UX perso",
+        "created_at": "2026-12-31T02:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1202 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1201",
+        "repo": "acme/monorepo",
+        "number": 1201,
+        "title": "Emit structured log line on stalled queue worker (batch 10)",
+        "url": "https://github.com/acme/monorepo/issues/1201",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T02:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1201 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1200",
+        "repo": "acme/monorepo",
+        "number": 1200,
+        "title": "Tighten invoice CSV delimiter validation (batch 11)",
+        "url": "https://github.com/acme/monorepo/issues/1200",
+        "author": "UX perso",
+        "created_at": "2026-12-31T02:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1200 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1199",
+        "repo": "acme/monorepo",
+        "number": 1199,
+        "title": "Surface webhook timeout threshold in settings (batch 11)",
+        "url": "https://github.com/acme/monorepo/issues/1199",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T02:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1199 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1198",
+        "repo": "acme/monorepo",
+        "number": 1198,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 11)",
+        "url": "https://github.com/acme/monorepo/issues/1198",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T02:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1198 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1197",
+        "repo": "acme/monorepo",
+        "number": 1197,
+        "title": "Handle empty pagination cursor on ledger export (batch 11)",
+        "url": "https://github.com/acme/monorepo/issues/1197",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T01:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1197 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1196",
+        "repo": "acme/monorepo",
+        "number": 1196,
+        "title": "Support dark-mode contrast checks on status badges (batch 11)",
+        "url": "https://github.com/acme/monorepo/issues/1196",
+        "author": "UX perso",
+        "created_at": "2026-12-31T01:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1196 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1195",
+        "repo": "acme/monorepo",
+        "number": 1195,
+        "title": "Cache compiled OAuth metadata per tenant (batch 11)",
+        "url": "https://github.com/acme/monorepo/issues/1195",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T01:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1195 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1194",
+        "repo": "acme/monorepo",
+        "number": 1194,
+        "title": "Document migration steps for legacy webhook keys (batch 11)",
+        "url": "https://github.com/acme/monorepo/issues/1194",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T01:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1194 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1193",
+        "repo": "acme/monorepo",
+        "number": 1193,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 11)",
+        "url": "https://github.com/acme/monorepo/issues/1193",
+        "author": "fixture-bob",
+        "created_at": "2026-12-31T01:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1193 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1192",
+        "repo": "acme/monorepo",
+        "number": 1192,
+        "title": "Trim whitespace from pasted API key labels (batch 11)",
+        "url": "https://github.com/acme/monorepo/issues/1192",
+        "author": "UX perso",
+        "created_at": "2026-12-31T00:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1192 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1191",
+        "repo": "acme/monorepo",
+        "number": 1191,
+        "title": "Emit structured log line on stalled queue worker (batch 11)",
+        "url": "https://github.com/acme/monorepo/issues/1191",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T00:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1191 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1190",
+        "repo": "acme/monorepo",
+        "number": 1190,
+        "title": "Tighten invoice CSV delimiter validation (batch 12)",
+        "url": "https://github.com/acme/monorepo/issues/1190",
+        "author": "UX perso",
+        "created_at": "2026-12-31T00:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1190 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1189",
+        "repo": "acme/monorepo",
+        "number": 1189,
+        "title": "Surface webhook timeout threshold in settings (batch 12)",
+        "url": "https://github.com/acme/monorepo/issues/1189",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-31T00:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1189 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1188",
+        "repo": "acme/monorepo",
+        "number": 1188,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 12)",
+        "url": "https://github.com/acme/monorepo/issues/1188",
+        "author": "fixture-alice",
+        "created_at": "2026-12-31T00:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1188 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1187",
+        "repo": "acme/monorepo",
+        "number": 1187,
+        "title": "Handle empty pagination cursor on ledger export (batch 12)",
+        "url": "https://github.com/acme/monorepo/issues/1187",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T23:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1187 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1186",
+        "repo": "acme/monorepo",
+        "number": 1186,
+        "title": "Support dark-mode contrast checks on status badges (batch 12)",
+        "url": "https://github.com/acme/monorepo/issues/1186",
+        "author": "UX perso",
+        "created_at": "2026-12-30T23:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1186 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1185",
+        "repo": "acme/monorepo",
+        "number": 1185,
+        "title": "Cache compiled OAuth metadata per tenant (batch 12)",
+        "url": "https://github.com/acme/monorepo/issues/1185",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T23:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1185 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1184",
+        "repo": "acme/monorepo",
+        "number": 1184,
+        "title": "Document migration steps for legacy webhook keys (batch 12)",
+        "url": "https://github.com/acme/monorepo/issues/1184",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T23:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1184 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1183",
+        "repo": "acme/monorepo",
+        "number": 1183,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 12)",
+        "url": "https://github.com/acme/monorepo/issues/1183",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T23:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1183 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1182",
+        "repo": "acme/monorepo",
+        "number": 1182,
+        "title": "Trim whitespace from pasted API key labels (batch 12)",
+        "url": "https://github.com/acme/monorepo/issues/1182",
+        "author": "UX perso",
+        "created_at": "2026-12-30T22:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1182 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1181",
+        "repo": "acme/monorepo",
+        "number": 1181,
+        "title": "Emit structured log line on stalled queue worker (batch 12)",
+        "url": "https://github.com/acme/monorepo/issues/1181",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T22:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1181 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1180",
+        "repo": "acme/monorepo",
+        "number": 1180,
+        "title": "Tighten invoice CSV delimiter validation (batch 13)",
+        "url": "https://github.com/acme/monorepo/issues/1180",
+        "author": "UX perso",
+        "created_at": "2026-12-30T22:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1180 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1179",
+        "repo": "acme/monorepo",
+        "number": 1179,
+        "title": "Surface webhook timeout threshold in settings (batch 13)",
+        "url": "https://github.com/acme/monorepo/issues/1179",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T22:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1179 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1178",
+        "repo": "acme/monorepo",
+        "number": 1178,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 13)",
+        "url": "https://github.com/acme/monorepo/issues/1178",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T22:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1178 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1177",
+        "repo": "acme/monorepo",
+        "number": 1177,
+        "title": "Handle empty pagination cursor on ledger export (batch 13)",
+        "url": "https://github.com/acme/monorepo/issues/1177",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T21:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1177 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1176",
+        "repo": "acme/monorepo",
+        "number": 1176,
+        "title": "Support dark-mode contrast checks on status badges (batch 13)",
+        "url": "https://github.com/acme/monorepo/issues/1176",
+        "author": "UX perso",
+        "created_at": "2026-12-30T21:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1176 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1175",
+        "repo": "acme/monorepo",
+        "number": 1175,
+        "title": "Cache compiled OAuth metadata per tenant (batch 13)",
+        "url": "https://github.com/acme/monorepo/issues/1175",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T21:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1175 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1174",
+        "repo": "acme/monorepo",
+        "number": 1174,
+        "title": "Document migration steps for legacy webhook keys (batch 13)",
+        "url": "https://github.com/acme/monorepo/issues/1174",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T21:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1174 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1173",
+        "repo": "acme/monorepo",
+        "number": 1173,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 13)",
+        "url": "https://github.com/acme/monorepo/issues/1173",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T21:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1173 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1172",
+        "repo": "acme/monorepo",
+        "number": 1172,
+        "title": "Trim whitespace from pasted API key labels (batch 13)",
+        "url": "https://github.com/acme/monorepo/issues/1172",
+        "author": "UX perso",
+        "created_at": "2026-12-30T20:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1172 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1171",
+        "repo": "acme/monorepo",
+        "number": 1171,
+        "title": "Emit structured log line on stalled queue worker (batch 13)",
+        "url": "https://github.com/acme/monorepo/issues/1171",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T20:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1171 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1170",
+        "repo": "acme/monorepo",
+        "number": 1170,
+        "title": "Tighten invoice CSV delimiter validation (batch 14)",
+        "url": "https://github.com/acme/monorepo/issues/1170",
+        "author": "UX perso",
+        "created_at": "2026-12-30T20:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1170 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1169",
+        "repo": "acme/monorepo",
+        "number": 1169,
+        "title": "Surface webhook timeout threshold in settings (batch 14)",
+        "url": "https://github.com/acme/monorepo/issues/1169",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T20:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1169 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1168",
+        "repo": "acme/monorepo",
+        "number": 1168,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 14)",
+        "url": "https://github.com/acme/monorepo/issues/1168",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T20:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1168 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1167",
+        "repo": "acme/monorepo",
+        "number": 1167,
+        "title": "Handle empty pagination cursor on ledger export (batch 14)",
+        "url": "https://github.com/acme/monorepo/issues/1167",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T19:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1167 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1166",
+        "repo": "acme/monorepo",
+        "number": 1166,
+        "title": "Support dark-mode contrast checks on status badges (batch 14)",
+        "url": "https://github.com/acme/monorepo/issues/1166",
+        "author": "UX perso",
+        "created_at": "2026-12-30T19:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1166 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1165",
+        "repo": "acme/monorepo",
+        "number": 1165,
+        "title": "Cache compiled OAuth metadata per tenant (batch 14)",
+        "url": "https://github.com/acme/monorepo/issues/1165",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T19:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1165 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1164",
+        "repo": "acme/monorepo",
+        "number": 1164,
+        "title": "Document migration steps for legacy webhook keys (batch 14)",
+        "url": "https://github.com/acme/monorepo/issues/1164",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T19:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1164 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1163",
+        "repo": "acme/monorepo",
+        "number": 1163,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 14)",
+        "url": "https://github.com/acme/monorepo/issues/1163",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T19:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1163 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1162",
+        "repo": "acme/monorepo",
+        "number": 1162,
+        "title": "Trim whitespace from pasted API key labels (batch 14)",
+        "url": "https://github.com/acme/monorepo/issues/1162",
+        "author": "UX perso",
+        "created_at": "2026-12-30T18:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1162 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1161",
+        "repo": "acme/monorepo",
+        "number": 1161,
+        "title": "Emit structured log line on stalled queue worker (batch 14)",
+        "url": "https://github.com/acme/monorepo/issues/1161",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T18:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1161 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1160",
+        "repo": "acme/monorepo",
+        "number": 1160,
+        "title": "Tighten invoice CSV delimiter validation (batch 15)",
+        "url": "https://github.com/acme/monorepo/issues/1160",
+        "author": "UX perso",
+        "created_at": "2026-12-30T18:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1160 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1159",
+        "repo": "acme/monorepo",
+        "number": 1159,
+        "title": "Surface webhook timeout threshold in settings (batch 15)",
+        "url": "https://github.com/acme/monorepo/issues/1159",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T18:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1159 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1158",
+        "repo": "acme/monorepo",
+        "number": 1158,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 15)",
+        "url": "https://github.com/acme/monorepo/issues/1158",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T18:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1158 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1157",
+        "repo": "acme/monorepo",
+        "number": 1157,
+        "title": "Handle empty pagination cursor on ledger export (batch 15)",
+        "url": "https://github.com/acme/monorepo/issues/1157",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T17:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1157 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1156",
+        "repo": "acme/monorepo",
+        "number": 1156,
+        "title": "Support dark-mode contrast checks on status badges (batch 15)",
+        "url": "https://github.com/acme/monorepo/issues/1156",
+        "author": "UX perso",
+        "created_at": "2026-12-30T17:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1156 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1155",
+        "repo": "acme/monorepo",
+        "number": 1155,
+        "title": "Cache compiled OAuth metadata per tenant (batch 15)",
+        "url": "https://github.com/acme/monorepo/issues/1155",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T17:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1155 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1154",
+        "repo": "acme/monorepo",
+        "number": 1154,
+        "title": "Document migration steps for legacy webhook keys (batch 15)",
+        "url": "https://github.com/acme/monorepo/issues/1154",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T17:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1154 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1153",
+        "repo": "acme/monorepo",
+        "number": 1153,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 15)",
+        "url": "https://github.com/acme/monorepo/issues/1153",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T17:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1153 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1152",
+        "repo": "acme/monorepo",
+        "number": 1152,
+        "title": "Trim whitespace from pasted API key labels (batch 15)",
+        "url": "https://github.com/acme/monorepo/issues/1152",
+        "author": "UX perso",
+        "created_at": "2026-12-30T16:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1152 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1151",
+        "repo": "acme/monorepo",
+        "number": 1151,
+        "title": "Emit structured log line on stalled queue worker (batch 15)",
+        "url": "https://github.com/acme/monorepo/issues/1151",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T16:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1151 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1150",
+        "repo": "acme/monorepo",
+        "number": 1150,
+        "title": "Tighten invoice CSV delimiter validation (batch 16)",
+        "url": "https://github.com/acme/monorepo/issues/1150",
+        "author": "UX perso",
+        "created_at": "2026-12-30T16:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1150 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1149",
+        "repo": "acme/monorepo",
+        "number": 1149,
+        "title": "Surface webhook timeout threshold in settings (batch 16)",
+        "url": "https://github.com/acme/monorepo/issues/1149",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T16:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1149 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1148",
+        "repo": "acme/monorepo",
+        "number": 1148,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 16)",
+        "url": "https://github.com/acme/monorepo/issues/1148",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T16:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1148 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1147",
+        "repo": "acme/monorepo",
+        "number": 1147,
+        "title": "Handle empty pagination cursor on ledger export (batch 16)",
+        "url": "https://github.com/acme/monorepo/issues/1147",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T15:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1147 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1146",
+        "repo": "acme/monorepo",
+        "number": 1146,
+        "title": "Support dark-mode contrast checks on status badges (batch 16)",
+        "url": "https://github.com/acme/monorepo/issues/1146",
+        "author": "UX perso",
+        "created_at": "2026-12-30T15:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1146 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1145",
+        "repo": "acme/monorepo",
+        "number": 1145,
+        "title": "Cache compiled OAuth metadata per tenant (batch 16)",
+        "url": "https://github.com/acme/monorepo/issues/1145",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T15:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1145 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1144",
+        "repo": "acme/monorepo",
+        "number": 1144,
+        "title": "Document migration steps for legacy webhook keys (batch 16)",
+        "url": "https://github.com/acme/monorepo/issues/1144",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T15:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1144 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1143",
+        "repo": "acme/monorepo",
+        "number": 1143,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 16)",
+        "url": "https://github.com/acme/monorepo/issues/1143",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T15:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1143 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1142",
+        "repo": "acme/monorepo",
+        "number": 1142,
+        "title": "Trim whitespace from pasted API key labels (batch 16)",
+        "url": "https://github.com/acme/monorepo/issues/1142",
+        "author": "UX perso",
+        "created_at": "2026-12-30T14:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1142 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1141",
+        "repo": "acme/monorepo",
+        "number": 1141,
+        "title": "Emit structured log line on stalled queue worker (batch 16)",
+        "url": "https://github.com/acme/monorepo/issues/1141",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T14:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1141 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1140",
+        "repo": "acme/monorepo",
+        "number": 1140,
+        "title": "Tighten invoice CSV delimiter validation (batch 17)",
+        "url": "https://github.com/acme/monorepo/issues/1140",
+        "author": "UX perso",
+        "created_at": "2026-12-30T14:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1140 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1139",
+        "repo": "acme/monorepo",
+        "number": 1139,
+        "title": "Surface webhook timeout threshold in settings (batch 17)",
+        "url": "https://github.com/acme/monorepo/issues/1139",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T14:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1139 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1138",
+        "repo": "acme/monorepo",
+        "number": 1138,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 17)",
+        "url": "https://github.com/acme/monorepo/issues/1138",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T14:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1138 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1137",
+        "repo": "acme/monorepo",
+        "number": 1137,
+        "title": "Handle empty pagination cursor on ledger export (batch 17)",
+        "url": "https://github.com/acme/monorepo/issues/1137",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T13:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1137 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1136",
+        "repo": "acme/monorepo",
+        "number": 1136,
+        "title": "Support dark-mode contrast checks on status badges (batch 17)",
+        "url": "https://github.com/acme/monorepo/issues/1136",
+        "author": "UX perso",
+        "created_at": "2026-12-30T13:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1136 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1135",
+        "repo": "acme/monorepo",
+        "number": 1135,
+        "title": "Cache compiled OAuth metadata per tenant (batch 17)",
+        "url": "https://github.com/acme/monorepo/issues/1135",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T13:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1135 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1134",
+        "repo": "acme/monorepo",
+        "number": 1134,
+        "title": "Document migration steps for legacy webhook keys (batch 17)",
+        "url": "https://github.com/acme/monorepo/issues/1134",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T13:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1134 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1133",
+        "repo": "acme/monorepo",
+        "number": 1133,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 17)",
+        "url": "https://github.com/acme/monorepo/issues/1133",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T13:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1133 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1132",
+        "repo": "acme/monorepo",
+        "number": 1132,
+        "title": "Trim whitespace from pasted API key labels (batch 17)",
+        "url": "https://github.com/acme/monorepo/issues/1132",
+        "author": "UX perso",
+        "created_at": "2026-12-30T12:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1132 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1131",
+        "repo": "acme/monorepo",
+        "number": 1131,
+        "title": "Emit structured log line on stalled queue worker (batch 17)",
+        "url": "https://github.com/acme/monorepo/issues/1131",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T12:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1131 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1130",
+        "repo": "acme/monorepo",
+        "number": 1130,
+        "title": "Tighten invoice CSV delimiter validation (batch 18)",
+        "url": "https://github.com/acme/monorepo/issues/1130",
+        "author": "UX perso",
+        "created_at": "2026-12-30T12:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1130 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1129",
+        "repo": "acme/monorepo",
+        "number": 1129,
+        "title": "Surface webhook timeout threshold in settings (batch 18)",
+        "url": "https://github.com/acme/monorepo/issues/1129",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T12:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1129 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1128",
+        "repo": "acme/monorepo",
+        "number": 1128,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 18)",
+        "url": "https://github.com/acme/monorepo/issues/1128",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T12:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1128 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1127",
+        "repo": "acme/monorepo",
+        "number": 1127,
+        "title": "Handle empty pagination cursor on ledger export (batch 18)",
+        "url": "https://github.com/acme/monorepo/issues/1127",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T11:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1127 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1126",
+        "repo": "acme/monorepo",
+        "number": 1126,
+        "title": "Support dark-mode contrast checks on status badges (batch 18)",
+        "url": "https://github.com/acme/monorepo/issues/1126",
+        "author": "UX perso",
+        "created_at": "2026-12-30T11:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1126 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1125",
+        "repo": "acme/monorepo",
+        "number": 1125,
+        "title": "Cache compiled OAuth metadata per tenant (batch 18)",
+        "url": "https://github.com/acme/monorepo/issues/1125",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T11:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1125 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1124",
+        "repo": "acme/monorepo",
+        "number": 1124,
+        "title": "Document migration steps for legacy webhook keys (batch 18)",
+        "url": "https://github.com/acme/monorepo/issues/1124",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T11:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1124 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1123",
+        "repo": "acme/monorepo",
+        "number": 1123,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 18)",
+        "url": "https://github.com/acme/monorepo/issues/1123",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T11:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1123 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1122",
+        "repo": "acme/monorepo",
+        "number": 1122,
+        "title": "Trim whitespace from pasted API key labels (batch 18)",
+        "url": "https://github.com/acme/monorepo/issues/1122",
+        "author": "UX perso",
+        "created_at": "2026-12-30T10:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1122 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1121",
+        "repo": "acme/monorepo",
+        "number": 1121,
+        "title": "Emit structured log line on stalled queue worker (batch 18)",
+        "url": "https://github.com/acme/monorepo/issues/1121",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T10:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1121 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1120",
+        "repo": "acme/monorepo",
+        "number": 1120,
+        "title": "Tighten invoice CSV delimiter validation (batch 19)",
+        "url": "https://github.com/acme/monorepo/issues/1120",
+        "author": "UX perso",
+        "created_at": "2026-12-30T10:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1120 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1119",
+        "repo": "acme/monorepo",
+        "number": 1119,
+        "title": "Surface webhook timeout threshold in settings (batch 19)",
+        "url": "https://github.com/acme/monorepo/issues/1119",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T10:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1119 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1118",
+        "repo": "acme/monorepo",
+        "number": 1118,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 19)",
+        "url": "https://github.com/acme/monorepo/issues/1118",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T10:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1118 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1117",
+        "repo": "acme/monorepo",
+        "number": 1117,
+        "title": "Handle empty pagination cursor on ledger export (batch 19)",
+        "url": "https://github.com/acme/monorepo/issues/1117",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T09:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1117 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1116",
+        "repo": "acme/monorepo",
+        "number": 1116,
+        "title": "Support dark-mode contrast checks on status badges (batch 19)",
+        "url": "https://github.com/acme/monorepo/issues/1116",
+        "author": "UX perso",
+        "created_at": "2026-12-30T09:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1116 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1115",
+        "repo": "acme/monorepo",
+        "number": 1115,
+        "title": "Cache compiled OAuth metadata per tenant (batch 19)",
+        "url": "https://github.com/acme/monorepo/issues/1115",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T09:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1115 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1114",
+        "repo": "acme/monorepo",
+        "number": 1114,
+        "title": "Document migration steps for legacy webhook keys (batch 19)",
+        "url": "https://github.com/acme/monorepo/issues/1114",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T09:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1114 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1113",
+        "repo": "acme/monorepo",
+        "number": 1113,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 19)",
+        "url": "https://github.com/acme/monorepo/issues/1113",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T09:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1113 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1112",
+        "repo": "acme/monorepo",
+        "number": 1112,
+        "title": "Trim whitespace from pasted API key labels (batch 19)",
+        "url": "https://github.com/acme/monorepo/issues/1112",
+        "author": "UX perso",
+        "created_at": "2026-12-30T08:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1112 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1111",
+        "repo": "acme/monorepo",
+        "number": 1111,
+        "title": "Emit structured log line on stalled queue worker (batch 19)",
+        "url": "https://github.com/acme/monorepo/issues/1111",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T08:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1111 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1110",
+        "repo": "acme/monorepo",
+        "number": 1110,
+        "title": "Tighten invoice CSV delimiter validation (batch 20)",
+        "url": "https://github.com/acme/monorepo/issues/1110",
+        "author": "UX perso",
+        "created_at": "2026-12-30T08:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1110 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1109",
+        "repo": "acme/monorepo",
+        "number": 1109,
+        "title": "Surface webhook timeout threshold in settings (batch 20)",
+        "url": "https://github.com/acme/monorepo/issues/1109",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T08:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1109 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1108",
+        "repo": "acme/monorepo",
+        "number": 1108,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 20)",
+        "url": "https://github.com/acme/monorepo/issues/1108",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T08:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1108 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1107",
+        "repo": "acme/monorepo",
+        "number": 1107,
+        "title": "Handle empty pagination cursor on ledger export (batch 20)",
+        "url": "https://github.com/acme/monorepo/issues/1107",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T07:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1107 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1106",
+        "repo": "acme/monorepo",
+        "number": 1106,
+        "title": "Support dark-mode contrast checks on status badges (batch 20)",
+        "url": "https://github.com/acme/monorepo/issues/1106",
+        "author": "UX perso",
+        "created_at": "2026-12-30T07:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1106 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1105",
+        "repo": "acme/monorepo",
+        "number": 1105,
+        "title": "Cache compiled OAuth metadata per tenant (batch 20)",
+        "url": "https://github.com/acme/monorepo/issues/1105",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T07:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1105 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1104",
+        "repo": "acme/monorepo",
+        "number": 1104,
+        "title": "Document migration steps for legacy webhook keys (batch 20)",
+        "url": "https://github.com/acme/monorepo/issues/1104",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T07:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1104 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1103",
+        "repo": "acme/monorepo",
+        "number": 1103,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 20)",
+        "url": "https://github.com/acme/monorepo/issues/1103",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T07:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1103 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1102",
+        "repo": "acme/monorepo",
+        "number": 1102,
+        "title": "Trim whitespace from pasted API key labels (batch 20)",
+        "url": "https://github.com/acme/monorepo/issues/1102",
+        "author": "UX perso",
+        "created_at": "2026-12-30T06:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1102 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1101",
+        "repo": "acme/monorepo",
+        "number": 1101,
+        "title": "Emit structured log line on stalled queue worker (batch 20)",
+        "url": "https://github.com/acme/monorepo/issues/1101",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T06:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1101 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1100",
+        "repo": "acme/monorepo",
+        "number": 1100,
+        "title": "Tighten invoice CSV delimiter validation (batch 21)",
+        "url": "https://github.com/acme/monorepo/issues/1100",
+        "author": "UX perso",
+        "created_at": "2026-12-30T06:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1100 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1099",
+        "repo": "acme/monorepo",
+        "number": 1099,
+        "title": "Surface webhook timeout threshold in settings (batch 21)",
+        "url": "https://github.com/acme/monorepo/issues/1099",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T06:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1099 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1098",
+        "repo": "acme/monorepo",
+        "number": 1098,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 21)",
+        "url": "https://github.com/acme/monorepo/issues/1098",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T06:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1098 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1097",
+        "repo": "acme/monorepo",
+        "number": 1097,
+        "title": "Handle empty pagination cursor on ledger export (batch 21)",
+        "url": "https://github.com/acme/monorepo/issues/1097",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T05:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1097 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1096",
+        "repo": "acme/monorepo",
+        "number": 1096,
+        "title": "Support dark-mode contrast checks on status badges (batch 21)",
+        "url": "https://github.com/acme/monorepo/issues/1096",
+        "author": "UX perso",
+        "created_at": "2026-12-30T05:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1096 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1095",
+        "repo": "acme/monorepo",
+        "number": 1095,
+        "title": "Cache compiled OAuth metadata per tenant (batch 21)",
+        "url": "https://github.com/acme/monorepo/issues/1095",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T05:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1095 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1094",
+        "repo": "acme/monorepo",
+        "number": 1094,
+        "title": "Document migration steps for legacy webhook keys (batch 21)",
+        "url": "https://github.com/acme/monorepo/issues/1094",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T05:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1094 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1093",
+        "repo": "acme/monorepo",
+        "number": 1093,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 21)",
+        "url": "https://github.com/acme/monorepo/issues/1093",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T05:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1093 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1092",
+        "repo": "acme/monorepo",
+        "number": 1092,
+        "title": "Trim whitespace from pasted API key labels (batch 21)",
+        "url": "https://github.com/acme/monorepo/issues/1092",
+        "author": "UX perso",
+        "created_at": "2026-12-30T04:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1092 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1091",
+        "repo": "acme/monorepo",
+        "number": 1091,
+        "title": "Emit structured log line on stalled queue worker (batch 21)",
+        "url": "https://github.com/acme/monorepo/issues/1091",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T04:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1091 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1090",
+        "repo": "acme/monorepo",
+        "number": 1090,
+        "title": "Tighten invoice CSV delimiter validation (batch 22)",
+        "url": "https://github.com/acme/monorepo/issues/1090",
+        "author": "UX perso",
+        "created_at": "2026-12-30T04:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1090 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1089",
+        "repo": "acme/monorepo",
+        "number": 1089,
+        "title": "Surface webhook timeout threshold in settings (batch 22)",
+        "url": "https://github.com/acme/monorepo/issues/1089",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T04:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1089 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1088",
+        "repo": "acme/monorepo",
+        "number": 1088,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 22)",
+        "url": "https://github.com/acme/monorepo/issues/1088",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T04:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1088 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1087",
+        "repo": "acme/monorepo",
+        "number": 1087,
+        "title": "Handle empty pagination cursor on ledger export (batch 22)",
+        "url": "https://github.com/acme/monorepo/issues/1087",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T03:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1087 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1086",
+        "repo": "acme/monorepo",
+        "number": 1086,
+        "title": "Support dark-mode contrast checks on status badges (batch 22)",
+        "url": "https://github.com/acme/monorepo/issues/1086",
+        "author": "UX perso",
+        "created_at": "2026-12-30T03:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1086 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1085",
+        "repo": "acme/monorepo",
+        "number": 1085,
+        "title": "Cache compiled OAuth metadata per tenant (batch 22)",
+        "url": "https://github.com/acme/monorepo/issues/1085",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T03:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1085 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1084",
+        "repo": "acme/monorepo",
+        "number": 1084,
+        "title": "Document migration steps for legacy webhook keys (batch 22)",
+        "url": "https://github.com/acme/monorepo/issues/1084",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T03:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1084 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1083",
+        "repo": "acme/monorepo",
+        "number": 1083,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 22)",
+        "url": "https://github.com/acme/monorepo/issues/1083",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T03:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1083 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1082",
+        "repo": "acme/monorepo",
+        "number": 1082,
+        "title": "Trim whitespace from pasted API key labels (batch 22)",
+        "url": "https://github.com/acme/monorepo/issues/1082",
+        "author": "UX perso",
+        "created_at": "2026-12-30T02:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1082 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1081",
+        "repo": "acme/monorepo",
+        "number": 1081,
+        "title": "Emit structured log line on stalled queue worker (batch 22)",
+        "url": "https://github.com/acme/monorepo/issues/1081",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T02:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1081 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1080",
+        "repo": "acme/monorepo",
+        "number": 1080,
+        "title": "Tighten invoice CSV delimiter validation (batch 23)",
+        "url": "https://github.com/acme/monorepo/issues/1080",
+        "author": "UX perso",
+        "created_at": "2026-12-30T02:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1080 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1079",
+        "repo": "acme/monorepo",
+        "number": 1079,
+        "title": "Surface webhook timeout threshold in settings (batch 23)",
+        "url": "https://github.com/acme/monorepo/issues/1079",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T02:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1079 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1078",
+        "repo": "acme/monorepo",
+        "number": 1078,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 23)",
+        "url": "https://github.com/acme/monorepo/issues/1078",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T02:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1078 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1077",
+        "repo": "acme/monorepo",
+        "number": 1077,
+        "title": "Handle empty pagination cursor on ledger export (batch 23)",
+        "url": "https://github.com/acme/monorepo/issues/1077",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T01:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1077 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1076",
+        "repo": "acme/monorepo",
+        "number": 1076,
+        "title": "Support dark-mode contrast checks on status badges (batch 23)",
+        "url": "https://github.com/acme/monorepo/issues/1076",
+        "author": "UX perso",
+        "created_at": "2026-12-30T01:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1076 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1075",
+        "repo": "acme/monorepo",
+        "number": 1075,
+        "title": "Cache compiled OAuth metadata per tenant (batch 23)",
+        "url": "https://github.com/acme/monorepo/issues/1075",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T01:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1075 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1074",
+        "repo": "acme/monorepo",
+        "number": 1074,
+        "title": "Document migration steps for legacy webhook keys (batch 23)",
+        "url": "https://github.com/acme/monorepo/issues/1074",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T01:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1074 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1073",
+        "repo": "acme/monorepo",
+        "number": 1073,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 23)",
+        "url": "https://github.com/acme/monorepo/issues/1073",
+        "author": "fixture-bob",
+        "created_at": "2026-12-30T01:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1073 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1072",
+        "repo": "acme/monorepo",
+        "number": 1072,
+        "title": "Trim whitespace from pasted API key labels (batch 23)",
+        "url": "https://github.com/acme/monorepo/issues/1072",
+        "author": "UX perso",
+        "created_at": "2026-12-30T00:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1072 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1071",
+        "repo": "acme/monorepo",
+        "number": 1071,
+        "title": "Emit structured log line on stalled queue worker (batch 23)",
+        "url": "https://github.com/acme/monorepo/issues/1071",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T00:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1071 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1070",
+        "repo": "acme/monorepo",
+        "number": 1070,
+        "title": "Tighten invoice CSV delimiter validation (batch 24)",
+        "url": "https://github.com/acme/monorepo/issues/1070",
+        "author": "UX perso",
+        "created_at": "2026-12-30T00:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1070 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1069",
+        "repo": "acme/monorepo",
+        "number": 1069,
+        "title": "Surface webhook timeout threshold in settings (batch 24)",
+        "url": "https://github.com/acme/monorepo/issues/1069",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-30T00:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1069 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1068",
+        "repo": "acme/monorepo",
+        "number": 1068,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 24)",
+        "url": "https://github.com/acme/monorepo/issues/1068",
+        "author": "fixture-alice",
+        "created_at": "2026-12-30T00:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1068 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1067",
+        "repo": "acme/monorepo",
+        "number": 1067,
+        "title": "Handle empty pagination cursor on ledger export (batch 24)",
+        "url": "https://github.com/acme/monorepo/issues/1067",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T23:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1067 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1066",
+        "repo": "acme/monorepo",
+        "number": 1066,
+        "title": "Support dark-mode contrast checks on status badges (batch 24)",
+        "url": "https://github.com/acme/monorepo/issues/1066",
+        "author": "UX perso",
+        "created_at": "2026-12-29T23:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1066 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1065",
+        "repo": "acme/monorepo",
+        "number": 1065,
+        "title": "Cache compiled OAuth metadata per tenant (batch 24)",
+        "url": "https://github.com/acme/monorepo/issues/1065",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T23:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1065 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1064",
+        "repo": "acme/monorepo",
+        "number": 1064,
+        "title": "Document migration steps for legacy webhook keys (batch 24)",
+        "url": "https://github.com/acme/monorepo/issues/1064",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T23:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1064 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1063",
+        "repo": "acme/monorepo",
+        "number": 1063,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 24)",
+        "url": "https://github.com/acme/monorepo/issues/1063",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T23:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1063 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1062",
+        "repo": "acme/monorepo",
+        "number": 1062,
+        "title": "Trim whitespace from pasted API key labels (batch 24)",
+        "url": "https://github.com/acme/monorepo/issues/1062",
+        "author": "UX perso",
+        "created_at": "2026-12-29T22:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1062 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1061",
+        "repo": "acme/monorepo",
+        "number": 1061,
+        "title": "Emit structured log line on stalled queue worker (batch 24)",
+        "url": "https://github.com/acme/monorepo/issues/1061",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T22:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1061 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1060",
+        "repo": "acme/monorepo",
+        "number": 1060,
+        "title": "Tighten invoice CSV delimiter validation (batch 25)",
+        "url": "https://github.com/acme/monorepo/issues/1060",
+        "author": "UX perso",
+        "created_at": "2026-12-29T22:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1060 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1059",
+        "repo": "acme/monorepo",
+        "number": 1059,
+        "title": "Surface webhook timeout threshold in settings (batch 25)",
+        "url": "https://github.com/acme/monorepo/issues/1059",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T22:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1059 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1058",
+        "repo": "acme/monorepo",
+        "number": 1058,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 25)",
+        "url": "https://github.com/acme/monorepo/issues/1058",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T22:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1058 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1057",
+        "repo": "acme/monorepo",
+        "number": 1057,
+        "title": "Handle empty pagination cursor on ledger export (batch 25)",
+        "url": "https://github.com/acme/monorepo/issues/1057",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T21:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1057 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1056",
+        "repo": "acme/monorepo",
+        "number": 1056,
+        "title": "Support dark-mode contrast checks on status badges (batch 25)",
+        "url": "https://github.com/acme/monorepo/issues/1056",
+        "author": "UX perso",
+        "created_at": "2026-12-29T21:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1056 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1055",
+        "repo": "acme/monorepo",
+        "number": 1055,
+        "title": "Cache compiled OAuth metadata per tenant (batch 25)",
+        "url": "https://github.com/acme/monorepo/issues/1055",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T21:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1055 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1054",
+        "repo": "acme/monorepo",
+        "number": 1054,
+        "title": "Document migration steps for legacy webhook keys (batch 25)",
+        "url": "https://github.com/acme/monorepo/issues/1054",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T21:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1054 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1053",
+        "repo": "acme/monorepo",
+        "number": 1053,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 25)",
+        "url": "https://github.com/acme/monorepo/issues/1053",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T21:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1053 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1052",
+        "repo": "acme/monorepo",
+        "number": 1052,
+        "title": "Trim whitespace from pasted API key labels (batch 25)",
+        "url": "https://github.com/acme/monorepo/issues/1052",
+        "author": "UX perso",
+        "created_at": "2026-12-29T20:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1052 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1051",
+        "repo": "acme/monorepo",
+        "number": 1051,
+        "title": "Emit structured log line on stalled queue worker (batch 25)",
+        "url": "https://github.com/acme/monorepo/issues/1051",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T20:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1051 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1050",
+        "repo": "acme/monorepo",
+        "number": 1050,
+        "title": "Tighten invoice CSV delimiter validation (batch 26)",
+        "url": "https://github.com/acme/monorepo/issues/1050",
+        "author": "UX perso",
+        "created_at": "2026-12-29T20:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1050 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1049",
+        "repo": "acme/monorepo",
+        "number": 1049,
+        "title": "Surface webhook timeout threshold in settings (batch 26)",
+        "url": "https://github.com/acme/monorepo/issues/1049",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T20:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1049 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1048",
+        "repo": "acme/monorepo",
+        "number": 1048,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 26)",
+        "url": "https://github.com/acme/monorepo/issues/1048",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T20:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1048 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1047",
+        "repo": "acme/monorepo",
+        "number": 1047,
+        "title": "Handle empty pagination cursor on ledger export (batch 26)",
+        "url": "https://github.com/acme/monorepo/issues/1047",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T19:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1047 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1046",
+        "repo": "acme/monorepo",
+        "number": 1046,
+        "title": "Support dark-mode contrast checks on status badges (batch 26)",
+        "url": "https://github.com/acme/monorepo/issues/1046",
+        "author": "UX perso",
+        "created_at": "2026-12-29T19:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1046 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1045",
+        "repo": "acme/monorepo",
+        "number": 1045,
+        "title": "Cache compiled OAuth metadata per tenant (batch 26)",
+        "url": "https://github.com/acme/monorepo/issues/1045",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T19:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1045 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1044",
+        "repo": "acme/monorepo",
+        "number": 1044,
+        "title": "Document migration steps for legacy webhook keys (batch 26)",
+        "url": "https://github.com/acme/monorepo/issues/1044",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T19:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1044 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1043",
+        "repo": "acme/monorepo",
+        "number": 1043,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 26)",
+        "url": "https://github.com/acme/monorepo/issues/1043",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T19:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1043 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1042",
+        "repo": "acme/monorepo",
+        "number": 1042,
+        "title": "Trim whitespace from pasted API key labels (batch 26)",
+        "url": "https://github.com/acme/monorepo/issues/1042",
+        "author": "UX perso",
+        "created_at": "2026-12-29T18:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1042 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1041",
+        "repo": "acme/monorepo",
+        "number": 1041,
+        "title": "Emit structured log line on stalled queue worker (batch 26)",
+        "url": "https://github.com/acme/monorepo/issues/1041",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T18:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1041 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1040",
+        "repo": "acme/monorepo",
+        "number": 1040,
+        "title": "Tighten invoice CSV delimiter validation (batch 27)",
+        "url": "https://github.com/acme/monorepo/issues/1040",
+        "author": "UX perso",
+        "created_at": "2026-12-29T18:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1040 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1039",
+        "repo": "acme/monorepo",
+        "number": 1039,
+        "title": "Surface webhook timeout threshold in settings (batch 27)",
+        "url": "https://github.com/acme/monorepo/issues/1039",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T18:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1039 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1038",
+        "repo": "acme/monorepo",
+        "number": 1038,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 27)",
+        "url": "https://github.com/acme/monorepo/issues/1038",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T18:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1038 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1037",
+        "repo": "acme/monorepo",
+        "number": 1037,
+        "title": "Handle empty pagination cursor on ledger export (batch 27)",
+        "url": "https://github.com/acme/monorepo/issues/1037",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T17:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1037 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1036",
+        "repo": "acme/monorepo",
+        "number": 1036,
+        "title": "Support dark-mode contrast checks on status badges (batch 27)",
+        "url": "https://github.com/acme/monorepo/issues/1036",
+        "author": "UX perso",
+        "created_at": "2026-12-29T17:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1036 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1035",
+        "repo": "acme/monorepo",
+        "number": 1035,
+        "title": "Cache compiled OAuth metadata per tenant (batch 27)",
+        "url": "https://github.com/acme/monorepo/issues/1035",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T17:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1035 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1034",
+        "repo": "acme/monorepo",
+        "number": 1034,
+        "title": "Document migration steps for legacy webhook keys (batch 27)",
+        "url": "https://github.com/acme/monorepo/issues/1034",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T17:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1034 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1033",
+        "repo": "acme/monorepo",
+        "number": 1033,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 27)",
+        "url": "https://github.com/acme/monorepo/issues/1033",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T17:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1033 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1032",
+        "repo": "acme/monorepo",
+        "number": 1032,
+        "title": "Trim whitespace from pasted API key labels (batch 27)",
+        "url": "https://github.com/acme/monorepo/issues/1032",
+        "author": "UX perso",
+        "created_at": "2026-12-29T16:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1032 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1031",
+        "repo": "acme/monorepo",
+        "number": 1031,
+        "title": "Emit structured log line on stalled queue worker (batch 27)",
+        "url": "https://github.com/acme/monorepo/issues/1031",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T16:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1031 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1030",
+        "repo": "acme/monorepo",
+        "number": 1030,
+        "title": "Tighten invoice CSV delimiter validation (batch 28)",
+        "url": "https://github.com/acme/monorepo/issues/1030",
+        "author": "UX perso",
+        "created_at": "2026-12-29T16:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1030 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1029",
+        "repo": "acme/monorepo",
+        "number": 1029,
+        "title": "Surface webhook timeout threshold in settings (batch 28)",
+        "url": "https://github.com/acme/monorepo/issues/1029",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T16:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1029 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1028",
+        "repo": "acme/monorepo",
+        "number": 1028,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 28)",
+        "url": "https://github.com/acme/monorepo/issues/1028",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T16:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1028 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1027",
+        "repo": "acme/monorepo",
+        "number": 1027,
+        "title": "Handle empty pagination cursor on ledger export (batch 28)",
+        "url": "https://github.com/acme/monorepo/issues/1027",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T15:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1027 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1026",
+        "repo": "acme/monorepo",
+        "number": 1026,
+        "title": "Support dark-mode contrast checks on status badges (batch 28)",
+        "url": "https://github.com/acme/monorepo/issues/1026",
+        "author": "UX perso",
+        "created_at": "2026-12-29T15:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1026 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1025",
+        "repo": "acme/monorepo",
+        "number": 1025,
+        "title": "Cache compiled OAuth metadata per tenant (batch 28)",
+        "url": "https://github.com/acme/monorepo/issues/1025",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T15:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1025 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1024",
+        "repo": "acme/monorepo",
+        "number": 1024,
+        "title": "Document migration steps for legacy webhook keys (batch 28)",
+        "url": "https://github.com/acme/monorepo/issues/1024",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T15:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1024 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1023",
+        "repo": "acme/monorepo",
+        "number": 1023,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 28)",
+        "url": "https://github.com/acme/monorepo/issues/1023",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T15:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1023 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1022",
+        "repo": "acme/monorepo",
+        "number": 1022,
+        "title": "Trim whitespace from pasted API key labels (batch 28)",
+        "url": "https://github.com/acme/monorepo/issues/1022",
+        "author": "UX perso",
+        "created_at": "2026-12-29T14:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1022 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1021",
+        "repo": "acme/monorepo",
+        "number": 1021,
+        "title": "Emit structured log line on stalled queue worker (batch 28)",
+        "url": "https://github.com/acme/monorepo/issues/1021",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T14:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1021 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1020",
+        "repo": "acme/monorepo",
+        "number": 1020,
+        "title": "Legacy OAuth token migration audit for archived tenants",
+        "url": "https://github.com/acme/monorepo/issues/1020",
+        "author": "UX perso",
+        "created_at": "2026-12-29T14:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1020 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1019",
+        "repo": "acme/monorepo",
+        "number": 1019,
+        "title": "Surface webhook timeout threshold in settings (batch 29)",
+        "url": "https://github.com/acme/monorepo/issues/1019",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T14:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1019 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1018",
+        "repo": "acme/monorepo",
+        "number": 1018,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 29)",
+        "url": "https://github.com/acme/monorepo/issues/1018",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T14:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1018 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1017",
+        "repo": "acme/monorepo",
+        "number": 1017,
+        "title": "Handle empty pagination cursor on ledger export (batch 29)",
+        "url": "https://github.com/acme/monorepo/issues/1017",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T13:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1017 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1016",
+        "repo": "acme/monorepo",
+        "number": 1016,
+        "title": "Support dark-mode contrast checks on status badges (batch 29)",
+        "url": "https://github.com/acme/monorepo/issues/1016",
+        "author": "UX perso",
+        "created_at": "2026-12-29T13:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1016 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1015",
+        "repo": "acme/monorepo",
+        "number": 1015,
+        "title": "Cache compiled OAuth metadata per tenant (batch 29)",
+        "url": "https://github.com/acme/monorepo/issues/1015",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T13:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1015 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1014",
+        "repo": "acme/monorepo",
+        "number": 1014,
+        "title": "Document migration steps for legacy webhook keys (batch 29)",
+        "url": "https://github.com/acme/monorepo/issues/1014",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T13:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1014 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1013",
+        "repo": "acme/monorepo",
+        "number": 1013,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 29)",
+        "url": "https://github.com/acme/monorepo/issues/1013",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T13:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1013 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1012",
+        "repo": "acme/monorepo",
+        "number": 1012,
+        "title": "Trim whitespace from pasted API key labels (batch 29)",
+        "url": "https://github.com/acme/monorepo/issues/1012",
+        "author": "UX perso",
+        "created_at": "2026-12-29T12:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1012 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1011",
+        "repo": "acme/monorepo",
+        "number": 1011,
+        "title": "Emit structured log line on stalled queue worker (batch 29)",
+        "url": "https://github.com/acme/monorepo/issues/1011",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T12:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1011 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1010",
+        "repo": "acme/monorepo",
+        "number": 1010,
+        "title": "Tighten invoice CSV delimiter validation (batch 30)",
+        "url": "https://github.com/acme/monorepo/issues/1010",
+        "author": "UX perso",
+        "created_at": "2026-12-29T12:25:00.000Z",
+        "labels": [
+          "bug",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1010 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1009",
+        "repo": "acme/monorepo",
+        "number": 1009,
+        "title": "Surface webhook timeout threshold in settings (batch 30)",
+        "url": "https://github.com/acme/monorepo/issues/1009",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T12:13:00.000Z",
+        "labels": [
+          "enhancement",
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1009 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1008",
+        "repo": "acme/monorepo",
+        "number": 1008,
+        "title": "Add keyboard shortcut for collapsing audit groups (batch 30)",
+        "url": "https://github.com/acme/monorepo/issues/1008",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T12:01:00.000Z",
+        "labels": [
+          "ux",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1008 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1007",
+        "repo": "acme/monorepo",
+        "number": 1007,
+        "title": "Handle empty pagination cursor on ledger export (batch 30)",
+        "url": "https://github.com/acme/monorepo/issues/1007",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T11:49:00.000Z",
+        "labels": [
+          "bug"
+        ],
+        "body_excerpt": "Triage candidate #1007 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1006",
+        "repo": "acme/monorepo",
+        "number": 1006,
+        "title": "Support dark-mode contrast checks on status badges (batch 30)",
+        "url": "https://github.com/acme/monorepo/issues/1006",
+        "author": "UX perso",
+        "created_at": "2026-12-29T11:37:00.000Z",
+        "labels": [
+          "ux",
+          "accessibility"
+        ],
+        "body_excerpt": "Triage candidate #1006 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1005",
+        "repo": "acme/monorepo",
+        "number": 1005,
+        "title": "Cache compiled OAuth metadata per tenant (batch 30)",
+        "url": "https://github.com/acme/monorepo/issues/1005",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T11:25:00.000Z",
+        "labels": [
+          "performance"
+        ],
+        "body_excerpt": "Triage candidate #1005 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1004",
+        "repo": "acme/monorepo",
+        "number": 1004,
+        "title": "Document migration steps for legacy webhook keys (batch 30)",
+        "url": "https://github.com/acme/monorepo/issues/1004",
+        "author": "Amélioration continue",
+        "created_at": "2026-12-29T11:13:00.000Z",
+        "labels": [
+          "documentation",
+          "triage"
+        ],
+        "body_excerpt": "Triage candidate #1004 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1003",
+        "repo": "acme/monorepo",
+        "number": 1003,
+        "title": "Prevent duplicate retry scheduling on 429 bursts (batch 30)",
+        "url": "https://github.com/acme/monorepo/issues/1003",
+        "author": "fixture-bob",
+        "created_at": "2026-12-29T11:01:00.000Z",
+        "labels": [
+          "bug",
+          "reliability"
+        ],
+        "body_excerpt": "Triage candidate #1003 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1002",
+        "repo": "acme/monorepo",
+        "number": 1002,
+        "title": "Trim whitespace from pasted API key labels (batch 30)",
+        "url": "https://github.com/acme/monorepo/issues/1002",
+        "author": "UX perso",
+        "created_at": "2026-12-29T10:49:00.000Z",
+        "labels": [
+          "ux"
+        ],
+        "body_excerpt": "Triage candidate #1002 for acme/monorepo."
+      },
+      {
+        "work_id": "github:acme/monorepo/issues/1001",
+        "repo": "acme/monorepo",
+        "number": 1001,
+        "title": "Emit structured log line on stalled queue worker (batch 30)",
+        "url": "https://github.com/acme/monorepo/issues/1001",
+        "author": "fixture-alice",
+        "created_at": "2026-12-29T10:37:00.000Z",
+        "labels": [
+          "observability"
+        ],
+        "body_excerpt": "Triage candidate #1001 for acme/monorepo."
+      }
+    ],
+    "runs": [
+      {
+        "run_id": "20261231T221200Z-c10001",
+        "work_id": "github:acme/monorepo/issues/997",
+        "attempt": 1,
+        "kind": "ticket",
+        "repo": "acme/monorepo",
+        "title": "Index search queries across archived projects",
+        "sha": null,
+        "terminal_id": "t1",
+        "state": "active",
+        "verdict": null,
+        "started_at": "2026-12-31T22:12:00Z",
+        "updated_at": "2026-12-31T22:28:00Z"
+      }
+    ],
+    "interventions": [],
+    "errors": []
+  },
+  "herdr": {
+    "spaces": [
+      {
+        "id": "sp-monorepo",
+        "name": "monorepo",
+        "folder": "/Users/fixture/Code/monorepo",
+        "tabs": []
+      },
+      {
+        "id": "sp-monorepo-997",
+        "name": "#997",
+        "folder": "/Users/fixture/.herdr/worktrees/monorepo/issue-997",
+        "tabs": [
+          {
+            "id": "tb-monorepo-997",
+            "name": "issue-997",
+            "panes": [
+              {
+                "id": "pn-monorepo-997",
+                "terminal": "t1"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "terminals": [
+      {
+        "address": "t1",
+        "argv": [
+          "claude"
+        ],
+        "cols": 120,
+        "rows": 40,
+        "created_ms": 1798755120000,
+        "cwd": "/Users/fixture/.herdr/worktrees/monorepo/issue-997",
+        "labels": {
+          "herdr.space": "sp-monorepo-997",
+          "herdr.tab": "tb-monorepo-997",
+          "work.id": "github:acme/monorepo/issues/997",
+          "work.kind": "ticket",
+          "work.repo": "acme/monorepo",
+          "work.run": "20261231T221200Z-c10001"
+        },
+        "name": "ticket-997",
+        "parent": null,
+        "reported": true,
+        "screen": "exact",
+        "state": "live",
+        "status": {
+          "app": "claude-code",
+          "state": "working",
+          "text": "Building archive search index"
+        },
+        "status_ms": 1798756080000,
+        "template": "claude",
+        "title": "Index search queries across archived projects",
+        "turn": 2
+      }
+    ]
+  }
+}
