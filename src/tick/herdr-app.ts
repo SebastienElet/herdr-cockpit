@@ -1,4 +1,5 @@
 import type { Io } from "../tool.ts";
+import type { ToolResult } from "../process.ts";
 import { realpathSync } from "node:fs";
 import { z } from "zod";
 
@@ -11,28 +12,42 @@ interface WorktreeSpace {
   readonly initialTabId: string | null;
 }
 
-const terminalRefSchema = z.object({
-  terminal: z.string().nullable().optional(),
-});
+const terminalRefSchema = z
+  .object({
+    terminal: z.string().nullable().optional(),
+  })
+  .readonly();
 
-const tabRefSchema = z.object({
-  id: z.string().min(1),
-  terminals: z.array(terminalRefSchema).optional(),
-});
+const tabRefSchema = z
+  .object({
+    id: z.string().min(1),
+    terminals: z.array(terminalRefSchema).readonly().optional(),
+  })
+  .readonly();
 
-const spaceSchema = z.object({
-  folder: z.string().nullable().optional(),
-  id: z.string().min(1),
-  tabs: z.array(tabRefSchema).optional(),
-});
+const spaceSchema = z
+  .object({
+    folder: z.string().nullable().optional(),
+    id: z.string().min(1),
+    machine: z.string().nullable().optional(),
+    tabs: z.array(tabRefSchema).readonly().optional(),
+  })
+  .readonly();
+
+type AppSpace = z.infer<typeof spaceSchema>;
 
 const lsSchema = z.object({
-  spaces: z.array(spaceSchema),
+  spaces: z.array(spaceSchema).readonly(),
 });
 
 const createdSpaceSchema = z.object({
   space: z.string().min(1),
   tab: z.string().min(1).optional(),
+  terminal: z.string().min(1).optional(),
+});
+
+const appErrorSchema = z.object({
+  error: z.string().min(1),
 });
 
 function canonicalPath(path: string): string {
@@ -51,17 +66,46 @@ function parseJson(text: string): unknown {
   }
 }
 
-async function listAppSpaces(
+function formatAppFailure(
+  verb: string,
+  result: Exclude<ToolResult, { kind: "ok" }>,
+): string {
+  if (result.kind === "failed") {
+    const parsedError = appErrorSchema.safeParse(parseJson(result.stdout));
+    if (parsedError.success) {
+      return `herdr-app ${verb}: ${parsedError.data.error}`;
+    }
+    const detail = (result.stderr || result.stdout).trim();
+    return detail === ""
+      ? `herdr-app ${verb} exit ${result.code}`
+      : `herdr-app ${verb}: ${detail}`;
+  }
+  return result.kind === "missing"
+    ? `herdr-app ${verb}: ${result.message}`
+    : `herdr-app ${verb} timed out`;
+}
+
+async function listAppSpacesResult(
   io: Io,
-): Promise<readonly z.infer<typeof spaceSchema>[] | null> {
+): Promise<
+  | { readonly ok: true; readonly spaces: readonly AppSpace[] }
+  | { readonly ok: false; readonly error: string }
+> {
   const result = await io.runTool(["herdr-app", "ls"], {
     timeoutMs: APP_TIMEOUT_MS,
   });
   if (result.kind !== "ok") {
-    return null;
+    return { error: formatAppFailure("ls", result), ok: false };
   }
   const parsed = lsSchema.safeParse(parseJson(result.stdout));
-  return parsed.success ? parsed.data.spaces : null;
+  return parsed.success
+    ? { ok: true, spaces: parsed.data.spaces }
+    : { error: "herdr-app ls returned unexpected JSON", ok: false };
+}
+
+async function listAppSpaces(io: Io): Promise<readonly AppSpace[] | null> {
+  const result = await listAppSpacesResult(io);
+  return result.ok ? result.spaces : null;
 }
 
 async function ensureWorktreeSpace(
@@ -197,5 +241,14 @@ async function resolveLaunchSpace<
   };
 }
 
-export type { WorktreeSpace };
-export { cleanupInitialTab, ensureWorktreeSpace, resolveLaunchSpace };
+export type { AppSpace, WorktreeSpace };
+export {
+  canonicalPath,
+  cleanupInitialTab,
+  createdSpaceSchema,
+  ensureWorktreeSpace,
+  formatAppFailure,
+  listAppSpacesResult,
+  parseJson,
+  resolveLaunchSpace,
+};

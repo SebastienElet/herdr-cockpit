@@ -55,6 +55,7 @@ const repoCapacitySchema = z
     auto_rebase: z.boolean().optional(),
     auto_review: z.boolean(),
     auto_tickets: z.boolean(),
+    checkout: z.string().min(1).optional(),
     forge: forgeSchema.optional(),
     max_active: countSchema,
     public: z.boolean(),

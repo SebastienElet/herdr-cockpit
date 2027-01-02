@@ -151,4 +151,5 @@ async function runLaunchPreview(
   }
 }
 
+export { parseQuickLaunchFlags, runQuickLaunch } from "./quick-launch.ts";
 export { runLaunch, runLaunchPreview, runLaunchWithOutcome };

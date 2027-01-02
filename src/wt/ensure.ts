@@ -19,7 +19,7 @@ import { timestamp } from "../contracts.ts";
 
 interface EnsureBranchRequest {
   readonly kind: "branch";
-  readonly repo: Repo;
+  readonly repo?: Repo | undefined;
   readonly checkout: string;
   readonly branch: string;
   readonly workKey?: WorkId;
@@ -219,7 +219,11 @@ function completeEnsure(
   database?: Database,
 ): EnsureResult {
   const resolvedPath = canonical(outcome.path);
-  if (database !== undefined && request.workKey !== undefined) {
+  if (
+    database !== undefined &&
+    request.workKey !== undefined &&
+    request.repo !== undefined
+  ) {
     const branchOrSha =
       request.kind === "branch" ? request.branch : request.sha;
     recordWorktree(

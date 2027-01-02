@@ -33,6 +33,7 @@ function capacities(snapshot: Snapshot): Map<Repo, RepoCapacity> {
         auto_rebase: config.auto_rebase,
         auto_review: config.auto_review,
         auto_tickets: config.auto_tickets,
+        checkout: config.checkout,
         forge: config.forge,
         max_active: config.max_active,
         public: config.public,

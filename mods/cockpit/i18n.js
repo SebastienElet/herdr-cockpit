@@ -302,6 +302,22 @@ const MESSAGES = {
     "queue.section": "Queue",
     "queue.unpinTip": "Remove from #1 priority",
     "queue.waiting": "Waiting",
+    "quickLaunch.agent": "Agent",
+    "quickLaunch.branch": "Branch (optional)",
+    "quickLaunch.branchPlaceholder": "Auto-generated if empty",
+    "quickLaunch.folder": "Folder",
+    "quickLaunch.hint": "↵ launch · esc cancel",
+    "quickLaunch.modeMain": "main",
+    "quickLaunch.modeWorktree": "New worktree",
+    "quickLaunch.noProjects": "No matching project.",
+    "quickLaunch.openForProject": "Quick launch agent in {project}",
+    "quickLaunch.openTip": "Quick launch agent",
+    "quickLaunch.project": "Project",
+    "quickLaunch.projectSearchPlaceholder": "Filter projects…",
+    "quickLaunch.prompt": "Prompt (optional)",
+    "quickLaunch.promptPlaceholder":
+      "Leave empty to open the agent and wait for your first instruction…",
+    "quickLaunch.title": "Quick launch agent",
     "reply.placeholder": "Your reply to the agent…",
     "settings.autoMerge": "Auto-merge",
     "settings.autoMergeBitbucketTip": "Auto-merge unavailable on Bitbucket",
@@ -684,6 +700,22 @@ const MESSAGES = {
     "queue.section": "File d'attente",
     "queue.unpinTip": "Retirer de la priorité #1",
     "queue.waiting": "En attente",
+    "quickLaunch.agent": "Agent",
+    "quickLaunch.branch": "Branche (optionnel)",
+    "quickLaunch.branchPlaceholder": "Générée automatiquement si vide",
+    "quickLaunch.folder": "Dossier",
+    "quickLaunch.hint": "↵ lancer · esc annuler",
+    "quickLaunch.modeMain": "main",
+    "quickLaunch.modeWorktree": "Nouveau worktree",
+    "quickLaunch.noProjects": "Aucun projet correspondant.",
+    "quickLaunch.openForProject": "Lancer rapidement un agent dans {project}",
+    "quickLaunch.openTip": "Lancer rapidement un agent",
+    "quickLaunch.project": "Projet",
+    "quickLaunch.projectSearchPlaceholder": "Filtrer les projets…",
+    "quickLaunch.prompt": "Prompt (optionnel)",
+    "quickLaunch.promptPlaceholder":
+      "Laisser vide pour ouvrir l'agent et attendre la première instruction…",
+    "quickLaunch.title": "Lancer un agent",
     "reply.placeholder": "Votre réponse à l'agent…",
     "settings.autoMerge": "Merge auto",
     "settings.autoMergeBitbucketTip": "Merge auto indisponible sur Bitbucket",
@@ -1519,7 +1551,7 @@ export function actionFromCommand(cmd, args = []) {
   const list = Array.isArray(args) ? args : [];
   const sub = list[0];
   if (sub === "once") return "refresh";
-  if (sub === "launch") return "launch";
+  if (sub === "launch" || sub === "quick-launch") return "launch";
   if (sub === "fix") return "fix";
   if (sub === "arbitrate") return "arbitrate";
   if (sub === "decide" || sub === "defer") return "product";
