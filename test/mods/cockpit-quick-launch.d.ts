@@ -61,6 +61,7 @@ declare module "*/mods/cockpit/quick-launch-model.js" {
     projects: readonly QuickLaunchProject[],
     options?: {
       readonly focused?: Readonly<Record<string, unknown>> | null | undefined;
+      readonly homeDir?: string | null | undefined;
       readonly initialTarget?: QuickLaunchTarget | null | undefined;
       readonly spaces?:
         | readonly Readonly<Record<string, unknown>>[]

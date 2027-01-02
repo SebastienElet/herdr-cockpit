@@ -57,11 +57,18 @@ export function isQuickLaunchMode(modProps) {
   return modProps?.mode === "quick-launch" || modProps?.view === "quick-launch";
 }
 
-function findMatchingSpaceForRepo(spaces, repo, folder) {
+function isRemoteTarget(target) {
+  return Boolean(nonEmpty(target?.machine));
+}
+
+function findMatchingSpaceForRepo(spaces, repo, folder, seenSpaceIds) {
   const repoShort = normalizeProjectKey(shortRepo(repo));
   if (folder) {
     const byFolder = spaces.find(
-      (space) => !space.machine && space.folder === folder,
+      (space) =>
+        !space.machine &&
+        !seenSpaceIds.has(space.id) &&
+        space.folder === folder,
     );
     if (byFolder) return byFolder;
   }
@@ -69,30 +76,54 @@ function findMatchingSpaceForRepo(spaces, repo, folder) {
     spaces.find(
       (space) =>
         !space.machine &&
+        !seenSpaceIds.has(space.id) &&
         !isWorktreeFolder(space.folder) &&
+        (!folder || !space.folder) &&
         normalizeProjectKey(space.name) === repoShort,
     ) ?? null
   );
 }
 
-function matchesTarget(project, target, homeDir) {
-  if (!project || !target) return false;
+function findMatchingProject(projects, target, homeDir) {
+  if (
+    !Array.isArray(projects) ||
+    projects.length === 0 ||
+    !target ||
+    isRemoteTarget(target)
+  ) {
+    return null;
+  }
   const targetRepo = nonEmpty(target.repo);
-  if (targetRepo && project.repo === targetRepo) return true;
+  if (targetRepo) {
+    const byRepo = projects.find((project) => project.repo === targetRepo);
+    if (byRepo) return byRepo;
+  }
   const targetSpaceId = nonEmpty(target.spaceId ?? target.space);
-  if (targetSpaceId && project.spaceId === targetSpaceId) return true;
+  if (targetSpaceId) {
+    const bySpace = projects.find(
+      (project) => project.spaceId === targetSpaceId,
+    );
+    if (bySpace) return bySpace;
+  }
   const targetFolder = normalizeFolder(target.folder, homeDir);
-  if (targetFolder && project.folder && project.folder === targetFolder) {
-    return true;
+  if (targetFolder) {
+    const byFolder = projects.find(
+      (project) => project.folder && project.folder === targetFolder,
+    );
+    if (byFolder) return byFolder;
   }
   const targetName = nonEmpty(target.name);
-  if (
-    targetName &&
-    normalizeProjectKey(project.name) === normalizeProjectKey(targetName)
-  ) {
-    return true;
+  if (targetName) {
+    const targetKey = normalizeProjectKey(targetName);
+    const byName = projects.find(
+      (project) =>
+        normalizeProjectKey(project.name) === targetKey &&
+        (!targetRepo || !project.repo || project.repo === targetRepo) &&
+        (!targetFolder || !project.folder || project.folder === targetFolder),
+    );
+    if (byName) return byName;
   }
-  return false;
+  return null;
 }
 
 export function collectQuickLaunchProjects(input = {}) {
@@ -125,6 +156,7 @@ export function collectQuickLaunchProjects(input = {}) {
       normalizedSpaces,
       repo,
       configFolder,
+      seenSpaceIds,
     );
     const folder = configFolder ?? matchedSpace?.folder ?? null;
     if (folder) seenFolders.add(folder);
@@ -166,10 +198,8 @@ export function collectQuickLaunchProjects(input = {}) {
   projects.push(...extraSpaces);
 
   const initialTarget = input?.initialTarget ?? null;
-  if (initialTarget) {
-    const matched = projects.find((project) =>
-      matchesTarget(project, initialTarget, homeDir),
-    );
+  if (initialTarget && !isRemoteTarget(initialTarget)) {
+    const matched = findMatchingProject(projects, initialTarget, homeDir);
     if (!matched) {
       const targetRepo = nonEmpty(initialTarget.repo);
       const targetFolder = normalizeFolder(initialTarget.folder, homeDir);
@@ -189,7 +219,7 @@ export function collectQuickLaunchProjects(input = {}) {
             : targetSpaceId
               ? `space:${targetSpaceId}`
               : `folder:${targetFolder}`,
-          machine: nonEmpty(initialTarget.machine),
+          machine: null,
           name,
           repo: targetRepo,
           source: "initial",
@@ -207,10 +237,8 @@ export function resolveInitialProjectId(projects, options = {}) {
   if (list.length === 0) return null;
   const homeDir = nonEmpty(options?.homeDir);
   const initialTarget = options?.initialTarget ?? null;
-  if (initialTarget) {
-    const matched = list.find((project) =>
-      matchesTarget(project, initialTarget, homeDir),
-    );
+  if (initialTarget && !isRemoteTarget(initialTarget)) {
+    const matched = findMatchingProject(list, initialTarget, homeDir);
     if (matched) return matched.id;
   }
   const focusedSpaceId =
@@ -224,13 +252,11 @@ export function resolveInitialProjectId(projects, options = {}) {
     const focusedSpace = Array.isArray(options?.spaces)
       ? options.spaces.find((space) => space && space.id === focusedSpaceId)
       : null;
-    if (focusedSpace) {
-      const byFocused = list.find((project) =>
-        matchesTarget(
-          project,
-          { folder: focusedSpace.folder, name: focusedSpace.name },
-          homeDir,
-        ),
+    if (focusedSpace && !isRemoteTarget(focusedSpace)) {
+      const byFocused = findMatchingProject(
+        list,
+        { folder: focusedSpace.folder, name: focusedSpace.name },
+        homeDir,
       );
       if (byFocused) return byFocused.id;
     }
@@ -261,7 +287,7 @@ export function buildQuickLaunchArgs(spec) {
       : spec?.mode === "main"
         ? "main"
         : null;
-  if (!project || !agent || !mode) return null;
+  if (!project || !agent || !mode || isRemoteTarget(project)) return null;
   const repo = nonEmpty(project.repo);
   const folder = nonEmpty(project.folder);
   if (!repo && !folder) return null;
@@ -301,7 +327,7 @@ export function parseQuickLaunchOutput(stdout) {
 
 export function quickLaunchOverlaySpec(target = null) {
   const props = { mode: "quick-launch" };
-  if (target && typeof target === "object") {
+  if (target && typeof target === "object" && !isRemoteTarget(target)) {
     const repo = nonEmpty(target.repo);
     const folder = nonEmpty(target.folder);
     const name = nonEmpty(target.name);

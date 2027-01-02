@@ -239,12 +239,14 @@ export default class Cockpit extends View {
     if (checking()) return;
     if (this.quickLaunchMode) {
       this.handle.focus();
-      const hasPrefill = Boolean(
-        this.qlInitialTarget?.repo ||
-        this.qlInitialTarget?.folder ||
-        this.qlInitialTarget?.spaceId ||
-        this.qlInitialTarget?.name,
-      );
+      const hasPrefill =
+        !this.qlInitialTarget?.machine &&
+        Boolean(
+          this.qlInitialTarget?.repo ||
+          this.qlInitialTarget?.folder ||
+          this.qlInitialTarget?.spaceId ||
+          this.qlInitialTarget?.name,
+        );
       if (!hasPrefill) {
         this.qlProjectSearchInput?.focus?.();
       }
@@ -1790,30 +1792,33 @@ export default class Cockpit extends View {
     });
   }
 
-  resolveSelectedQuickLaunchProject(projects, filteredProjects) {
-    const activeList =
-      filteredProjects.length > 0 ? filteredProjects : projects;
+  resolveSelectedQuickLaunchProject(filteredProjects) {
+    if (!Array.isArray(filteredProjects) || filteredProjects.length === 0) {
+      return null;
+    }
     if (this.qlUserSelectedProject && this.qlSelectedProjectId) {
-      const explicit = activeList.find(
+      const explicit = filteredProjects.find(
         (entry) => entry.id === this.qlSelectedProjectId,
       );
       if (explicit) return explicit;
     }
-    const defaultId = resolveInitialProjectId(activeList, {
+    const defaultId = resolveInitialProjectId(filteredProjects, {
       focused: focused(),
       homeDir: home(),
       initialTarget: this.qlInitialTarget,
       spaces: spaces(),
     });
     if (defaultId) {
-      this.qlSelectedProjectId = defaultId;
+      if (!this.qlUserSelectedProject) {
+        this.qlSelectedProjectId = defaultId;
+      }
       return (
-        activeList.find((entry) => entry.id === defaultId) ??
-        activeList[0] ??
+        filteredProjects.find((entry) => entry.id === defaultId) ??
+        filteredProjects[0] ??
         null
       );
     }
-    return activeList[0] ?? null;
+    return filteredProjects[0] ?? null;
   }
 
   closeQuickLaunchOverlay() {
@@ -1828,10 +1833,8 @@ export default class Cockpit extends View {
       projects,
       this.qlProjectSearchInput?.value?.() ?? "",
     );
-    const selectedProject = this.resolveSelectedQuickLaunchProject(
-      projects,
-      filteredProjects,
-    );
+    const selectedProject =
+      this.resolveSelectedQuickLaunchProject(filteredProjects);
     const args = buildQuickLaunchArgs({
       agent: this.qlAgent,
       branch: this.qlBranchInput?.value?.() ?? "",
@@ -1889,9 +1892,8 @@ export default class Cockpit extends View {
         this.qlProjectSearchInput?.value?.() ?? "",
       );
       if (filtered.length > 0) {
-        const idx = filtered.findIndex(
-          (entry) => entry.id === this.qlSelectedProjectId,
-        );
+        const current = this.resolveSelectedQuickLaunchProject(filtered);
+        const idx = filtered.findIndex((entry) => entry.id === current?.id);
         const nextIdx =
           idx < 0
             ? 0
@@ -1921,10 +1923,8 @@ export default class Cockpit extends View {
       projects,
       this.qlProjectSearchInput?.value?.() ?? "",
     );
-    const selectedProject = this.resolveSelectedQuickLaunchProject(
-      projects,
-      filteredProjects,
-    );
+    const selectedProject =
+      this.resolveSelectedQuickLaunchProject(filteredProjects);
     return renderQuickLaunchView(
       t,
       {
@@ -2093,13 +2093,14 @@ export default class Cockpit extends View {
           }
         },
         openQuickLaunch: () => this.openQuickLaunch(),
-        openQuickLaunchForSpace: (row) =>
+        openQuickLaunchForSpace: (row) => {
+          if (!row || row.machine) return;
           this.openQuickLaunch({
-            folder: row?.folder ?? null,
-            machine: row?.machine ?? null,
-            name: row?.name ?? null,
-            spaceId: row?.spaceId ?? row?.id ?? null,
-          }),
+            folder: row.folder ?? null,
+            name: row.name ?? null,
+            spaceId: row.spaceId ?? row.id ?? null,
+          });
+        },
         refresh: (nextCx) => this.triggerReadOnlyRefresh(nextCx),
         setHoveredSpace: (spaceId, on, nextCx) => {
           if (on) this.hoveredSpaceId = spaceId;

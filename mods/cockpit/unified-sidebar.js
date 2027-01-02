@@ -284,7 +284,9 @@ function renderWorkRow(t, row, handlers) {
 }
 
 function renderOtherSpaceRow(t, row, vm, ui, handlers) {
-  const hovered = ui?.hoveredSpaceId === row.id;
+  const canQuickLaunch =
+    !row.machine && typeof handlers.openQuickLaunchForSpace === "function";
+  const showQuickLaunch = canQuickLaunch && ui?.hoveredSpaceId === row.id;
   let el = h_flex()
     .id(`sidebar-space-${row.id}`)
     .px(8)
@@ -318,7 +320,7 @@ function renderOtherSpaceRow(t, row, vm, ui, handlers) {
         .text_color(t.foreground)
         .child(row.name),
     )
-    .when(!hovered && Boolean(row.detailText), (meta) =>
+    .when(!showQuickLaunch && Boolean(row.detailText), (meta) =>
       meta.child(
         div()
           .flex_none()
@@ -327,36 +329,34 @@ function renderOtherSpaceRow(t, row, vm, ui, handlers) {
           .child(row.detailText),
       ),
     )
-    .when(
-      hovered && typeof handlers.openQuickLaunchForSpace === "function",
-      (meta) =>
-        meta.child(
-          div()
-            .id(`sidebar-space-quick-launch-${row.id}`)
-            .role("button")
-            .size(20)
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(5)
-            .flex_none()
-            .cursor_pointer()
-            .text_size(13)
-            .font_medium()
-            .text_color(t.muted)
-            .hover((s) => s.bg(t.raised).text_color(t.foreground))
-            .tooltip(
-              msg(vm.locale, "quickLaunch.openForProject", {
-                project: row.name,
-              }),
-            )
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => {
-              cx.stop_propagation();
-              handlers.openQuickLaunchForSpace(row, cx);
-            })
-            .child("+"),
-        ),
+    .when(showQuickLaunch, (meta) =>
+      meta.child(
+        div()
+          .id(`sidebar-space-quick-launch-${row.id}`)
+          .role("button")
+          .size(20)
+          .flex()
+          .items_center()
+          .justify_center()
+          .rounded(5)
+          .flex_none()
+          .cursor_pointer()
+          .text_size(13)
+          .font_medium()
+          .text_color(t.muted)
+          .hover((s) => s.bg(t.raised).text_color(t.foreground))
+          .tooltip(
+            msg(vm.locale, "quickLaunch.openForProject", {
+              project: row.name,
+            }),
+          )
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            handlers.openQuickLaunchForSpace(row, cx);
+          })
+          .child("+"),
+      ),
     );
 }
 

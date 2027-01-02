@@ -210,17 +210,25 @@ await mock.module("gpui-base", () => ({
   v_flex: (): unknown => makeElement("v_flex"),
 }));
 
+let mockChecking = true;
+const mockExecCalls: (readonly [string, readonly string[]])[] = [];
+const mockOpenOverlayCalls: unknown[] = [];
+
 await mock.module("herdr", () => ({
   agents: (): readonly unknown[] => [],
-  checking: (): boolean => true,
+  checking: (): boolean => mockChecking,
   closeOverlay: noop,
-  exec: (): Promise<ReadonlyDict> =>
-    Promise.resolve({ code: 0, stderr: "", stdout: "" }),
+  exec: (cmd: string, args: readonly string[]): Promise<ReadonlyDict> => {
+    mockExecCalls.push([cmd, args]);
+    return Promise.resolve({ code: 0, stderr: "", stdout: "" });
+  },
   focused: (): null => null,
   home: (): string => "/Users/tester",
   layout: (): null => null,
   nextCommand: (): Promise<string> => Promise.resolve(""),
-  openOverlay: noop,
+  openOverlay: (spec: unknown): void => {
+    mockOpenOverlayCalls.push(spec);
+  },
   props: (): ReadonlyDict => ({}),
   readTextFile: (): Promise<null> => Promise.resolve(null),
   run: noop,
@@ -245,6 +253,7 @@ const {
   quickLaunchOverlaySpec,
   resolveInitialProjectId,
 } = await import("../../mods/cockpit/quick-launch-model.js");
+const { default: Cockpit } = await import("../../mods/cockpit/main.js");
 const { renderQuickLaunchView } =
   await import("../../mods/cockpit/views-quick-launch.js");
 const { renderUnifiedSidebar } =
@@ -304,6 +313,69 @@ function assertSoberColors(tree: unknown): void {
       ).toBe(false);
     }
   }
+}
+
+const noopVoid = (): void => undefined;
+
+function makeInputState(
+  getValue: () => string,
+): InstanceType<typeof Cockpit>["qlProjectSearchInput"] {
+  return {
+    blur: noopVoid,
+    focus: noopVoid,
+    set_value: noopVoid,
+    value: getValue,
+  };
+}
+
+function makeQuickLaunchView(
+  getSearchText: () => string,
+): InstanceType<typeof Cockpit> {
+  const view = new Cockpit();
+  view.init(
+    { mode: "quick-launch" },
+    { focus_handle: (): ReadonlyDict => ({ focus: noopVoid }) },
+  );
+  view.locale = "en";
+  view.qlAgent = "codex";
+  view.qlMode = "main";
+  view.qlBusy = false;
+  view.qlError = null;
+  view.qlInitialTarget = null;
+  view.qlSelectedProjectId = "repo:SebastienElet/herdr-cockpit";
+  view.qlUserSelectedProject = true;
+  view.qlProjectSearchInput = makeInputState(getSearchText);
+  view.qlBranchInput = makeInputState(() => "");
+  view.qlPromptInput = makeInputState(() => "");
+  view.parsed = {
+    error: null,
+    kind: "ready",
+    state: {
+      capacity: {
+        active: 0,
+        max_active: 3,
+        repos: {
+          "SebastienElet/dotfiles": {
+            active: 0,
+            auto_review: false,
+            auto_tickets: false,
+            checkout: "~/.dotfiles",
+            max_active: 1,
+            public: true,
+          },
+          "SebastienElet/herdr-cockpit": {
+            active: 0,
+            auto_review: false,
+            auto_tickets: false,
+            checkout: "~/Code/herdr-cockpit",
+            max_active: 1,
+            public: true,
+          },
+        },
+      },
+    },
+  };
+  return view;
 }
 
 describe("quick-launch model and UI (#114)", () => {
@@ -776,5 +848,270 @@ describe("quick-launch model and UI (#114)", () => {
         (entry) => entry.command === "cockpit.quick-launch",
       ),
     ).toBe(true);
+  });
+
+  test("returns no selected project and blocks launch when search has no matches", () => {
+    let searchText = "does-not-match-anything";
+    const view = makeQuickLaunchView(() => searchText);
+
+    const emptyTree = view.renderQuickLaunch(TEST_THEME);
+    expect(findById(emptyTree, "ql-project-empty")).not.toBeNull();
+    expect(findById(emptyTree, "ql-submit")?.onClick).toBeNull();
+
+    mockExecCalls.length = 0;
+    mockChecking = false;
+    try {
+      view.submitQuickLaunch({ notify: noop, spawn: noop });
+    } finally {
+      mockChecking = true;
+    }
+    expect(mockExecCalls).toEqual([]);
+
+    searchText = "";
+    const restoredTree = view.renderQuickLaunch(TEST_THEME);
+    expect(findById(restoredTree, "ql-project-empty")).toBeNull();
+    expect(findById(restoredTree, "ql-submit")?.onClick).not.toBeNull();
+    expect(
+      view.resolveSelectedQuickLaunchProject(view.currentQuickLaunchProjects())
+        ?.id,
+    ).toBe("repo:SebastienElet/herdr-cockpit");
+  });
+
+  test("prefers exact repo, space, and folder identifiers over display-name basename collisions", () => {
+    const state = {
+      capacity: {
+        active: 0,
+        max_active: 3,
+        repos: {
+          "team-a/api": {
+            active: 0,
+            auto_review: false,
+            auto_tickets: false,
+            checkout: "~/Code/team-a/api",
+            max_active: 1,
+            public: false,
+          },
+          "team-b/api": {
+            active: 0,
+            auto_review: false,
+            auto_tickets: false,
+            checkout: "~/Code/team-b/api",
+            max_active: 1,
+            public: false,
+          },
+        },
+      },
+    };
+    const spaces = [
+      {
+        active: false,
+        branch: "main",
+        folder: "/Users/tester/Code/team-a/api",
+        id: "sp-a",
+        name: "api",
+      },
+    ];
+
+    const projects = collectQuickLaunchProjects({
+      homeDir: "/Users/tester",
+      spaces,
+      state,
+    });
+    const teamA = projects.find((entry) => entry.repo === "team-a/api");
+    const teamB = projects.find((entry) => entry.repo === "team-b/api");
+    expect(teamA?.spaceId).toBe("sp-a");
+    expect(teamB?.spaceId).toBeNull();
+
+    expect(
+      resolveInitialProjectId(projects, {
+        homeDir: "/Users/tester",
+        initialTarget: {
+          folder: "/Users/tester/Code/team-b/api",
+          name: "api",
+          repo: "team-b/api",
+        },
+        spaces,
+      }),
+    ).toBe("repo:team-b/api");
+
+    expect(
+      resolveInitialProjectId(projects, {
+        homeDir: "/Users/tester",
+        initialTarget: {
+          folder: "/Users/tester/Code/team-b/api",
+          name: "api",
+        },
+        spaces,
+      }),
+    ).toBe("repo:team-b/api");
+
+    const withThirdApi = collectQuickLaunchProjects({
+      homeDir: "/Users/tester",
+      initialTarget: {
+        folder: "/Users/tester/Code/team-c/api",
+        name: "api",
+        repo: "team-c/api",
+      },
+      spaces,
+      state,
+    });
+    expect(withThirdApi.some((entry) => entry.repo === "team-c/api")).toBe(
+      true,
+    );
+    expect(
+      resolveInitialProjectId(withThirdApi, {
+        homeDir: "/Users/tester",
+        initialTarget: {
+          folder: "/Users/tester/Code/team-c/api",
+          name: "api",
+          repo: "team-c/api",
+        },
+        spaces,
+      }),
+    ).toBe("repo:team-c/api");
+  });
+
+  test("disables quick launch on remote Other spaces rows and never turns remote targets into local launches", () => {
+    const remoteSpace = {
+      active: false,
+      branch: "main",
+      folder: "/Users/tester/.dotfiles",
+      id: "devbox/sp-dotfiles",
+      index: 1,
+      machine: "devbox",
+      name: "dotfiles",
+      named: true,
+      status: null,
+      tabs: [],
+    };
+    const sidebarVm = buildSidebarViewModel({
+      agents: [],
+      locale: "en",
+      nowMs: Date.parse("2027-01-02T09:39:00Z"),
+      otherSpacesExpanded: true,
+      parsedKind: "ready",
+      spaces: [remoteSpace],
+      state: null,
+      terminals: [],
+    });
+
+    const hoveredRemoteTree = renderUnifiedSidebar(
+      TEST_THEME,
+      sidebarVm,
+      {
+        canExpand: false,
+        handle: {},
+        hoveredSpaceId: "devbox/sp-dotfiles",
+        narrow: false,
+        overlay: null,
+        refreshing: false,
+        scroll: {},
+        searchFocused: false,
+        searchInput: {},
+        showHeader: false,
+      },
+      {
+        activateOtherSpace: noop,
+        activateWorkItem: noop,
+        clearSearch: noop,
+        closeOverlay: noop,
+        expandSidebar: noop,
+        onKeyDown: noop,
+        openQuickLaunch: noop,
+        openQuickLaunchForSpace: noop,
+        refresh: noop,
+        setHoveredSpace: noop,
+        toggleOtherSpaces: noop,
+      },
+    );
+    expect(
+      findById(
+        hoveredRemoteTree,
+        "sidebar-space-quick-launch-devbox/sp-dotfiles",
+      ),
+    ).toBeNull();
+    expect(
+      walkNodes(hoveredRemoteTree).some((node) =>
+        node.children.includes("devbox · main"),
+      ),
+    ).toBe(true);
+
+    const remoteSpec = quickLaunchOverlaySpec({
+      folder: "/Users/tester/.dotfiles",
+      machine: "devbox",
+      name: "dotfiles",
+      spaceId: "devbox/sp-dotfiles",
+    });
+    expect(remoteSpec.props).toEqual({ mode: "quick-launch" });
+
+    const projects = collectQuickLaunchProjects({
+      homeDir: "/Users/tester",
+      initialTarget: {
+        folder: "/srv/remote-only",
+        machine: "devbox",
+        name: "remote-only",
+        spaceId: "devbox/sp-remote",
+      },
+      spaces: [
+        {
+          active: false,
+          folder: "/Users/tester/Code/alpha",
+          id: "sp-alpha",
+          name: "alpha",
+        },
+        {
+          active: false,
+          folder: "/Users/tester/.dotfiles",
+          id: "sp-local-dot",
+          name: "dotfiles",
+        },
+      ],
+      state: null,
+    });
+    expect(projects.some((entry) => entry.name === "remote-only")).toBe(false);
+
+    expect(
+      resolveInitialProjectId(projects, {
+        focused: { space: "devbox/sp-dotfiles" },
+        homeDir: "/Users/tester",
+        initialTarget: {
+          folder: "/Users/tester/.dotfiles",
+          machine: "devbox",
+          name: "dotfiles",
+          spaceId: "devbox/sp-dotfiles",
+        },
+        spaces: [remoteSpace],
+      }),
+    ).toBe("space:sp-alpha");
+
+    expect(
+      buildQuickLaunchArgs({
+        agent: "codex",
+        mode: "main",
+        project: {
+          detail: "/Users/tester/.dotfiles",
+          folder: "/Users/tester/.dotfiles",
+          id: "space:devbox/sp-dotfiles",
+          machine: "devbox",
+          name: "dotfiles",
+          repo: null,
+          source: "space",
+          spaceId: "devbox/sp-dotfiles",
+        },
+      }),
+    ).toBeNull();
+
+    mockOpenOverlayCalls.length = 0;
+    const view = new Cockpit();
+    view.openQuickLaunch({
+      folder: "/Users/tester/.dotfiles",
+      machine: "devbox",
+      name: "dotfiles",
+      spaceId: "devbox/sp-dotfiles",
+    });
+    expect(mockOpenOverlayCalls).toHaveLength(1);
+    expect(
+      (mockOpenOverlayCalls[0] as Readonly<{ readonly props: unknown }>).props,
+    ).toEqual({ mode: "quick-launch" });
   });
 });
