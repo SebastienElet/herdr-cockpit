@@ -11,6 +11,7 @@ import {
 } from "./yours-model.js";
 import {
   actionButton,
+  discreetLink,
   renderArbitratorDrawer,
   renderProductConfirmDrawer,
   renderProposalBlock,
@@ -36,17 +37,20 @@ import {
 } from "./views-feedback.js";
 import { div } from "gpui-kit";
 
-function pill(t, label, textColor = t.muted, bg = t.raised) {
+function optionLetterBadge(t, letter, active = false) {
   return div()
-    .px(6)
-    .py(1)
+    .size(20)
+    .mt(1)
     .rounded(4)
+    .flex()
+    .items_center()
+    .justify_center()
     .flex_none()
-    .text_size(10.5)
+    .text_size(11.5)
     .font_medium()
-    .text_color(textColor)
-    .bg(bg)
-    .child(label);
+    .bg(t.raised)
+    .text_color(active ? t.foreground : t.muted)
+    .child(letter);
 }
 
 function statusDot(color, tip = null) {
@@ -54,45 +58,8 @@ function statusDot(color, tip = null) {
   return tip ? el.tooltip(tip) : el;
 }
 
-function groupCard(t, children) {
-  return v_flex()
-    .rounded(8)
-    .bg(t.surface)
-    .border_1()
-    .border_color(t.border)
-    .overflow_hidden()
-    .children(
-      children.map((child, idx) =>
-        idx === 0
-          ? child
-          : div().border_t_1().border_color(t.border).child(child),
-      ),
-    );
-}
-
-function discreetLink(t, id, label, disabled, onClick, disabledReason = null) {
-  let el = div()
-    .id(id)
-    .role("button")
-    .px(4)
-    .py(2)
-    .rounded(4)
-    .flex_none()
-    .text_size(11)
-    .text_color(t.dim);
-  if (disabled) {
-    el = el.opacity(0.45);
-    if (disabledReason) el = el.tooltip(disabledReason);
-  } else {
-    el = el
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        onClick(cx);
-      });
-  }
-  return el.child(label);
+function rowList(children) {
+  return v_flex().gap(2).children(children);
 }
 
 function sectionHeader(
@@ -162,7 +129,7 @@ function renderArbitratorTrigger(t, vm, ui, handlers, locale) {
     );
 }
 
-function renderDecisionCard(t, vm, item, ui, handlers) {
+function renderDecisionRow(t, vm, item, ui, handlers) {
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const rowId = `yours-dec-${item.fingerprint}`;
   const feedbackKey = `int:${item.fingerprint}`;
@@ -191,18 +158,17 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
 
   return v_flex()
     .id(rowId)
-    .rounded(8)
-    .bg(t.surface)
-    .border_1()
-    .border_color(confirm || feedbackOpen ? t.input : t.border)
+    .rounded(7)
+    .when(showDetails, (el) => el.bg(t.selected))
     .child(
       v_flex()
         .id(`yours-dec-toggle-${item.fingerprint}`)
-        .px(12)
-        .py(9)
+        .px(10)
+        .py(8)
         .gap(3)
+        .rounded(7)
         .cursor_pointer()
-        .hover((s) => s.bg(t.hover))
+        .when(!showDetails, (el) => el.hover((s) => s.bg(t.hover)))
         .on_click((_e, cx) =>
           handlers.toggleDecisionExpand(item.fingerprint, cx),
         )
@@ -211,15 +177,31 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
             .gap(8)
             .items_center()
             .child(
-              div()
+              h_flex()
                 .flex_1()
                 .min_w(0)
-                .when(!showDetails, (el) => el.truncate())
-                .text_size(12.5)
-                .line_height(1.35)
-                .font_medium()
-                .text_color(t.foreground)
-                .child(titleText),
+                .gap(4)
+                .items_center()
+                .when(Boolean(product?.id), (row) =>
+                  row.child(
+                    div()
+                      .flex_none()
+                      .text_size(11.5)
+                      .text_color(t.muted)
+                      .child(`${product.id} ·`),
+                  ),
+                )
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .when(!showDetails, (el) => el.truncate())
+                    .text_size(12.5)
+                    .line_height(1.35)
+                    .font_medium()
+                    .text_color(t.foreground)
+                    .child(titleText),
+                ),
             )
             .when(item.canDecideProduct, (row) =>
               row.child(
@@ -257,7 +239,7 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
       card.child(
         v_flex()
           .id(`yours-dec-details-${item.fingerprint}`)
-          .px(12)
+          .px(10)
           .pb(10)
           .pt(2)
           .gap(8)
@@ -266,11 +248,18 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
               .gap(6)
               .flex_wrap()
               .items_center()
-              .child(pill(t, keyText, t.foreground, t.raised))
+              .child(
+                div()
+                  .flex_none()
+                  .text_size(11.5)
+                  .font_medium()
+                  .text_color(t.foreground)
+                  .child(keyText),
+              )
               .when(Boolean(product?.project), (row) =>
                 row.child(
                   div()
-                    .text_size(11)
+                    .text_size(11.5)
                     .text_color(t.muted)
                     .child(product.project),
                 ),
@@ -278,7 +267,7 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
               .child(div().flex_1())
               .child(
                 div()
-                  .text_size(10.5)
+                  .text_size(11.5)
                   .text_color(t.dim)
                   .child(formatAge(item.observed_at, ui.nowMs, locale)),
               ),
@@ -292,7 +281,7 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
                 .items_center()
                 .child(
                   div()
-                    .text_size(10.5)
+                    .text_size(11.5)
                     .font_medium()
                     .text_color(t.dim)
                     .child(msg(locale, "yours.scopeLabel")),
@@ -300,14 +289,9 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
                 .when(unlocks.length > 0, (row) =>
                   row.child(
                     div()
-                      .px(6)
-                      .py(1)
-                      .rounded(4)
                       .flex_none()
-                      .text_size(10.5)
+                      .text_size(11.5)
                       .text_color(t.muted)
-                      .border_1()
-                      .border_color(t.border)
                       .child(
                         msg(locale, "product.unlocks", {
                           items: unlocks.join(", "),
@@ -318,14 +302,9 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
                 .when(affects.length > 0, (row) =>
                   row.child(
                     div()
-                      .px(6)
-                      .py(1)
-                      .rounded(4)
                       .flex_none()
-                      .text_size(10.5)
+                      .text_size(11.5)
                       .text_color(t.muted)
-                      .border_1()
-                      .border_color(t.border)
                       .child(
                         msg(locale, "product.affects", {
                           items: affects.join(", "),
@@ -351,7 +330,7 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
             details.child(
               v_flex()
                 .id(`yours-dec-options-${item.fingerprint}`)
-                .gap(6)
+                .gap(4)
                 .children(
                   options.map((opt) => {
                     const selected =
@@ -365,43 +344,28 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
                     const label = cleanText(opt.label).replace(/`/g, "");
                     return h_flex()
                       .id(`yours-opt-${item.fingerprint}-${opt.key}`)
-                      .px(10)
-                      .py(8)
-                      .gap(10)
+                      .role("button")
+                      .px(8)
+                      .py(6)
+                      .gap(8)
                       .rounded(6)
                       .items_start()
-                      .bg(selected ? t.selected : t.background)
-                      .border_1()
-                      .border_color(selected ? t.foreground : t.border)
+                      .when(selected, (row) => row.bg(t.selected))
                       .when(canSelectOption, (row) =>
                         row
                           .cursor_pointer()
-                          .hover((s) => s.bg(t.hover).border_color(t.input))
+                          .hover((s) => s.bg(t.hover))
                           .on_click((_e, cx) => {
                             cx.stop_propagation();
                             handlers.selectProductOption(item, opt.key, cx);
                           }),
                       )
-                      .child(
-                        div()
-                          .size(20)
-                          .mt(1)
-                          .rounded(4)
-                          .flex()
-                          .items_center()
-                          .justify_center()
-                          .flex_none()
-                          .text_size(11)
-                          .font_medium()
-                          .bg(selected ? t.solid : t.raised)
-                          .text_color(selected ? t.solid_foreground : t.muted)
-                          .child(opt.key),
-                      )
+                      .child(optionLetterBadge(t, opt.key, selected))
                       .child(
                         v_flex()
                           .flex_1()
                           .min_w(0)
-                          .gap(4)
+                          .gap(3)
                           .when(datedRec, (col) =>
                             col.child(
                               h_flex()
@@ -416,7 +380,7 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
                                 )
                                 .child(
                                   div()
-                                    .text_size(10.5)
+                                    .text_size(11.5)
                                     .font_medium()
                                     .text_color(t.muted)
                                     .tooltip(
@@ -452,14 +416,13 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
                 .gap(6)
                 .items_center()
                 .child(
-                  actionButton(
+                  discreetLink(
                     t,
                     `yours-dec-defer-${item.fingerprint}`,
                     msg(locale, "product.defer"),
                     busy || anyBusy,
                     (cx) =>
                       handlers.openProductConfirm(item, "defer", null, cx),
-                    false,
                     actionBusyReason,
                   ),
                 )
@@ -490,7 +453,7 @@ function renderDecisionCard(t, vm, item, ui, handlers) {
     );
 }
 
-function renderQuestionCard(t, vm, item, ui, handlers) {
+function renderQuestionRow(t, vm, item, ui, handlers) {
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const rowId = `yours-q-${item.fingerprint}`;
   const feedbackKey = `int:${item.fingerprint}`;
@@ -524,15 +487,16 @@ function renderQuestionCard(t, vm, item, ui, handlers) {
     : isRetry
       ? msg(locale, "intervention.confirmRetry")
       : msg(locale, "intervention.send");
+  const selected = isReplying || feedbackOpen;
 
   return v_flex()
     .id(rowId)
-    .p(12)
-    .gap(9)
-    .rounded(8)
-    .bg(t.surface)
-    .border_1()
-    .border_color(isReplying || feedbackOpen ? t.input : t.border)
+    .px(10)
+    .py(8)
+    .gap(8)
+    .rounded(7)
+    .when(selected, (el) => el.bg(t.selected))
+    .when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
     .child(
       h_flex()
         .gap(8)
@@ -543,18 +507,30 @@ function renderQuestionCard(t, vm, item, ui, handlers) {
             .min_w(0)
             .gap(2)
             .child(
-              div()
-                .id(`yours-q-title-${item.fingerprint}`)
-                .text_size(12.5)
-                .line_height(1.38)
-                .font_medium()
-                .text_color(titleWaiting ? t.blocked : t.foreground)
-                .child(titleText),
+              h_flex()
+                .gap(6)
+                .items_start()
+                .when(titleWaiting, (row) =>
+                  row.child(
+                    div().pt(5).flex_none().child(statusDot(t.blocked)),
+                  ),
+                )
+                .child(
+                  div()
+                    .id(`yours-q-title-${item.fingerprint}`)
+                    .flex_1()
+                    .min_w(0)
+                    .text_size(12.5)
+                    .line_height(1.38)
+                    .font_medium()
+                    .text_color(titleWaiting ? t.blocked : t.foreground)
+                    .child(titleText),
+                ),
             )
             .when(metaParts.length > 0, (col) =>
               col.child(
                 div()
-                  .text_size(11)
+                  .text_size(11.5)
                   .text_color(t.muted)
                   .truncate()
                   .child(metaParts.join(" · ")),
@@ -564,7 +540,7 @@ function renderQuestionCard(t, vm, item, ui, handlers) {
         .child(
           div()
             .flex_none()
-            .text_size(11)
+            .text_size(11.5)
             .text_color(t.dim)
             .child(formatAge(item.observed_at, ui.nowMs, locale)),
         ),
@@ -589,7 +565,7 @@ function renderQuestionCard(t, vm, item, ui, handlers) {
         v_flex()
           .id(`yours-q-options-${item.fingerprint}`)
           .w_full()
-          .gap(6)
+          .gap(2)
           .children(
             agentOptions.map((opt, index) => {
               const interactive = item.canInlineReply && !isSending && !anyBusy;
@@ -597,14 +573,11 @@ function renderQuestionCard(t, vm, item, ui, handlers) {
                 .id(`yours-q-opt-${item.fingerprint}-${index}`)
                 .role("button")
                 .w_full()
-                .px(10)
-                .py(7)
+                .px(8)
+                .py(6)
                 .gap(8)
                 .rounded(6)
-                .items_start()
-                .bg(t.background)
-                .border_1()
-                .border_color(t.border);
+                .items_start();
               if (!interactive) {
                 optionButton = optionButton.opacity(0.5);
                 if (actionBusyReason) {
@@ -613,7 +586,7 @@ function renderQuestionCard(t, vm, item, ui, handlers) {
               } else {
                 optionButton = optionButton
                   .cursor_pointer()
-                  .hover((s) => s.bg(t.hover).border_color(t.input))
+                  .hover((s) => s.bg(t.hover))
                   .on_click((_e, cx) => {
                     cx.stop_propagation();
                     handlers.submitReplyOption(item, opt, isRetry, cx);
@@ -621,7 +594,7 @@ function renderQuestionCard(t, vm, item, ui, handlers) {
               }
               return optionButton
                 .when(Boolean(opt.key), (row) =>
-                  row.child(pill(t, opt.key, t.foreground, t.raised)),
+                  row.child(optionLetterBadge(t, opt.key, true)),
                 )
                 .child(
                   div()
@@ -656,15 +629,13 @@ function renderQuestionCard(t, vm, item, ui, handlers) {
                 .id(`yours-q-input-preview-${item.fingerprint}`)
                 .role("button")
                 .w_full()
-                .min_h(40)
-                .px(9)
-                .py(7)
+                .min_h(36)
+                .px(8)
+                .py(6)
                 .rounded(6)
-                .bg(t.background)
-                .border_1()
-                .border_color(t.border)
+                .bg(t.raised)
                 .cursor_pointer()
-                .hover((s) => s.border_color(t.input))
+                .hover((s) => s.bg(t.hover))
                 .on_click((_e, cx) => {
                   cx.stop_propagation();
                   handlers.openReply(
@@ -691,7 +662,7 @@ function renderQuestionCard(t, vm, item, ui, handlers) {
                 row.child(
                   div()
                     .id(`yours-q-draft-badge-${item.fingerprint}`)
-                    .text_size(11)
+                    .text_size(11.5)
                     .text_color(t.muted)
                     .child(msg(locale, "yours.draftPreserved")),
                 ),
@@ -699,13 +670,12 @@ function renderQuestionCard(t, vm, item, ui, handlers) {
               .child(div().flex_1())
               .when(isReplying, (row) =>
                 row.child(
-                  actionButton(
+                  discreetLink(
                     t,
                     `yours-q-cancel-${item.fingerprint}`,
                     msg(locale, "common.cancel"),
                     anyBusy,
                     (cx) => handlers.cancelReply(cx),
-                    false,
                     actionBusyReason,
                   ),
                 ),
@@ -827,7 +797,7 @@ function renderQuestionCard(t, vm, item, ui, handlers) {
     );
 }
 
-function renderPruneFailureCard(t, vm, item, ui, handlers) {
+function renderPruneFailureRow(t, vm, item, ui, handlers) {
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const rowId = `yours-prune-${item.fingerprint}`;
   const feedbackKey = `int:${item.fingerprint}`;
@@ -839,6 +809,7 @@ function renderPruneFailureCard(t, vm, item, ui, handlers) {
   const actionBusyReason = anyBusy
     ? msg(locale, "block.actionInProgress")
     : null;
+  const selected = isDismissing || feedbackOpen;
 
   let openButton = actionButton(
     t,
@@ -855,7 +826,7 @@ function renderPruneFailureCard(t, vm, item, ui, handlers) {
     );
   }
 
-  let dismissButton = actionButton(
+  let dismissButton = discreetLink(
     t,
     `yours-dismiss-${item.fingerprint}`,
     isDismissing
@@ -863,7 +834,6 @@ function renderPruneFailureCard(t, vm, item, ui, handlers) {
       : msg(locale, "prune.dismiss"),
     anyBusy,
     (cx) => handlers.dismissPruneFailure(item, cx),
-    false,
     actionBusyReason,
   );
   if (!anyBusy) {
@@ -872,9 +842,12 @@ function renderPruneFailureCard(t, vm, item, ui, handlers) {
 
   return v_flex()
     .id(rowId)
-    .p(12)
+    .px(10)
+    .py(8)
     .gap(8)
-    .bg(isDismissing || feedbackOpen ? t.selected : t.surface)
+    .rounded(7)
+    .when(selected, (el) => el.bg(t.selected))
+    .when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
     .child(
       h_flex()
         .gap(8)
@@ -945,7 +918,7 @@ function renderPruneFailureCard(t, vm, item, ui, handlers) {
 
 function renderToHandleInterventionRow(t, vm, item, ui, handlers) {
   if (item.pruneFailure) {
-    return renderPruneFailureCard(t, vm, item, ui, handlers);
+    return renderPruneFailureRow(t, vm, item, ui, handlers);
   }
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const rowId = `yours-handle-${item.fingerprint}`;
@@ -975,16 +948,20 @@ function renderToHandleInterventionRow(t, vm, item, ui, handlers) {
   const canReplyNow =
     item.canInlineReply && !isReplying && item.delivery !== "sending";
   const draftState = resolveQuestionDraftState(item, ui);
+  const selected = isReplying || isResuming || isClosing || feedbackOpen;
+  const primaryIsTerminal =
+    !canReplyNow && canFocus && Boolean(item.blockedTerminal);
+  const primaryIsResume =
+    !canReplyNow && !primaryIsTerminal && Boolean(item.terminal_id);
 
   return v_flex()
     .id(rowId)
-    .p(12)
+    .px(10)
+    .py(8)
     .gap(8)
-    .bg(
-      isReplying || isResuming || isClosing || feedbackOpen
-        ? t.selected
-        : t.surface,
-    )
+    .rounded(7)
+    .when(selected, (el) => el.bg(t.selected))
+    .when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
     .child(
       h_flex()
         .gap(8)
@@ -1066,17 +1043,25 @@ function renderToHandleInterventionRow(t, vm, item, ui, handlers) {
         .when(canFocus, (row) =>
           row
             .child(
-              actionButton(
-                t,
-                `yours-handle-term-${item.fingerprint}`,
-                msg(locale, "intervention.terminal"),
-                false,
-                () => handlers.focusTerminal(item.terminal_id),
-                !canReplyNow && item.blockedTerminal,
-              ),
+              primaryIsTerminal
+                ? actionButton(
+                    t,
+                    `yours-handle-term-${item.fingerprint}`,
+                    msg(locale, "intervention.terminal"),
+                    false,
+                    () => handlers.focusTerminal(item.terminal_id),
+                    true,
+                  )
+                : discreetLink(
+                    t,
+                    `yours-handle-term-${item.fingerprint}`,
+                    msg(locale, "intervention.terminal"),
+                    false,
+                    () => handlers.focusTerminal(item.terminal_id),
+                  ),
             )
             .child(
-              actionButton(
+              discreetLink(
                 t,
                 `yours-handle-peek-${item.fingerprint}`,
                 msg(locale, "intervention.peek"),
@@ -1085,13 +1070,12 @@ function renderToHandleInterventionRow(t, vm, item, ui, handlers) {
               ),
             )
             .child(
-              actionButton(
+              discreetLink(
                 t,
                 `yours-handle-stop-${item.fingerprint}`,
                 msg(locale, "intervention.stop"),
                 anyBusy,
                 (cx) => handlers.interruptTerminal(item, cx),
-                false,
                 actionBusyReason,
               ),
             ),
@@ -1099,28 +1083,43 @@ function renderToHandleInterventionRow(t, vm, item, ui, handlers) {
         .when(Boolean(item.terminal_id), (row) =>
           row
             .child(
-              actionButton(
-                t,
-                `yours-handle-resume-${item.fingerprint}`,
-                isResuming
-                  ? msg(locale, "intervention.resuming")
-                  : msg(locale, "intervention.resume"),
-                Boolean(closeReason),
-                (cx) =>
-                  handlers.closeRun(
-                    item.terminal_id,
-                    item.fingerprint,
-                    cx,
-                    "to_resume",
+              primaryIsResume
+                ? actionButton(
+                    t,
+                    `yours-handle-resume-${item.fingerprint}`,
+                    isResuming
+                      ? msg(locale, "intervention.resuming")
+                      : msg(locale, "intervention.resume"),
+                    Boolean(closeReason),
+                    (cx) =>
+                      handlers.closeRun(
+                        item.terminal_id,
+                        item.fingerprint,
+                        cx,
+                        "to_resume",
+                      ),
+                    !closeReason,
+                    closeReason,
+                  )
+                : discreetLink(
+                    t,
+                    `yours-handle-resume-${item.fingerprint}`,
+                    isResuming
+                      ? msg(locale, "intervention.resuming")
+                      : msg(locale, "intervention.resume"),
+                    Boolean(closeReason),
+                    (cx) =>
+                      handlers.closeRun(
+                        item.terminal_id,
+                        item.fingerprint,
+                        cx,
+                        "to_resume",
+                      ),
+                    closeReason,
                   ),
-                !canReplyNow &&
-                  !(canFocus && item.blockedTerminal) &&
-                  !closeReason,
-                closeReason,
-              ),
             )
             .child(
-              actionButton(
+              discreetLink(
                 t,
                 `yours-handle-close-${item.fingerprint}`,
                 isClosing
@@ -1134,7 +1133,6 @@ function renderToHandleInterventionRow(t, vm, item, ui, handlers) {
                     cx,
                     "abandoned",
                   ),
-                false,
                 closeReason,
               ),
             ),
@@ -1176,13 +1174,12 @@ function renderToHandleInterventionRow(t, vm, item, ui, handlers) {
               )
               .child(div().flex_1())
               .child(
-                actionButton(
+                discreetLink(
                   t,
                   `yours-handle-cancel-${item.fingerprint}`,
                   msg(locale, "common.cancel"),
                   anyBusy,
                   (cx) => handlers.cancelReply(cx),
-                  false,
                   actionBusyReason,
                 ),
               )
@@ -1209,7 +1206,7 @@ function renderToHandleInterventionRow(t, vm, item, ui, handlers) {
     );
 }
 
-function renderLostRunCard(t, vm, run, ui, handlers) {
+function renderLostRunRow(t, vm, run, ui, handlers) {
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const closing = ui.busyAction === `close:${run.run_id}`;
   const busy = Boolean(ui.busyAction);
@@ -1228,11 +1225,13 @@ function renderLostRunCard(t, vm, run, ui, handlers) {
 
   return h_flex()
     .id(`yours-lost-${run.run_id}`)
-    .px(12)
-    .py(9)
+    .px(10)
+    .py(8)
     .gap(8)
+    .rounded(7)
     .items_center()
-    .bg(closing ? t.selected : t.surface)
+    .when(closing, (el) => el.bg(t.selected))
+    .when(!closing, (el) => el.hover((s) => s.bg(t.hover)))
     .tooltip(`${run.work_id} · ${run.run_id}`)
     .child(
       v_flex()
@@ -1241,10 +1240,16 @@ function renderLostRunCard(t, vm, run, ui, handlers) {
         .gap(3)
         .child(
           h_flex()
-            .gap(6)
+            .gap(4)
             .items_center()
             .min_w(0)
-            .child(pill(t, run.workKey, t.muted, t.raised))
+            .child(
+              div()
+                .flex_none()
+                .text_size(11.5)
+                .text_color(t.muted)
+                .child(run.workTitle ? `${run.workKey} ·` : run.workKey),
+            )
             .when(Boolean(run.workTitle), (row) =>
               row.child(
                 div()
@@ -1275,7 +1280,7 @@ function renderLostRunCard(t, vm, run, ui, handlers) {
           : msg(locale, "intervention.closeRun"),
         Boolean(closeReason),
         (cx) => handlers.closeRun(run.terminal_id, run.run_id, cx),
-        false,
+        !closeReason,
         closeReason,
       ),
     );
@@ -1296,10 +1301,12 @@ function renderTriageItemRow(t, item, ui, handlers, locale) {
 
   return v_flex()
     .id(`yours-triage-${item.work_id}`)
-    .px(12)
-    .py(9)
+    .px(10)
+    .py(8)
     .gap(6)
-    .bg(busyThis ? t.selected : t.surface)
+    .rounded(7)
+    .when(busyThis, (el) => el.bg(t.selected))
+    .when(!busyThis, (el) => el.hover((s) => s.bg(t.hover)))
     .child(
       h_flex()
         .gap(8)
@@ -1313,10 +1320,16 @@ function renderTriageItemRow(t, item, ui, handlers, locale) {
             .gap(3)
             .child(
               h_flex()
-                .gap(6)
+                .gap(4)
                 .items_center()
                 .min_w(0)
-                .child(pill(t, `#${item.number}`, t.muted, t.raised))
+                .child(
+                  div()
+                    .flex_none()
+                    .text_size(11.5)
+                    .text_color(t.muted)
+                    .child(`#${item.number} ·`),
+                )
                 .child(
                   div()
                     .flex_1()
@@ -1338,7 +1351,7 @@ function renderTriageItemRow(t, item, ui, handlers, locale) {
             .when(Boolean(excerpt), (col) =>
               col.child(
                 div()
-                  .text_size(11)
+                  .text_size(11.5)
                   .text_color(t.dim)
                   .truncate()
                   .child(oneLine(excerpt, ui.compact ? 70 : 120)),
@@ -1347,7 +1360,7 @@ function renderTriageItemRow(t, item, ui, handlers, locale) {
             .when(Boolean(rowError), (col) =>
               col.child(
                 div()
-                  .text_size(11)
+                  .text_size(11.5)
                   .text_color(t.blocked)
                   .child(rowError.message),
               ),
@@ -1356,7 +1369,7 @@ function renderTriageItemRow(t, item, ui, handlers, locale) {
         .child(
           div()
             .flex_none()
-            .text_size(11)
+            .text_size(11.5)
             .text_color(t.dim)
             .child(formatAge(item.created_at, ui.nowMs, locale)),
         ),
@@ -1381,7 +1394,7 @@ function renderTriageItemRow(t, item, ui, handlers, locale) {
           ),
         )
         .child(
-          actionButton(
+          discreetLink(
             t,
             `yours-triage-close-${item.work_id}`,
             busyClose
@@ -1389,7 +1402,6 @@ function renderTriageItemRow(t, item, ui, handlers, locale) {
               : msg(locale, "tickets.triageClose"),
             Boolean(blockReason),
             (cx) => handlers.triageIssue("close", item, cx),
-            false,
             blockReason,
           ).when(!blockReason, (btn) =>
             btn.tooltip(msg(locale, "tickets.triageCloseTip")),
@@ -1417,7 +1429,7 @@ export function renderYoursTab(t, vm, ui, handlers) {
     ...yours.toHandleInterventions.map((item) =>
       renderToHandleInterventionRow(t, vm, item, ui, handlers),
     ),
-    ...yours.lostRuns.map((run) => renderLostRunCard(t, vm, run, ui, handlers)),
+    ...yours.lostRuns.map((run) => renderLostRunRow(t, vm, run, ui, handlers)),
   ];
 
   return v_flex()
@@ -1427,7 +1439,7 @@ export function renderYoursTab(t, vm, ui, handlers) {
       root.child(
         v_flex()
           .id("yours-sec-decisions")
-          .gap(6)
+          .gap(2)
           .child(
             sectionHeader(
               t,
@@ -1445,7 +1457,7 @@ export function renderYoursTab(t, vm, ui, handlers) {
           )
           .children(
             yours.decisions.map((item) =>
-              renderDecisionCard(t, vm, item, ui, handlers),
+              renderDecisionRow(t, vm, item, ui, handlers),
             ),
           ),
       ),
@@ -1467,7 +1479,7 @@ export function renderYoursTab(t, vm, ui, handlers) {
       root.child(
         v_flex()
           .id("yours-sec-questions")
-          .gap(6)
+          .gap(2)
           .child(
             sectionHeader(
               t,
@@ -1479,7 +1491,7 @@ export function renderYoursTab(t, vm, ui, handlers) {
           )
           .children(
             yours.questions.map((item) =>
-              renderQuestionCard(t, vm, item, ui, handlers),
+              renderQuestionRow(t, vm, item, ui, handlers),
             ),
           ),
       ),
@@ -1488,7 +1500,7 @@ export function renderYoursTab(t, vm, ui, handlers) {
       root.child(
         v_flex()
           .id("yours-sec-handle")
-          .gap(6)
+          .gap(2)
           .child(
             sectionHeader(
               t,
@@ -1498,7 +1510,7 @@ export function renderYoursTab(t, vm, ui, handlers) {
               t.blocked,
             ),
           )
-          .child(groupCard(t, toHandleRows)),
+          .child(rowList(toHandleRows)),
       ),
     )
     .when(yours.totalCount === 0, (root) =>
@@ -1526,7 +1538,7 @@ export function renderYoursTab(t, vm, ui, handlers) {
       root.child(
         v_flex()
           .id("yours-sec-triage")
-          .gap(4)
+          .gap(2)
           .child(
             sectionHeader(
               t,
@@ -1543,8 +1555,7 @@ export function renderYoursTab(t, vm, ui, handlers) {
           )
           .when(!triageFolded, (sec) =>
             sec.child(
-              groupCard(
-                t,
+              rowList(
                 yours.triage.map((item) =>
                   renderTriageItemRow(t, item, ui, handlers, locale),
                 ),
@@ -1557,7 +1568,7 @@ export function renderYoursTab(t, vm, ui, handlers) {
       root.child(
         v_flex()
           .id("yours-sec-feedback")
-          .gap(4)
+          .gap(2)
           .child(
             sectionHeader(
               t,
@@ -1574,8 +1585,7 @@ export function renderYoursTab(t, vm, ui, handlers) {
           )
           .when(!feedbackFolded, (sec) =>
             sec.child(
-              groupCard(
-                t,
+              rowList(
                 yours.feedbackCandidates.map((candidate) =>
                   renderFeedbackCandidateRow(t, vm, candidate, ui, handlers),
                 ),

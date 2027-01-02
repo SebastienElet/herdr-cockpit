@@ -1,5 +1,5 @@
 import { div, svg } from "gpui-kit";
-import { Textarea, h_flex, v_flex } from "gpui-base";
+import { Button, Textarea, h_flex, v_flex } from "gpui-base";
 import { DEFAULT_LOCALE, msg } from "./i18n.js";
 import {
   SOURCE_ICONS,
@@ -28,7 +28,7 @@ export function badge(t, label, color, bg = null) {
     .py(1)
     .rounded(4)
     .flex_none()
-    .text_size(10.5)
+    .text_size(11.5)
     .font_medium()
     .text_color(color)
     .bg(bg ?? t.raised)
@@ -41,22 +41,15 @@ function pill(t, label, textColor = t.muted, bg = t.raised) {
     .py(1)
     .rounded(4)
     .flex_none()
-    .text_size(10.5)
+    .text_size(11.5)
     .font_medium()
     .text_color(textColor)
     .bg(bg)
     .child(label);
 }
 
-function drawerBox(t, id, borderColor = t.border) {
-  return v_flex()
-    .id(id)
-    .p(12)
-    .gap(8)
-    .rounded(8)
-    .bg(t.popover)
-    .border_1()
-    .border_color(borderColor);
+function drawerBox(t, id) {
+  return v_flex().id(id).p(10).gap(8).rounded(7).bg(t.popover);
 }
 
 export function chipButton(t, id, label, active, onClick) {
@@ -86,9 +79,7 @@ export function actionButton(
   primary = false,
   disabledReason = null,
 ) {
-  let el = div()
-    .id(id)
-    .role("button")
+  let el = Button.new(id)
     .h(24)
     .px(8)
     .rounded(5)
@@ -96,34 +87,60 @@ export function actionButton(
     .items_center()
     .justify_center()
     .flex_none()
-    .border_1()
-    .text_size(11.5)
-    .font_medium();
+    .text_size(11.5);
   if (disabled) {
-    el = el.border_color(t.border).text_color(t.dim).opacity(0.45);
+    el = el.disabled(true).text_color(t.dim).opacity(0.45);
     if (disabledReason) el = el.tooltip(disabledReason);
   } else if (primary) {
     el = el
-      .bg(t.solid)
-      .border_color(t.solid)
-      .text_color(t.solid_foreground)
+      .font_medium()
+      .text_color(t.foreground)
       .cursor_pointer()
-      .hover((s) => s.opacity(0.88));
+      .hover((s) => s.bg(t.hover));
   } else {
     el = el
-      .bg(t.surface)
-      .border_color(t.border)
       .text_color(t.muted)
       .cursor_pointer()
-      .hover((s) =>
-        s.bg(t.raised).border_color(t.input).text_color(t.foreground),
-      );
+      .hover((s) => s.bg(t.hover).text_color(t.foreground));
   }
   if (!disabled && onClick) {
     el = el.on_click((_e, cx) => {
       cx.stop_propagation();
       onClick(cx);
     });
+  }
+  return el.child(label);
+}
+
+export function discreetLink(
+  t,
+  id,
+  label,
+  disabled,
+  onClick,
+  disabledReason = null,
+) {
+  let el = Button.new(id)
+    .h(24)
+    .px(6)
+    .rounded(5)
+    .flex()
+    .items_center()
+    .justify_center()
+    .flex_none()
+    .text_size(11.5)
+    .text_color(t.dim);
+  if (disabled) {
+    el = el.disabled(true).opacity(0.45);
+    if (disabledReason) el = el.tooltip(disabledReason);
+  } else {
+    el = el
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        onClick(cx);
+      });
   }
   return el.child(label);
 }
@@ -332,7 +349,7 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
     typeof drawer.branch === "string" && drawer.branch.length > 0
       ? drawer.branch
       : null;
-  return drawerBox(t, "launch-drawer", t.input)
+  return drawerBox(t, "launch-drawer")
     .child(
       v_flex()
         .gap(2)
@@ -402,8 +419,6 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
         .gap(6)
         .rounded(6)
         .bg(t.background)
-        .border_1()
-        .border_color(t.border)
         .child(
           h_flex()
             .id("drawer-prompt-toggle")
@@ -427,7 +442,7 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
             )
             .child(div().flex_1())
             .child(
-              actionButton(
+              discreetLink(
                 t,
                 "drawer-edit-prompt",
                 msg(locale, "common.edit"),
@@ -439,7 +454,7 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
         .when(isFallback, (box) =>
           box.child(
             div()
-              .text_size(10.5)
+              .text_size(11.5)
               .text_color(t.blocked)
               .child(promptPreviewFallbackLabel(locale)),
           ),
@@ -448,7 +463,7 @@ export function renderLaunchDrawer(t, drawer, ui, handlers) {
           box
             .child(
               div()
-                .text_size(10.5)
+                .text_size(11.5)
                 .text_color(t.dim)
                 .truncate()
                 .child(drawer.promptPath),
@@ -512,8 +527,6 @@ export function renderProposalBlock(t, proposal, locale) {
     .gap(4)
     .rounded(6)
     .bg(t.background)
-    .border_1()
-    .border_color(t.border)
     .child(
       h_flex()
         .gap(6)
@@ -521,7 +534,7 @@ export function renderProposalBlock(t, proposal, locale) {
         .items_center()
         .child(
           div()
-            .text_size(11)
+            .text_size(11.5)
             .font_medium()
             .text_color(t.foreground)
             .child(msg(locale, "proposal.title")),
@@ -538,7 +551,7 @@ export function renderProposalBlock(t, proposal, locale) {
         )
         .when(Boolean(sources), (row) =>
           row.child(
-            div().text_size(10.5).text_color(t.dim).child(cleanText(sources)),
+            div().text_size(11.5).text_color(t.dim).child(cleanText(sources)),
           ),
         ),
     )
@@ -577,7 +590,7 @@ export function renderProductConfirmDrawer(
   const locale = ui?.locale ?? DEFAULT_LOCALE;
   const product = item.product;
   const noteEmpty = ui.replyDraft.trim().length === 0;
-  return drawerBox(t, `prod-drawer-${item.fingerprint}`, t.input)
+  return drawerBox(t, `prod-drawer-${item.fingerprint}`)
     .child(
       div()
         .font_medium()
@@ -640,7 +653,7 @@ export function renderArbitratorDrawer(t, vm, ui, handlers) {
   const blockReason = blockDetail?.reason ?? null;
   const blockAttention = Boolean(blockDetail?.attention);
   const busy = ui.busyAction === "arbitrate";
-  return drawerBox(t, "arbitrator-bar", t.input)
+  return drawerBox(t, "arbitrator-bar")
     .child(
       h_flex()
         .gap(6)

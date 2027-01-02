@@ -8,57 +8,7 @@ import {
   formatFeedbackAutoAttachedSummary,
   formatFeedbackCandidateSentence,
 } from "./feedback-model.js";
-
-function fbButton(
-  t,
-  id,
-  label,
-  disabled,
-  onClick,
-  primary = false,
-  disabledReason = null,
-) {
-  let el = div()
-    .id(id)
-    .role("button")
-    .h(24)
-    .px(8)
-    .rounded(5)
-    .flex()
-    .items_center()
-    .justify_center()
-    .flex_none()
-    .border_1()
-    .text_size(11.5)
-    .font_medium();
-  if (disabled) {
-    el = el.border_color(t.border).text_color(t.dim).opacity(0.45);
-    if (disabledReason) el = el.tooltip(disabledReason);
-  } else if (primary) {
-    el = el
-      .bg(t.solid)
-      .border_color(t.solid)
-      .text_color(t.solid_foreground)
-      .cursor_pointer()
-      .hover((s) => s.opacity(0.88));
-  } else {
-    el = el
-      .bg(t.surface)
-      .border_color(t.border)
-      .text_color(t.muted)
-      .cursor_pointer()
-      .hover((s) =>
-        s.bg(t.raised).border_color(t.input).text_color(t.foreground),
-      );
-  }
-  if (!disabled && onClick) {
-    el = el.on_click((_e, cx) => {
-      cx.stop_propagation();
-      onClick(cx);
-    });
-  }
-  return el.child(label);
-}
+import { actionButton, discreetLink } from "./views.js";
 
 function targetOptionLabel(option, locale) {
   if (option.id === "cockpit") {
@@ -78,14 +28,13 @@ function renderTargetOption(t, option, selected, disabled, locale, onSelect) {
   const marker = selected ? "(•)" : "( )";
   let row = h_flex()
     .id(`fb-target-${option.id}`)
+    .role("button")
     .px(8)
     .py(4)
     .gap(6)
     .rounded(5)
     .items_center()
-    .border_1()
-    .border_color(selected ? t.foreground : t.border)
-    .bg(selected ? t.selected : t.background)
+    .when(selected, (el) => el.bg(t.selected))
     .text_size(11.5)
     .text_color(!option.available ? t.dim : selected ? t.foreground : t.muted)
     .child(div().flex_none().font_medium().child(marker))
@@ -126,17 +75,15 @@ export function renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey) {
   const autoAttached = formatFeedbackAutoAttachedSummary(draft);
 
   return div()
-    .px(12)
-    .pb(10)
+    .px(10)
+    .pb(8)
     .child(
       v_flex()
         .id(`fb-form-${draft.fingerprint}`)
         .p(10)
         .gap(8)
-        .rounded(8)
+        .rounded(7)
         .bg(t.popover)
-        .border_1()
-        .border_color(t.input)
         .child(
           v_flex()
             .gap(4)
@@ -198,7 +145,7 @@ export function renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey) {
         .when(autoAttached.length > 0, (box) =>
           box.child(
             div()
-              .text_size(10.5)
+              .text_size(11.5)
               .line_height(1.35)
               .text_color(t.dim)
               .child(
@@ -212,18 +159,17 @@ export function renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey) {
             .items_center()
             .justify_end()
             .child(
-              fbButton(
+              discreetLink(
                 t,
                 `fb-cancel-${draft.fingerprint}`,
                 msg(locale, "common.cancel"),
                 anyBusy,
                 (cx) => handlers.cancelFeedback(cx),
-                false,
                 busyReason,
               ),
             )
             .child(
-              fbButton(
+              actionButton(
                 t,
                 `fb-create-${draft.fingerprint}`,
                 creating
@@ -270,14 +216,14 @@ export function renderCreatedFeedbackBanner(t, created, locale, handlers) {
         )
         .child(
           div()
-            .text_size(10.5)
+            .text_size(11.5)
             .text_color(t.dim)
             .truncate()
             .child(created.issueUrl),
         ),
     )
     .child(
-      fbButton(
+      actionButton(
         t,
         "fb-open-created",
         msg(locale, "feedback.openLink"),
@@ -373,8 +319,8 @@ function renderFeedbackTargetPicker(t, vm, candidate, ui, handlers, locale) {
   const busyReason = anyBusy ? msg(locale, "block.actionInProgress") : null;
 
   return div()
-    .px(12)
-    .pb(10)
+    .px(10)
+    .pb(8)
     .child(
       v_flex()
         .id(`fb-target-picker-${candidate.fingerprint}`)
@@ -382,8 +328,6 @@ function renderFeedbackTargetPicker(t, vm, candidate, ui, handlers, locale) {
         .gap(7)
         .rounded(7)
         .bg(t.popover)
-        .border_1()
-        .border_color(t.input)
         .child(
           div()
             .text_size(11.5)
@@ -397,7 +341,7 @@ function renderFeedbackTargetPicker(t, vm, candidate, ui, handlers, locale) {
             .items_center()
             .children(
               repos.map((repo) =>
-                fbButton(
+                actionButton(
                   t,
                   `fb-pick-target-${repo}`,
                   repo,
@@ -410,46 +354,17 @@ function renderFeedbackTargetPicker(t, vm, candidate, ui, handlers, locale) {
               ),
             )
             .child(
-              fbButton(
+              discreetLink(
                 t,
                 `fb-pick-cancel-${candidate.fingerprint}`,
                 msg(locale, "common.cancel"),
                 anyBusy,
                 (cx) => handlers.cancelFeedbackTargetPicker?.(cx),
-                false,
                 busyReason,
               ),
             ),
         ),
     );
-}
-
-function discreetDismissButton(t, id, label, disabled, onClick, tooltip) {
-  let el = div()
-    .id(id)
-    .role("button")
-    .h(22)
-    .px(6)
-    .rounded(4)
-    .flex()
-    .items_center()
-    .justify_center()
-    .flex_none()
-    .text_size(11)
-    .text_color(t.dim);
-  if (tooltip) el = el.tooltip(tooltip);
-  if (disabled) {
-    el = el.opacity(0.45);
-  } else {
-    el = el
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        onClick?.(cx);
-      });
-  }
-  return el.child(label);
 }
 
 export function renderFeedbackCandidateRow(t, vm, candidate, ui, handlers) {
@@ -469,26 +384,30 @@ export function renderFeedbackCandidateRow(t, vm, candidate, ui, handlers) {
     locale,
   );
   const showDismiss = hovered || dismissing;
+  const selected = pickerOpen || dismissing || creating;
 
   return v_flex()
     .id(rowId)
-    .bg(pickerOpen || dismissing || creating ? t.selected : t.surface)
+    .rounded(7)
+    .when(selected, (el) => el.bg(t.selected))
+    .when(!selected && hovered, (el) => el.bg(t.hover))
+    .when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
     .on_hover((on, cx) => handlers.setHoveredRow?.(rowId, on, cx))
     .child(
       h_flex()
-        .px(12)
+        .px(10)
         .py(8)
         .gap(8)
         .items_center()
         .child(renderFeedbackSentence(t, candidate, sentence, handlers))
         .child(
           h_flex()
-            .gap(6)
+            .gap(4)
             .items_center()
             .flex_none()
             .when(showDismiss, (actions) =>
               actions.child(
-                discreetDismissButton(
+                discreetLink(
                   t,
                   `fb-dismiss-${candidate.fingerprint}`,
                   dismissing
@@ -496,12 +415,14 @@ export function renderFeedbackCandidateRow(t, vm, candidate, ui, handlers) {
                     : msg(locale, "feedback.dismiss"),
                   anyBusy,
                   (cx) => handlers.dismissFeedbackCandidate?.(candidate, cx),
-                  anyBusy ? busyReason : msg(locale, "feedback.dismissTip"),
+                  busyReason,
+                ).when(!anyBusy, (btn) =>
+                  btn.tooltip(msg(locale, "feedback.dismissTip")),
                 ),
               ),
             )
             .child(
-              fbButton(
+              actionButton(
                 t,
                 `fb-note-${candidate.fingerprint}`,
                 creating
@@ -509,7 +430,7 @@ export function renderFeedbackCandidateRow(t, vm, candidate, ui, handlers) {
                   : msg(locale, "feedback.noteAction"),
                 anyBusy,
                 (cx) => handlers.noteFeedbackCandidate?.(candidate, cx),
-                false,
+                true,
                 busyReason,
               ),
             ),
@@ -559,24 +480,11 @@ export function renderFeedbackSection(t, vm, ui, handlers) {
         )
         .child(
           v_flex()
-            .rounded(8)
-            .bg(t.surface)
-            .border_1()
-            .border_color(t.border)
-            .overflow_hidden()
+            .gap(2)
             .children(
-              candidates.map((candidate, idx) => {
-                const row = renderFeedbackCandidateRow(
-                  t,
-                  vm,
-                  candidate,
-                  ui,
-                  handlers,
-                );
-                return idx === 0
-                  ? row
-                  : div().border_t_1().border_color(t.border).child(row);
-              }),
+              candidates.map((candidate) =>
+                renderFeedbackCandidateRow(t, vm, candidate, ui, handlers),
+              ),
             ),
         ),
     );

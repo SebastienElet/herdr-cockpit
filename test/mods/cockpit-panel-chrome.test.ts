@@ -390,10 +390,22 @@ beforeAll(async () => {
   }));
 
   await mock.module("gpui-base", () => ({
+    Button: {
+      new: (id: string | number): unknown =>
+        (createFakeElement("button") as { id: (v: string) => unknown }).id(
+          String(id),
+        ),
+    },
     Input: { new: (): unknown => createFakeElement("input") },
     InputState: {
       new: (opts?: { readonly value?: string }): unknown =>
         createFakeInput(opts?.value ?? ""),
+    },
+    Popover: {
+      new: (id: string | number): unknown =>
+        (createFakeElement("popover") as { id: (v: string) => unknown }).id(
+          String(id),
+        ),
     },
     ScrollHandle: { new: (): ReadonlyDict => ({}) },
     Textarea: { new: (): unknown => createFakeElement("textarea") },

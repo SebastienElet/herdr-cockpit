@@ -30,16 +30,16 @@ const STATE_FIXTURE_TEXT = readFileSync(
 const FIXTURE_NOW_MS = Date.parse("2026-12-31T22:31:00Z");
 
 describe("cockpit UI i18n and locale detection", () => {
-  test("normalizes supported locales and defaults to English for en* or unsupported locales", () => {
-    expect(DEFAULT_LOCALE).toBe("en");
+  test("normalizes supported locales and defaults to French for unsupported or missing locales", () => {
+    expect(DEFAULT_LOCALE).toBe("fr");
     expect(normalizeLocale("en")).toBe("en");
     expect(normalizeLocale("en-US")).toBe("en");
     expect(normalizeLocale("en_FR")).toBe("en");
-    expect(normalizeLocale("de-DE")).toBe("en");
-    expect(normalizeLocale("ja_JP.UTF-8")).toBe("en");
-    expect(normalizeLocale("")).toBe("en");
-    expect(normalizeLocale(null)).toBe("en");
-    expect(normalizeLocale()).toBe("en");
+    expect(normalizeLocale("de-DE")).toBe("fr");
+    expect(normalizeLocale("ja_JP.UTF-8")).toBe("fr");
+    expect(normalizeLocale("")).toBe("fr");
+    expect(normalizeLocale(null)).toBe("fr");
+    expect(normalizeLocale()).toBe("fr");
 
     expect(normalizeLocale("fr")).toBe("fr");
     expect(normalizeLocale("fr-FR")).toBe("fr");

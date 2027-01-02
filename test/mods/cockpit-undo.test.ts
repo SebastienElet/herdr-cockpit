@@ -77,9 +77,11 @@ describe("cockpit UI mod undo window for Stop and Clore (#52)", () => {
       workId: "github:acme/webapp/issues/42",
     });
     expect(formatUndoBannerMessage(stopEntry)).toContain("#42");
-    expect(formatUndoBannerMessage(stopEntry)).toContain("marked as abandoned");
-    expect(formatUndoBannerMessage(stopEntry, "fr")).toContain(
+    expect(formatUndoBannerMessage(stopEntry)).toContain(
       "marqué comme abandonné",
+    );
+    expect(formatUndoBannerMessage(stopEntry, "en")).toContain(
+      "marked as abandoned",
     );
 
     const untrackedClose = buildPendingStopEntry({
@@ -92,10 +94,10 @@ describe("cockpit UI mod undo window for Stop and Clore (#52)", () => {
     });
     expect(untrackedClose.targetLabel).toBeNull();
     expect(formatUndoBannerMessage(untrackedClose)).toContain(
-      "marked as abandoned",
-    );
-    expect(formatUndoBannerMessage(untrackedClose, "fr")).toContain(
       "marqué comme abandonné",
+    );
+    expect(formatUndoBannerMessage(untrackedClose, "en")).toContain(
+      "marked as abandoned",
     );
   });
 

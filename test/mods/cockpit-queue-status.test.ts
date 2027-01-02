@@ -186,8 +186,16 @@ await mock.module("gpui-kit", () => ({
 }));
 
 await mock.module("gpui-base", () => ({
+  Button: {
+    new: (id: string | number): unknown =>
+      (makeElement("button") as { id: (v: string) => unknown }).id(String(id)),
+  },
   Input: { new: (): unknown => makeElement("input") },
   InputState: { new: makeFakeInputState },
+  Popover: {
+    new: (id: string | number): unknown =>
+      (makeElement("popover") as { id: (v: string) => unknown }).id(String(id)),
+  },
   ScrollHandle: { new: (): ReadonlyDict => ({}) },
   Textarea: { new: (): unknown => makeElement("textarea") },
   TextareaState: { new: makeFakeInputState },

@@ -81,7 +81,7 @@ function renderFilterBar(t, vm, ui, handlers, counts) {
         .child(
           div()
             .flex_none()
-            .text_size(10.5)
+            .text_size(11.5)
             .text_color(t.dim)
             .child(summaryLabel),
         ),
@@ -121,11 +121,12 @@ function renderActivityRow(t, entry, index, vm, ui, handlers) {
   const hovered = ui.hoveredRow === `act-${rowKey}`;
   const visual = eventVisual(t, entry.event);
   const target = resolveActivityOpenTarget(entry, vm);
-  const rowBg = expanded ? t.selected : hovered ? t.hover : t.surface;
-
   return v_flex()
     .id(`act-${rowKey}`)
-    .bg(rowBg)
+    .rounded(7)
+    .when(expanded, (el) => el.bg(t.selected))
+    .when(!expanded && hovered, (el) => el.bg(t.hover))
+    .when(!expanded, (el) => el.hover((s) => s.bg(t.hover)))
     .cursor_pointer()
     .on_hover((on, cx) => handlers.setHoveredRow(`act-${rowKey}`, on, cx))
     .on_click((_e, cx) => handlers.toggleActivityRow(rowKey, cx))
@@ -199,7 +200,7 @@ function renderActivityRow(t, entry, index, vm, ui, handlers) {
           .pl(54)
           .pr(10)
           .pb(7)
-          .text_size(10.5)
+          .text_size(11.5)
           .text_color(t.dim)
           .child(formatActivityDetailLine(entry)),
       ),
@@ -229,12 +230,8 @@ export function renderActivityView(t, vm, ui, handlers) {
     .when(visible.length === 0, (el) =>
       el.child(
         div()
-          .rounded(8)
-          .bg(t.surface)
-          .border_1()
-          .border_color(t.border)
-          .px(12)
-          .py(14)
+          .px(10)
+          .py(12)
           .text_size(12)
           .text_color(t.dim)
           .child(
@@ -249,31 +246,17 @@ export function renderActivityView(t, vm, ui, handlers) {
         .child(
           v_flex()
             .id("activity-list")
-            .rounded(8)
-            .bg(t.surface)
-            .border_1()
-            .border_color(t.border)
-            .overflow_hidden()
+            .gap(2)
             .children(
-              visible.map((entry, index) => {
-                const row = renderActivityRow(
-                  t,
-                  entry,
-                  index,
-                  vm,
-                  ui,
-                  handlers,
-                );
-                return index === 0
-                  ? row
-                  : div().border_t_1().border_color(t.border).child(row);
-              }),
+              visible.map((entry, index) =>
+                renderActivityRow(t, entry, index, vm, ui, handlers),
+              ),
             ),
         )
         .child(
           div()
             .px(2)
-            .text_size(10.5)
+            .text_size(11.5)
             .text_color(t.dim)
             .child(msg(locale, "activity.hintExpand")),
         ),

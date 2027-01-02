@@ -9,6 +9,7 @@ interface FakeNode {
   textColor: string | null;
   tooltip: string | null;
   onClick: ((event: unknown, cx: unknown) => void) | null;
+  onOpenChange: ((open: boolean, cx: unknown) => void) | null;
   children: unknown[];
 }
 
@@ -101,6 +102,7 @@ function makeElement(kind: string, initialText?: string): unknown {
     id: null,
     kind,
     onClick: null,
+    onOpenChange: null,
     role: null,
     textColor: null,
     tooltip: null,
@@ -132,12 +134,22 @@ function makeElement(kind: string, initialText?: string): unknown {
       }
       return proxyRef;
     },
+    content: (value: unknown): unknown => {
+      if (value !== null && value !== undefined) {
+        node.children.push(value);
+      }
+      return proxyRef;
+    },
     id: (value: unknown): unknown => {
       node.id = String(value);
       return proxyRef;
     },
     on_click: (fn: unknown): unknown => {
       node.onClick = fn as (event: unknown, cx: unknown) => void;
+      return proxyRef;
+    },
+    on_open_change: (fn: unknown): unknown => {
+      node.onOpenChange = fn as (open: boolean, cx: unknown) => void;
       return proxyRef;
     },
     role: (value: unknown): unknown => {
@@ -150,6 +162,12 @@ function makeElement(kind: string, initialText?: string): unknown {
     },
     tooltip: (value: unknown): unknown => {
       node.tooltip = String(value);
+      return proxyRef;
+    },
+    trigger: (value: unknown): unknown => {
+      if (value !== null && value !== undefined) {
+        node.children.push(value);
+      }
       return proxyRef;
     },
     when: (condition: unknown, branch: unknown): unknown =>
@@ -196,8 +214,22 @@ await mock.module("gpui-kit", () => ({
 }));
 
 await mock.module("gpui-base", () => ({
+  Button: {
+    new: (id: string | number): unknown =>
+      (
+        makeElement("button") as {
+          id: (name: string) => { role: (roleName: string) => unknown };
+        }
+      )
+        .id(String(id))
+        .role("button"),
+  },
   Input: { new: (): unknown => makeElement("input") },
   InputState: { new: makeFakeInputState },
+  Popover: {
+    new: (id: string | number): unknown =>
+      (makeElement("popover") as { id: (v: string) => unknown }).id(String(id)),
+  },
   ScrollHandle: { new: (): ReadonlyDict => ({}) },
   Textarea: { new: (): unknown => makeElement("textarea") },
   TextareaState: { new: makeFakeInputState },
@@ -1335,7 +1367,11 @@ describe("cockpit To launch tab (#80)", () => {
       "launch-menu-btn-github:acme/agent-skills/issues/80",
     );
     expect(collectTexts(menuBtn)).toEqual(["…"]);
-    menuBtn?.onClick?.({}, fakeCx);
+    const menuPopover = findById(
+      tree,
+      "launch-menu-popover-github:acme/agent-skills/issues/80",
+    );
+    menuPopover?.onOpenChange?.(false, fakeCx);
 
     findById(
       tree,
@@ -1348,7 +1384,7 @@ describe("cockpit To launch tab (#80)", () => {
 
     expect(events).toEqual([
       "launch",
-      ["menu", "launch-ticket-github:acme/agent-skills/issues/80"],
+      ["menu", null],
       ["menu", null],
       ["pin", "github:acme/agent-skills/issues/80", true],
       ["menu", null],

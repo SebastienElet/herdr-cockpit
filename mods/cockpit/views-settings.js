@@ -5,20 +5,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { renderSecondaryBackBar } from "./views-chrome.js";
 import { shortRepo } from "./model.js";
 
-function groupCard(t, children) {
-  return v_flex()
-    .rounded(8)
-    .bg(t.surface)
-    .border_1()
-    .border_color(t.border)
-    .overflow_hidden()
-    .children(
-      children.map((child, idx) =>
-        idx === 0
-          ? child
-          : div().border_t_1().border_color(t.border).child(child),
-      ),
-    );
+function rowList(children) {
+  return v_flex().gap(2).children(children);
 }
 
 function sectionHeader(t, id, label, count = null) {
@@ -383,14 +371,16 @@ function renderGeneralSection(t, model, handlers) {
       ),
     )
     .child(
-      groupCard(t, [
+      rowList([
         h_flex()
           .id("settings-global-capacity")
-          .px(12)
-          .py(8)
+          .px(10)
+          .py(7)
           .gap(8)
+          .rounded(7)
           .items_center()
           .justify_between()
+          .hover((s) => s.bg(t.hover))
           .child(
             div()
               .flex_1()
@@ -415,11 +405,13 @@ function renderGeneralSection(t, model, handlers) {
           ),
         h_flex()
           .id("settings-automation")
-          .px(12)
-          .py(8)
+          .px(10)
+          .py(7)
           .gap(8)
+          .rounded(7)
           .items_center()
           .justify_between()
+          .hover((s) => s.bg(t.hover))
           .child(
             div()
               .flex_1()
@@ -468,9 +460,12 @@ function renderRepoBlock(t, entry, model, ui, handlers) {
   const hovered = ui?.hoveredRow === rowId;
   return v_flex()
     .id(rowId)
-    .px(12)
-    .py(9)
+    .px(10)
+    .py(8)
     .gap(6)
+    .rounded(7)
+    .when(hovered, (el) => el.bg(t.hover))
+    .hover((s) => s.bg(t.hover))
     .on_hover((on, cx) => handlers.setHoveredRow?.(rowId, on, cx))
     .child(
       h_flex()
@@ -493,7 +488,7 @@ function renderRepoBlock(t, entry, model, ui, handlers) {
             )
             .children(
               entry.badges.map((tag) =>
-                div().flex_none().text_size(10.5).text_color(t.dim).child(tag),
+                div().flex_none().text_size(11.5).text_color(t.dim).child(tag),
               ),
             )
             .when(
@@ -565,12 +560,8 @@ function renderReposSection(t, model, ui, handlers) {
     .when(model.repos.length === 0, (sec) =>
       sec.child(
         div()
-          .rounded(8)
-          .bg(t.surface)
-          .border_1()
-          .border_color(t.border)
-          .px(12)
-          .py(12)
+          .px(10)
+          .py(10)
           .text_size(12)
           .text_color(t.dim)
           .child(msg(model.locale, "settings.noRepos")),
@@ -578,8 +569,7 @@ function renderReposSection(t, model, ui, handlers) {
     )
     .when(model.repos.length > 0, (sec) =>
       sec.child(
-        groupCard(
-          t,
+        rowList(
           model.repos.map((entry) =>
             renderRepoBlock(t, entry, model, ui, handlers),
           ),
@@ -591,11 +581,13 @@ function renderReposSection(t, model, ui, handlers) {
 function renderFeedbackRow(t, id, row) {
   return h_flex()
     .id(id)
-    .px(12)
-    .py(8)
+    .px(10)
+    .py(7)
     .gap(8)
+    .rounded(7)
     .items_center()
     .justify_between()
+    .hover((s) => s.bg(t.hover))
     .child(
       div()
         .flex_none()
@@ -649,11 +641,13 @@ function renderFeedbackModeOption(t, option, busy, handlers) {
 function renderFeedbackModeRow(t, mode, handlers) {
   return h_flex()
     .id("settings-feedback-mode")
-    .px(12)
-    .py(8)
+    .px(10)
+    .py(7)
     .gap(8)
+    .rounded(7)
     .items_center()
     .justify_between()
+    .hover((s) => s.bg(t.hover))
     .child(
       div()
         .flex_1()
@@ -687,7 +681,7 @@ function renderFeedbackReposSection(t, model, handlers) {
       ),
     )
     .child(
-      groupCard(t, [
+      rowList([
         renderFeedbackModeRow(t, model.feedback.mode, handlers),
         renderFeedbackRow(
           t,

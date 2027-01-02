@@ -270,7 +270,10 @@ describe("cockpit UI mod model and assets", () => {
       FIXTURE_NOW_MS + STALE_MS + 60_000,
     );
     expect(staleVm?.stale).toBe(true);
-    expect(arbitrateBlockReason(staleVm, "acme/webapp")).toContain("Stale");
+    expect(arbitrateBlockReason(staleVm, "acme/webapp")).toContain("obsolète");
+    expect(arbitrateBlockReason(staleVm, "acme/webapp", "en")).toContain(
+      "Stale",
+    );
   });
 
   test("applies optimistic config immutably for paused, auto_tickets, auto_rebase, and auto_merge", () => {
