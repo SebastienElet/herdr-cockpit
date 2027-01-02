@@ -71,6 +71,7 @@ function autoSyncInstalledLayout(
     return null;
   }
   const synced = syncLayoutFile({
+    appHome,
     destinationPath: layoutDest,
     dryRun: false,
     layoutContent: lookup.assets.layoutContent,

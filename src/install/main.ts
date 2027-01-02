@@ -135,12 +135,10 @@ function runLayoutSync(
   if (!parsed.includeLayout || assets.layoutContent === null) {
     return { ok: true, report: null };
   }
-  const destinationPath = join(
-    herdrAppHome(io.env),
-    "layouts",
-    LAYOUT_FILENAME,
-  );
+  const appHome = herdrAppHome(io.env);
+  const destinationPath = join(appHome, "layouts", LAYOUT_FILENAME);
   return syncLayoutFile({
+    appHome,
     destinationPath,
     dryRun: parsed.dryRun,
     layoutContent: assets.layoutContent,

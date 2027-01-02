@@ -161,34 +161,67 @@ function resolvePackagedLayout(
   return { content: builtinLayout, ok: true, source: "builtin" };
 }
 
+type LayoutClassification =
+  | { readonly ok: true; readonly status: LayoutStatus }
+  | { readonly ok: false; readonly error: string };
+
+function validateLayoutParents(
+  destinationPath: string,
+  appHome: string | undefined,
+): string | null {
+  const directories =
+    appHome === undefined
+      ? [resolve(dirname(destinationPath))]
+      : [...new Set([resolve(appHome), resolve(dirname(destinationPath))])];
+  for (const directory of directories) {
+    const stat = safeLstat(directory);
+    if (stat !== null && stat.isSymbolicLink()) {
+      return `refusing to write layout through symlinked directory: ${directory}`;
+    }
+    if (stat !== null && !stat.isDirectory()) {
+      return `layout directory is not a directory: ${directory}`;
+    }
+  }
+  return null;
+}
+
 function classifyLayout(
   destinationPath: string,
   layoutContent: string,
   source: string,
-): LayoutStatus | "not_file" | "self_overwrite" {
+): LayoutClassification {
   const stat = safeLstat(destinationPath);
   if (stat === null) {
-    return "created";
+    return { ok: true, status: "created" };
   }
   if (stat.isSymbolicLink()) {
-    return "replaced_symlink";
+    return { ok: true, status: "replaced_symlink" };
   }
   if (!stat.isFile()) {
-    return "not_file";
+    return {
+      error: `layout destination is not a file: ${destinationPath}`,
+      ok: false,
+    };
   }
   if (
     source !== "builtin" &&
     canonicalFilePath(source) === canonicalFilePath(destinationPath)
   ) {
-    return "self_overwrite";
+    return {
+      error: `layout source and destination resolve to the same file: ${destinationPath}`,
+      ok: false,
+    };
   }
-  return readFileSync(destinationPath, "utf8") === layoutContent
-    ? "unchanged"
-    : "updated";
+  const status =
+    readFileSync(destinationPath, "utf8") === layoutContent
+      ? "unchanged"
+      : "updated";
+  return { ok: true, status };
 }
 
 function syncLayoutFile(
   input: Readonly<{
+    appHome?: string | undefined;
     layoutContent: string;
     source: string;
     destinationPath: string;
@@ -201,26 +234,24 @@ function syncLayoutFile(
       ok: false,
     };
   }
-  const status = classifyLayout(
+  const parentError = validateLayoutParents(
+    input.destinationPath,
+    input.appHome,
+  );
+  if (parentError !== null) {
+    return { error: parentError, ok: false };
+  }
+  const classified = classifyLayout(
     input.destinationPath,
     input.layoutContent,
     input.source,
   );
-  if (status === "not_file") {
-    return {
-      error: `layout destination is not a file: ${input.destinationPath}`,
-      ok: false,
-    };
-  }
-  if (status === "self_overwrite") {
-    return {
-      error: `layout source and destination resolve to the same file: ${input.destinationPath}`,
-      ok: false,
-    };
+  if (!classified.ok) {
+    return classified;
   }
   if (!input.dryRun) {
     mkdirSync(dirname(input.destinationPath), { recursive: true });
-    if (status !== "unchanged") {
+    if (classified.status !== "unchanged") {
       writeTextAtomic(input.destinationPath, input.layoutContent);
     }
   }
@@ -229,7 +260,7 @@ function syncLayoutFile(
     report: {
       destination: input.destinationPath,
       source: input.source,
-      status,
+      status: classified.status,
     },
   };
 }

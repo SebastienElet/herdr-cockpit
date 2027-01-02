@@ -777,4 +777,94 @@ describe("herdr-cockpit install", () => {
     ).toBe(0);
     expect(textIo.stdout()).toContain("layout:");
   });
+
+  test("refuses to write through symlinked layouts directory in install and watch", async () => {
+    const { env, home } = makeIsolatedHome();
+    const dotLayoutsDir = mkdtempSync(join(tmpdir(), "dotfiles-layouts-dir-"));
+    const dotLayout = join(dotLayoutsDir, "cockpit-usage.json");
+    const originalDotContent =
+      '{"id":"root","type":"row","title":"Tracked Dotfile"}\n';
+    writeFileSync(dotLayout, originalDotContent);
+
+    const appHome = join(home, ".config", "herdr-app");
+    mkdirSync(appHome, { recursive: true });
+    const layoutsLink = join(appHome, "layouts");
+    symlinkSync(dotLayoutsDir, layoutsLink);
+
+    const dryRunIo = captureIo({ env });
+    expect(
+      await run(
+        "herdr-cockpit",
+        ["install", "--layout-only", "--source", REPO_ROOT, "--dry-run"],
+        dryRunIo,
+      ),
+    ).toBe(2);
+    expect(dryRunIo.stderr()).toContain("symlink");
+
+    const installIo = captureIo({ env });
+    expect(
+      await run(
+        "herdr-cockpit",
+        ["install", "--layout-only", "--source", REPO_ROOT],
+        installIo,
+      ),
+    ).toBe(2);
+    expect(installIo.stderr()).toContain("symlink");
+
+    const watchIo = captureIo({
+      env: { ...env, HERDR_COCKPIT_ASSETS_DIR: REPO_ROOT },
+    });
+    expect(await runSingleWatchCycle(watchIo)).toBe(0);
+    expect(watchIo.stderr()).toContain("symlink");
+    expect([
+      lstatSync(layoutsLink).isSymbolicLink(),
+      readFileSync(dotLayout, "utf8"),
+    ]).toEqual([true, originalDotContent]);
+  });
+
+  test("refuses to write through symlinked app home or non-directory layouts parent", async () => {
+    const { env } = makeIsolatedHome();
+    const dotAppDir = mkdtempSync(join(tmpdir(), "dotfiles-app-dir-"));
+    const dotAppLayout = join(dotAppDir, "layouts", "cockpit-usage.json");
+    const originalDotContent =
+      '{"id":"root","type":"row","title":"Tracked Dotfile"}\n';
+    mkdirSync(join(dotAppDir, "layouts"), { recursive: true });
+    writeFileSync(dotAppLayout, originalDotContent);
+
+    const symlinkedAppHome = join(
+      mkdtempSync(join(tmpdir(), "symlinked-app-parent-")),
+      "herdr-app",
+    );
+    symlinkSync(dotAppDir, symlinkedAppHome);
+    const symlinkedAppIo = captureIo({
+      env: { ...env, HERDR_APP_HOME: `${symlinkedAppHome}/` },
+    });
+    expect(
+      await run(
+        "herdr-cockpit",
+        ["install", "--layout-only", "--source", REPO_ROOT],
+        symlinkedAppIo,
+      ),
+    ).toBe(2);
+    expect(symlinkedAppIo.stderr()).toContain("symlink");
+    expect(readFileSync(dotAppLayout, "utf8")).toBe(originalDotContent);
+
+    const fileParentHome = makeIsolatedHome();
+    mkdirSync(join(fileParentHome.home, ".config", "herdr-app"), {
+      recursive: true,
+    });
+    writeFileSync(
+      join(fileParentHome.home, ".config", "herdr-app", "layouts"),
+      "not a directory\n",
+    );
+    const fileParentIo = captureIo({ env: fileParentHome.env });
+    expect(
+      await run(
+        "herdr-cockpit",
+        ["install", "--layout-only", "--source", REPO_ROOT],
+        fileParentIo,
+      ),
+    ).toBe(2);
+    expect(fileParentIo.stderr()).toContain("not a directory");
+  });
 });
