@@ -256,12 +256,9 @@ const {
 const { default: Cockpit } = await import("../../mods/cockpit/main.js");
 const { renderQuickLaunchView } =
   await import("../../mods/cockpit/views-quick-launch.js");
-const { renderUnifiedSidebar } =
-  await import("../../mods/cockpit/unified-sidebar.js");
-const { buildSidebarViewModel } =
-  await import("../../mods/cockpit/unified-sidebar-model.js");
-const { buildUnifiedWorkModel } =
-  await import("../../mods/cockpit/unified-model.js");
+const { renderSpacesSidebar } =
+  await import("../../mods/cockpit/views-spaces.js");
+const { buildSpacesModel } = await import("../../mods/cockpit/spaces-model.js");
 const { renderSettingsView } =
   await import("../../mods/cockpit/views-settings.js");
 const { buildViewModel } = await import("../../mods/cockpit/model.js");
@@ -610,13 +607,11 @@ describe("quick-launch model and UI (#114)", () => {
     expect(launched).toBe(1);
   });
 
-  test("shows hover + quick-launch button on Other spaces rows and Settings repo headers", () => {
-    const sidebarVm = buildSidebarViewModel({
+  test("shows hover + quick-launch button on Spaces project rows and Settings repo headers", () => {
+    const sidebarVm = buildSpacesModel({
       agents: [],
       locale: "fr",
       nowMs: Date.parse("2027-01-02T09:39:00Z"),
-      otherSpacesExpanded: true,
-      parsedKind: "ready",
       spaces: [
         {
           active: false,
@@ -663,49 +658,46 @@ describe("quick-launch model and UI (#114)", () => {
     });
 
     const openedSpaces: string[] = [];
-    const renderWithHover = (hoveredSpaceId: string | null): unknown =>
-      renderUnifiedSidebar(
+    const renderWithHover = (hoveredRowId: string | null): unknown =>
+      renderSpacesSidebar(
         TEST_THEME,
         sidebarVm,
         {
           canExpand: false,
+          colors: {},
           handle: {},
-          hoveredSpaceId,
+          hoveredRowId,
           narrow: false,
           overlay: null,
+          parsedKind: "ready",
           refreshing: false,
           scroll: {},
-          searchFocused: false,
-          searchInput: {},
           showHeader: false,
+          spaceMarks: "neutral",
         },
         {
-          activateOtherSpace: noop,
-          activateWorkItem: noop,
-          clearSearch: noop,
+          activateRow: noop,
           closeOverlay: noop,
           expandSidebar: noop,
           onKeyDown: noop,
-          openQuickLaunch: noop,
-          openQuickLaunchForSpace: (row: { readonly id: string }): void => {
+          openQuickLaunchForProject: (row: { readonly id: string }): void => {
             openedSpaces.push(row.id);
           },
           refresh: noop,
-          setHoveredSpace: noop,
-          toggleOtherSpaces: noop,
+          setHoveredRow: noop,
         },
       );
 
     const idleTree = renderWithHover(null);
     expect(
-      findById(idleTree, "sidebar-space-quick-launch-sp-dotfiles"),
+      findById(idleTree, "spaces-project-quick-launch-sp-dotfiles"),
     ).toBeNull();
 
     const hoveredTree = renderWithHover("sp-dotfiles");
     assertSoberColors(hoveredTree);
     const plusBtn = findById(
       hoveredTree,
-      "sidebar-space-quick-launch-sp-dotfiles",
+      "spaces-project-quick-launch-sp-dotfiles",
     );
     expect(plusBtn).not.toBeNull();
     plusBtn?.onClick?.({}, { stop_propagation: noop });
@@ -786,8 +778,8 @@ describe("quick-launch model and UI (#114)", () => {
     expect(openedRepos).toEqual(["SebastienElet/dotfiles"]);
   });
 
-  test("places a quick-launched manual agent waiting without prompt (idle) in In progress / En cours and registers command palette entry", () => {
-    const unified = buildUnifiedWorkModel({
+  test("attaches an idle quick-launched manual agent to its Spaces row without loader, focuses its terminal on click, and registers command palette entry", () => {
+    const spacesVm = buildSpacesModel({
       agents: [
         {
           address: "t-quick",
@@ -835,10 +827,13 @@ describe("quick-launch model and UI (#114)", () => {
       ],
     });
 
-    expect(unified.byGroup.running.map((item) => item.id)).toEqual([
-      "agent:t-quick",
-    ]);
-    expect(unified.byGroup.running[0]?.status).toBe("En cours");
+    expect(spacesVm.rows).toHaveLength(1);
+    expect(spacesVm.rows[0]?.spaceId).toBe("sp-dotfiles");
+    expect(spacesVm.rows[0]?.indicator).toBe("none");
+    expect(spacesVm.rows[0]?.clickAction).toEqual({
+      args: { terminal: "t-quick" },
+      command: "pane.focus",
+    });
 
     const manifest = JSON.parse(
       readFileSync(join(REPO_ROOT, "mods", "cockpit", "mod.json"), "utf8"),
@@ -984,57 +979,48 @@ describe("quick-launch model and UI (#114)", () => {
       status: null,
       tabs: [],
     };
-    const sidebarVm = buildSidebarViewModel({
+    const sidebarVm = buildSpacesModel({
       agents: [],
-      locale: "en",
+      locale: "fr",
       nowMs: Date.parse("2027-01-02T09:39:00Z"),
-      otherSpacesExpanded: true,
-      parsedKind: "ready",
       spaces: [remoteSpace],
       state: null,
       terminals: [],
     });
 
-    const hoveredRemoteTree = renderUnifiedSidebar(
+    const hoveredRemoteTree = renderSpacesSidebar(
       TEST_THEME,
       sidebarVm,
       {
         canExpand: false,
+        colors: {},
         handle: {},
-        hoveredSpaceId: "devbox/sp-dotfiles",
+        hoveredRowId: "devbox/sp-dotfiles",
         narrow: false,
         overlay: null,
+        parsedKind: "ready",
         refreshing: false,
         scroll: {},
-        searchFocused: false,
-        searchInput: {},
         showHeader: false,
+        spaceMarks: "neutral",
       },
       {
-        activateOtherSpace: noop,
-        activateWorkItem: noop,
-        clearSearch: noop,
+        activateRow: noop,
         closeOverlay: noop,
         expandSidebar: noop,
         onKeyDown: noop,
-        openQuickLaunch: noop,
-        openQuickLaunchForSpace: noop,
+        openQuickLaunchForProject: noop,
         refresh: noop,
-        setHoveredSpace: noop,
-        toggleOtherSpaces: noop,
+        setHoveredRow: noop,
       },
     );
     expect(
       findById(
         hoveredRemoteTree,
-        "sidebar-space-quick-launch-devbox/sp-dotfiles",
+        "spaces-project-quick-launch-devbox/sp-dotfiles",
       ),
     ).toBeNull();
-    expect(
-      walkNodes(hoveredRemoteTree).some((node) =>
-        node.children.includes("devbox · main"),
-      ),
-    ).toBe(true);
+    expect(findById(hoveredRemoteTree, "machine-devbox")).not.toBeNull();
 
     const remoteSpec = quickLaunchOverlaySpec({
       folder: "/Users/tester/.dotfiles",

@@ -127,7 +127,24 @@ export function buildWorkIndex(state) {
     if (!prWorkId) continue;
     add(prWorkId, `PR #${ticket.pr.number}`, ticket.title);
   }
+  for (const run of state?.runs ?? []) {
+    if (run && typeof run.title === "string" && run.title.trim().length > 0) {
+      add(run.work_id, null, run.title);
+    }
+  }
   return index;
+}
+
+const COMBINING_MARKS_RE = /[\u0300-\u036f]/g;
+
+export function normalizeSearchText(value) {
+  if (typeof value !== "string") return "";
+  return value
+    .normalize("NFD")
+    .replace(COMBINING_MARKS_RE, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function shortSha(sha) {

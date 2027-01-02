@@ -1138,7 +1138,7 @@ describe("wt prune --auto (real git)", () => {
       const version = upgraded
         .query<{ user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(version).toBe(5);
+      expect(version).toBe(6);
       const count = upgraded
         .query<{ count: number }, []>("SELECT count(*) AS count FROM worktrees")
         .get()?.count;
@@ -1177,7 +1177,7 @@ describe("wt prune --auto (real git)", () => {
       const version = upgraded
         .query<{ user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(version).toBe(5);
+      expect(version).toBe(6);
       const failures = listPruneFailures(upgraded);
       expect(failures).toHaveLength(1);
       expect(failures[0]).toMatchObject({

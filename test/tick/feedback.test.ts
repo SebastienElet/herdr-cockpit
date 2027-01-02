@@ -781,7 +781,7 @@ describe("feedback projection and explicit CLI actions", () => {
         upgraded
           .query<{ user_version: number }, []>("PRAGMA user_version")
           .get()?.user_version,
-      ).toBe(5);
+      ).toBe(6);
       expect(
         upgraded
           .query<{ count: number }, []>(

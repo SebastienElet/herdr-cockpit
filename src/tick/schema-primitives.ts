@@ -106,6 +106,7 @@ const runRowSchema = z
     started_at: timestampSchema,
     state: runStateSchema,
     terminal_id: z.string().min(1).max(MAX_TERMINAL_ID_LENGTH).nullable(),
+    title: titleSchema.nullable().optional(),
     updated_at: timestampSchema,
     verdict: verdictSchema.nullable(),
     work_id: stateWorkIdSchema,

@@ -20,9 +20,9 @@ import { withLock } from "../lock.ts";
 
 const LOCK_TIMEOUT_SECONDS = 10;
 const ACTIVE_RUNS_SQL =
-  "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs WHERE state = 'active' AND terminal_id IS NOT NULL ORDER BY updated_at DESC, attempt DESC";
+  "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, title, started_at, updated_at FROM runs WHERE state = 'active' AND terminal_id IS NOT NULL ORDER BY updated_at DESC, attempt DESC";
 const RECENT_RUNS_SQL =
-  "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs ORDER BY updated_at DESC, attempt DESC LIMIT 100";
+  "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, title, started_at, updated_at FROM runs ORDER BY updated_at DESC, attempt DESC LIMIT 100";
 
 interface ReconcileOutcome {
   readonly runs: Snapshot["runs"];

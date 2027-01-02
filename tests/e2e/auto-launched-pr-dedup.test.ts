@@ -1,9 +1,12 @@
 import {
   INCIDENT_BRANCH,
+  INCIDENT_NOW,
   INCIDENT_PR_WORK_ID,
   INCIDENT_REPO,
+  INCIDENT_SPACE_ID,
   INCIDENT_TERMINAL_ID,
   INCIDENT_TICKET_WORK_ID,
+  TEST_THEME,
   buildIncidentHerdrFixtures,
   buildIncidentPullRequest,
   buildIncidentWorktreePath,
@@ -41,15 +44,16 @@ afterEach(async () => {
   }
 });
 
-function assertSingleClickableRunningRow(sidebar: MountedSidebar): void {
-  const rows = sidebar.visibleWorkRows();
+function assertSingleClickableWorkingRow(sidebar: MountedSidebar): void {
+  const rows = sidebar.visibleWorktreeRows();
   expect(rows).toHaveLength(1);
 
   const [row] = rows;
   expect(row).toBeDefined();
   expect(row?.text).toContain("#1138");
-  expect(row?.groupId).toBe("running");
-  expect(row?.text).toContain("En cours");
+  expect(row?.indicator).toBe("working");
+  expect(row?.indicatorColor).toBe(TEST_THEME.muted);
+  expect(row?.tooltip).toContain("PR #1139");
   expect(row?.clickable).toBe(true);
 
   const commands = row === undefined ? [] : sidebar.clickRow(row);
@@ -58,7 +62,7 @@ function assertSingleClickableRunningRow(sidebar: MountedSidebar): void {
   ).toBe(true);
 }
 
-describe("E2E sidebar: opening a PR on the auto-launched ticket branch stays a single clickable running row", () => {
+describe("E2E Spaces sidebar: opening a PR on the auto-launched ticket branch stays a single clickable working row", () => {
   test("deduplicates when my_pull_requests shares the ticket work_id and head_ref while the ticket is still ready", async () => {
     const worktreeBase = createWorktreeBase();
     const herdr = buildIncidentHerdrFixtures(worktreeBase);
@@ -75,13 +79,13 @@ describe("E2E sidebar: opening a PR on the auto-launched ticket branch stays a s
 
     const sidebar = await mountSidebar({
       agents: herdr.agents,
-      locale: "fr",
+      nowMs: INCIDENT_NOW.getTime(),
       spaces: herdr.spaces,
       state: projected,
       terminals: herdr.terminals,
     });
     mounted.push(sidebar);
-    assertSingleClickableRunningRow(sidebar);
+    assertSingleClickableWorkingRow(sidebar);
   });
 
   test("unites ticket, PR with its own pull work_id, and active run by head_ref without duplicates or disappearance", async () => {
@@ -108,7 +112,7 @@ describe("E2E sidebar: opening a PR on the auto-launched ticket branch stays a s
           address: INCIDENT_TERMINAL_ID,
           cwd: worktreePath,
           labels: {
-            "herdr.space": "sp-dotfiles-1138",
+            "herdr.space": INCIDENT_SPACE_ID,
             "work.id": INCIDENT_PR_WORK_ID,
             "work.kind": "ticket",
             "work.repo": INCIDENT_REPO,
@@ -124,16 +128,13 @@ describe("E2E sidebar: opening a PR on the auto-launched ticket branch stays a s
       });
       const sidebar = await mountSidebar({
         agents: herdr.agents,
-        locale: "fr",
+        nowMs: INCIDENT_NOW.getTime(),
         spaces: herdr.spaces,
         state: projected,
         terminals: herdr.terminals,
       });
       mounted.push(sidebar);
-      assertSingleClickableRunningRow(sidebar);
-
-      sidebar.setSearchQuery("#1139");
-      assertSingleClickableRunningRow(sidebar);
+      assertSingleClickableWorkingRow(sidebar);
     }
   });
 });

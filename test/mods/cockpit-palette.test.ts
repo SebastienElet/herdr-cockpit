@@ -263,8 +263,7 @@ await mock.module("herdr", () => ({
 }));
 
 const { buildViewModel } = await import("../../mods/cockpit/model.js");
-const { buildSidebarViewModel } =
-  await import("../../mods/cockpit/unified-sidebar-model.js");
+const { buildSpacesModel } = await import("../../mods/cockpit/spaces-model.js");
 const { renderBanners, renderLaunchDrawer } =
   await import("../../mods/cockpit/views.js");
 const { renderLaunchTab } = await import("../../mods/cockpit/views-launch.js");
@@ -275,8 +274,8 @@ const { renderFeedbackSection } =
   await import("../../mods/cockpit/views-feedback.js");
 const { renderSettingsView } =
   await import("../../mods/cockpit/views-settings.js");
-const { renderUnifiedSidebar } =
-  await import("../../mods/cockpit/unified-sidebar.js");
+const { renderSpacesSidebar } =
+  await import("../../mods/cockpit/views-spaces.js");
 const { default: Cockpit } = await import("../../mods/cockpit/main.js");
 
 function walkNodes(root: unknown): readonly ReadonlyFakeNode[] {
@@ -510,8 +509,8 @@ function requireById(tree: unknown, id: string): ReadonlyFakeNode {
   return found;
 }
 
-function buildFoldedRailFixtureVm(): ReturnType<typeof buildSidebarViewModel> {
-  return buildSidebarViewModel({
+function buildFoldedRailFixtureVm(): ReturnType<typeof buildSpacesModel> {
+  return buildSpacesModel({
     agents: [
       {
         address: "t-wait",
@@ -668,19 +667,20 @@ function buildFoldedRailFixtureVm(): ReturnType<typeof buildSidebarViewModel> {
 function renderFoldedRailFixture(
   extraHandlers: Readonly<Record<string, unknown>> = {},
 ): unknown {
-  return renderUnifiedSidebar(
+  return renderSpacesSidebar(
     TEST_THEME,
     buildFoldedRailFixtureVm(),
     {
       canExpand: true,
+      colors: {},
       handle: {},
       narrow: true,
       overlay: null,
+      parsedKind: "ready",
       refreshing: false,
       scroll: {},
-      searchFocused: false,
-      searchInput: {},
       showHeader: false,
+      spaceMarks: "neutral",
     },
     { ...noopHandlers(), ...extraHandlers },
   );
@@ -1124,24 +1124,25 @@ describe("cockpit sober grey palette (#67)", () => {
     expect(findAttentionNodes(settingsTree)).toHaveLength(0);
   });
 
-  test("unified sidebar renders alerts with neutral backgrounds/borders and t.blocked text, and feedback banner stays grey", () => {
-    const sidebarVm = buildSidebarViewModel({
-      locale: "en",
+  test("Spaces sidebar renders alerts with neutral backgrounds/borders and t.blocked text, and feedback banner stays grey", () => {
+    const sidebarVm = buildSpacesModel({
+      locale: "fr",
       nowMs: NOW_MS + 20 * 60 * 1000,
-      parsedKind: "ready",
+      spaces: [],
       state: makeBaseState(),
     });
-    const sidebarTree = renderUnifiedSidebar(
+    const sidebarTree = renderSpacesSidebar(
       TEST_THEME,
       sidebarVm,
       {
+        colors: {},
         handle: {},
         overlay: null,
+        parsedKind: "ready",
         refreshing: false,
         scroll: {},
-        searchFocused: false,
-        searchInput: {},
         showHeader: true,
+        spaceMarks: "neutral",
       },
       noopHandlers(),
     );
@@ -1210,75 +1211,37 @@ describe("cockpit sober grey palette (#67)", () => {
     expect(findAttentionNodes(activityTree)).toHaveLength(1);
   });
 
-  test("unified sidebar folded rail renders compact items with t.blocked attention dot and sober palette", () => {
-    const activated: unknown[] = [];
-    const railTree = renderFoldedRailFixture({
-      activateWorkItem: (row: unknown): void => {
-        activated.push(row);
-      },
-    });
-
-    assertSoberPaletteInvariants(railTree);
-    expect(findById(railTree, "sidebar-search-bar")).toBeNull();
-    expect(findById(railTree, "sidebar-rail-list")).not.toBeNull();
-
-    const waitCell = requireById(
-      railTree,
-      "sidebar-rail-work-github:SebastienElet/herdr-cockpit/issues/42",
-    );
-    expect(nodeText(waitCell)).toContain("#42");
-    const attentionDot = requireById(
-      railTree,
-      "sidebar-rail-attention-github:SebastienElet/herdr-cockpit/issues/42",
-    );
-    expect(attentionDot.bg).toBe(TEST_THEME.blocked);
-    expect(attentionDot.size).toBe(5);
-    waitCell.onClick?.({}, {});
-    expect(activated).toHaveLength(1);
-
-    const runCell = requireById(
-      railTree,
-      "sidebar-rail-work-github:SebastienElet/herdr-cockpit/issues/46",
-    );
-    expect(runCell.bg).toBe(TEST_THEME.selected);
-    expect(
-      findById(
-        railTree,
-        "sidebar-rail-attention-github:SebastienElet/herdr-cockpit/issues/46",
-      ),
-    ).toBeNull();
-  });
-
-  test("unified sidebar folded rail supports other spaces toggle, space selection, and » expand control", () => {
+  test("Spaces sidebar folded rail renders compact items with t.blocked attention dot, grey spinner, and sober palette", () => {
     const activated: unknown[] = [];
     let expandClicks = 0;
-    let otherSpaceToggles = 0;
     const railTree = renderFoldedRailFixture({
-      activateOtherSpace: (row: unknown): void => {
+      activateRow: (row: unknown): void => {
         activated.push(row);
       },
       expandSidebar: (): void => {
         expandClicks += 1;
       },
-      toggleOtherSpaces: (): void => {
-        otherSpaceToggles += 1;
-      },
     });
 
-    const otherSpacesToggle = requireById(
-      railTree,
-      "sidebar-rail-other-spaces-toggle",
-    );
-    otherSpacesToggle.onClick?.({}, {});
-    expect(otherSpaceToggles).toBe(1);
+    assertSoberPaletteInvariants(railTree);
+    expect(findById(railTree, "sidebar-rail-list")).not.toBeNull();
 
-    const otherSpaceCell = requireById(
-      railTree,
-      "sidebar-rail-space-sp-dotfiles",
+    expect(
+      requireById(railTree, "spaces-rail-indicator-waiting-sp-42").bg,
+    ).toBe(TEST_THEME.blocked);
+    requireById(railTree, "spaces-rail-row-sp-42").onClick?.({}, {});
+    requireById(railTree, "spaces-rail-row-sp-dotfiles").onClick?.({}, {});
+    expect(activated).toHaveLength(2);
+
+    expect(requireById(railTree, "spaces-rail-row-sp-46").bg).toBe(
+      TEST_THEME.selected,
     );
-    expect(nodeText(otherSpaceCell)).toContain("DO");
-    otherSpaceCell.onClick?.({}, {});
-    expect(activated).toHaveLength(1);
+    expect(
+      findById(railTree, "spaces-rail-indicator-waiting-sp-46"),
+    ).toBeNull();
+    expect(
+      findById(railTree, "spaces-rail-indicator-working-sp-46"),
+    ).not.toBeNull();
 
     const expandBtn = requireById(railTree, "sidebar-rail-expand");
     expect(nodeText(expandBtn)).toBe("»");

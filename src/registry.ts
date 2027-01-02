@@ -2,7 +2,7 @@ import { Database, SQLiteError } from "bun:sqlite";
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 const BUSY_TIMEOUT_MS = 5000;
 const PRIVATE_FILE = 0o600;
 const PRIVATE_DIRECTORY = 0o700;
@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS runs (
   terminal_id TEXT,
   state TEXT NOT NULL,
   verdict TEXT,
+  title TEXT,
   started_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (work_key, attempt)
@@ -122,13 +123,21 @@ function migrate(database: Database): void {
   database
     .transaction(() => {
       database.run(SCHEMA);
-      const columns = database
+      const pruneColumns = database
         .query<{ name: string }, []>("PRAGMA table_info(prune_failures)")
         .all();
-      if (!columns.some((column) => column.name === "dismissed_fingerprint")) {
+      if (
+        !pruneColumns.some((column) => column.name === "dismissed_fingerprint")
+      ) {
         database.run(
           "ALTER TABLE prune_failures ADD COLUMN dismissed_fingerprint TEXT",
         );
+      }
+      const runColumns = database
+        .query<{ name: string }, []>("PRAGMA table_info(runs)")
+        .all();
+      if (!runColumns.some((column) => column.name === "title")) {
+        database.run("ALTER TABLE runs ADD COLUMN title TEXT");
       }
       database.run(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     })

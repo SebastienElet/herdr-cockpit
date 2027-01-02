@@ -1,5 +1,4 @@
-import { normalizeSearchText } from "./unified-sidebar-model.js";
-import { shortRepo } from "./model.js";
+import { normalizeSearchText, shortRepo } from "./model.js";
 
 export const QUICK_LAUNCH_OVERLAY_KEY = "cockpit-quick-launch";
 

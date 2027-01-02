@@ -36,9 +36,13 @@ interface FakeNode {
   kind: string;
   id: string | null;
   role: string | null;
+  bg: string | null;
+  textColor: string | null;
+  spin: number | null;
   tooltip: string | null;
   children: unknown[];
   onClick: ((event: unknown, cx: unknown) => unknown) | null;
+  onHover: ((on: boolean, cx: unknown) => unknown) | null;
 }
 
 type ReadonlyFakeNode = Readonly<
@@ -52,10 +56,12 @@ interface RecordedHostCommand {
 
 interface VisibleSidebarRow {
   readonly id: string;
+  readonly rowKey: string;
   readonly text: string;
   readonly tooltip: string | null;
-  readonly groupId: string | null;
-  readonly groupHeading: string | null;
+  readonly isWorktree: boolean;
+  readonly indicator: "waiting" | "working" | "none";
+  readonly indicatorColor: string | null;
   readonly clickable: boolean;
   readonly node: ReadonlyFakeNode;
 }
@@ -64,6 +70,8 @@ interface SidebarHostInput {
   readonly agents: readonly ReadonlyDict[];
   readonly focused?: ReadonlyDict | null;
   readonly locale?: "en" | "fr";
+  readonly nowMs?: number;
+  readonly panes?: readonly ReadonlyDict[];
   readonly spaces: readonly ReadonlyDict[];
   readonly state: Readonly<Record<string, unknown>>;
   readonly terminals: readonly ReadonlyDict[];
@@ -72,10 +80,15 @@ interface SidebarHostInput {
 interface MountedSidebar {
   readonly stateDir: string;
   readonly render: () => unknown;
-  readonly setSearchQuery: (value: string) => void;
-  readonly visibleWorkRows: () => readonly VisibleSidebarRow[];
+  readonly visibleRows: () => readonly VisibleSidebarRow[];
+  readonly visibleWorktreeRows: () => readonly VisibleSidebarRow[];
+  readonly visibleText: () => string;
+  readonly hoverRow: (row: VisibleSidebarRow, on: boolean) => void;
+  readonly findNode: (id: string) => ReadonlyFakeNode | null;
+  readonly clickNode: (id: string) => readonly RecordedHostCommand[];
   readonly clickRow: (row: VisibleSidebarRow) => readonly RecordedHostCommand[];
   readonly runCalls: () => readonly RecordedHostCommand[];
+  readonly overlayCalls: () => readonly ReadonlyDict[];
   readonly cleanup: () => Promise<void>;
 }
 
@@ -116,7 +129,7 @@ const TEST_THEME: Readonly<Record<string, string>> = {
 const SIDEBAR_LAYOUT: ReadonlyDict = {
   children: [
     {
-      children: [{ id: "work-list", type: "block" }],
+      children: [{ id: "spaces", type: "block" }],
       id: "sidebar",
       size: { px: 268 },
       type: "column",
@@ -140,6 +153,7 @@ const INCIDENT_RUN_ID = "20270102T082947Z-0f2021";
 const INCIDENT_TERMINAL_ID = "t9s";
 const INCIDENT_BRANCH = "issue-1138";
 const INCIDENT_SPACE_ID = "sp-dotfiles-1138";
+const INCIDENT_PROJECT_SPACE_ID = "sp-dotfiles";
 const INCIDENT_PR_SHA: Sha =
   parseSha("187c1358ef86c653e1b9428f5ade80e6a3b6d712") ?? fail("sha");
 const INCIDENT_STARTED_AT: Timestamp =
@@ -155,6 +169,8 @@ const hostState: {
   allowedStateDir: string | null;
   focused: ReadonlyDict | null;
   homeDir: string;
+  overlayCalls: ReadonlyDict[];
+  panes: readonly ReadonlyDict[];
   props: ReadonlyDict;
   runCalls: RecordedHostCommand[];
   spaces: readonly ReadonlyDict[];
@@ -164,16 +180,13 @@ const hostState: {
   allowedStateDir: null,
   focused: null,
   homeDir: "/nonexistent/herdr-e2e-isolated-home",
+  overlayCalls: [],
+  panes: [],
   props: {},
   runCalls: [],
   spaces: [],
   terminals: [],
 };
-
-const activeInputs: {
-  value: string;
-  setValue: (next: string) => void;
-}[] = [];
 
 function isFakeElement(
   value: unknown,
@@ -213,11 +226,15 @@ function isTruthy(value: unknown): boolean {
 
 function makeElement(kind: string, initialText?: string): unknown {
   const node: FakeNode = {
+    bg: null,
     children: initialText === undefined ? [] : [initialText],
     id: null,
     kind,
     onClick: null,
+    onHover: null,
     role: null,
+    spin: null,
+    textColor: null,
     tooltip: null,
   };
   let proxyRef: unknown = null;
@@ -225,6 +242,10 @@ function makeElement(kind: string, initialText?: string): unknown {
   const handlers: Readonly<
     Record<string, (...args: readonly unknown[]) => unknown>
   > = {
+    bg: (value: unknown): unknown => {
+      node.bg = String(value);
+      return proxyRef;
+    },
     child: (value: unknown): unknown => {
       if (value !== null && value !== undefined) {
         node.children.push(value);
@@ -249,8 +270,20 @@ function makeElement(kind: string, initialText?: string): unknown {
       node.onClick = handler as (event: unknown, cx: unknown) => unknown;
       return proxyRef;
     },
+    on_hover: (handler: unknown): unknown => {
+      node.onHover = handler as (on: boolean, cx: unknown) => unknown;
+      return proxyRef;
+    },
     role: (value: unknown): unknown => {
       node.role = String(value);
+      return proxyRef;
+    },
+    spin: (value: unknown): unknown => {
+      node.spin = Number(value);
+      return proxyRef;
+    },
+    text_color: (value: unknown): unknown => {
+      node.textColor = String(value);
       return proxyRef;
     },
     tooltip: (value: unknown): unknown => {
@@ -296,19 +329,15 @@ function makeFakeInputState(initial?: Readonly<{ value?: string }>): {
   readonly value: () => string;
 } {
   const box = {
-    setValue: (next: string): void => {
-      box.value = next;
-    },
     value: typeof initial?.value === "string" ? initial.value : "",
   };
-  activeInputs.push(box);
   return {
     blur: noop,
     focus: noop,
     on: noop,
     release: noop,
     set_value: (next: string): void => {
-      box.setValue(next);
+      box.value = next;
     },
     value: (): string => box.value,
   };
@@ -347,7 +376,7 @@ await mock.module("gpui-kit", () => ({
 await mock.module("gpui-base", () => ({
   Input: { new: (): unknown => makeElement("input") },
   InputState: { new: makeFakeInputState },
-  ScrollHandle: { new: (): ReadonlyDict => ({}) },
+  ScrollHandle: { new: (): ReadonlyDict => ({ scroll_to_item: noop }) },
   Textarea: { new: (): unknown => makeElement("textarea") },
   TextareaState: { new: makeFakeInputState },
   h_flex: (): unknown => makeElement("h_flex"),
@@ -369,16 +398,25 @@ await mock.module("herdr", () => ({
       new Error(`Live subprocess execution blocked in E2E tests: ${command}`),
     ),
   focused: (): ReadonlyDict | null => hostState.focused,
+  hc: (): Promise<never> =>
+    Promise.reject(new Error("Live hc execution blocked in E2E tests")),
   home: (): string => hostState.homeDir,
   layout: (): ReadonlyDict => SIDEBAR_LAYOUT,
+  layoutOptions: (): ReadonlyDict => ({ space_marks: "neutral" }),
+  machines: (): readonly ReadonlyDict[] => [],
   nextCommand: (): Promise<string> => pendingPromise<string>(),
-  openOverlay: noop,
+  openOverlay: (spec: ReadonlyDict): null => {
+    hostState.overlayCalls.push(spec);
+    return null;
+  },
+  panes: (): readonly ReadonlyDict[] => hostState.panes,
   props: (): ReadonlyDict => hostState.props,
   readTextFile: readIsolatedStateFile,
   run: (command: string, args?: unknown): null => {
     hostState.runCalls.push({ args, command });
     return null;
   },
+  setShared: noop,
   settings: (): ReadonlyDict => ({ zoom: 1 }),
   shared: (): undefined => undefined,
   spaces: (): readonly ReadonlyDict[] => hostState.spaces,
@@ -395,8 +433,11 @@ interface CockpitViewInstance {
   init: (initialProps: ReadonlyDict, cx: ReadonlyDict) => void;
   readStateOnce: () => Promise<void>;
   render: (cx: ReadonlyDict) => unknown;
+  renderSidebar: (
+    theme: Readonly<Record<string, string>>,
+    nowMs: number,
+  ) => unknown;
   close: () => Promise<void>;
-  searchInput: { set_value: (next: string) => void } | null;
 }
 
 const { default: Cockpit } =
@@ -444,8 +485,10 @@ function makeIncidentConfig(worktreeBase: string): EffectiveConfig {
 
 interface IncidentStateOptions {
   readonly includeActiveRun?: boolean;
+  readonly includeTicket?: boolean;
   readonly extraRuns?: readonly RunRow[];
   readonly myPullRequests?: readonly PullRequestItem[];
+  readonly now?: Readonly<Date>;
   readonly ticketState?: TicketState;
   readonly worktreeBase: string;
 }
@@ -491,7 +534,7 @@ function buildIncidentTicket(state: TicketState): TicketItem {
   };
 }
 
-function buildIncidentRun(): RunRow {
+function buildIncidentRun(overrides: Partial<RunRow> = {}): RunRow {
   return {
     attempt: 1,
     kind: "ticket",
@@ -501,14 +544,17 @@ function buildIncidentRun(): RunRow {
     started_at: INCIDENT_STARTED_AT,
     state: "active",
     terminal_id: INCIDENT_TERMINAL_ID,
+    title: "Restore Spaces and Agents sidebar temporarily",
     updated_at: INCIDENT_STARTED_AT,
     verdict: null,
     work_id: INCIDENT_TICKET_WORK_ID,
+    ...overrides,
   };
 }
 
 function projectIncidentState(options: IncidentStateOptions): State {
   const includeActiveRun = options.includeActiveRun ?? true;
+  const includeTicket = options.includeTicket ?? true;
   const runs: readonly RunRow[] = [
     ...(includeActiveRun ? [buildIncidentRun()] : []),
     ...(options.extraRuns ?? []),
@@ -552,7 +598,9 @@ function projectIncidentState(options: IncidentStateOptions): State {
         reviews: makeEmptyEnvelope<PullRequestItem>(`forge:${INCIDENT_REPO}`),
         tickets: {
           ...makeEmptyEnvelope<TicketItem>(`tracker:${INCIDENT_REPO}`),
-          items: [buildIncidentTicket(options.ticketState ?? "ready")],
+          items: includeTicket
+            ? [buildIncidentTicket(options.ticketState ?? "ready")]
+            : [],
         },
       },
     ],
@@ -560,7 +608,7 @@ function projectIncidentState(options: IncidentStateOptions): State {
     ticketPullRequests: new Map(),
     verdicts: new Map(),
   };
-  const projected = project(snapshot, null, INCIDENT_NOW);
+  const projected = project(snapshot, null, options.now ?? INCIDENT_NOW);
   return stateSchema.parse(projected);
 }
 
@@ -568,10 +616,18 @@ function buildIncidentWorktreePath(worktreeBase: string): string {
   return join(worktreeBase, ".herdr", "worktrees", "dotfiles", INCIDENT_BRANCH);
 }
 
+function buildIncidentProjectPath(worktreeBase: string): string {
+  return join(worktreeBase, "Code", "dotfiles");
+}
+
 function buildIncidentHerdrFixtures(
   worktreeBase: string,
   options: Readonly<{
     readonly includeAgent?: boolean;
+    readonly includeProjectSpace?: boolean;
+    readonly worktreeSpaceName?: string;
+    readonly extraAgents?: readonly ReadonlyDict[];
+    readonly extraSpaces?: readonly ReadonlyDict[];
     readonly extraTerminals?: readonly ReadonlyDict[];
   }> = {},
 ): Readonly<{
@@ -580,24 +636,42 @@ function buildIncidentHerdrFixtures(
   readonly terminals: readonly ReadonlyDict[];
 }> {
   const worktreePath = buildIncidentWorktreePath(worktreeBase);
+  const projectPath = buildIncidentProjectPath(worktreeBase);
   const templateTerminal =
     FIXTURE_HC.terminals.find((term) => term.status === "working") ?? {};
   const spaces: readonly ReadonlyDict[] = [
+    ...(options.includeProjectSpace === false
+      ? []
+      : [
+          {
+            active: false,
+            branch: "main",
+            folder: projectPath,
+            id: INCIDENT_PROJECT_SPACE_ID,
+            index: 0,
+            machine: null,
+            name: "dotfiles",
+            named: true,
+            status: null,
+            tabs: [],
+          },
+        ]),
     {
       active: false,
       branch: INCIDENT_BRANCH,
       folder: worktreePath,
       id: INCIDENT_SPACE_ID,
-      index: 0,
+      index: 1,
       machine: null,
-      name: "#1138",
-      named: true,
+      name: options.worktreeSpaceName ?? "#1138",
+      named: options.worktreeSpaceName === undefined,
       status: "working",
       tabs: [],
     },
+    ...(options.extraSpaces ?? []),
   ];
-  const agents: readonly ReadonlyDict[] =
-    options.includeAgent === false
+  const agents: readonly ReadonlyDict[] = [
+    ...(options.includeAgent === false
       ? []
       : [
           {
@@ -616,9 +690,11 @@ function buildIncidentHerdrFixtures(
             tab: "tab-9s",
             tab_index: 1,
             tab_name: "1",
-            title: "Working",
+            title: "agy ~/.herdr/worktrees/dotfiles/issue-1138",
           },
-        ];
+        ]),
+    ...(options.extraAgents ?? []),
+  ];
   const terminals: readonly ReadonlyDict[] = [
     {
       ...templateTerminal,
@@ -645,61 +721,102 @@ function collectText(value: unknown): readonly string[] {
     return [String(value)];
   }
   const node = unwrapNode(value);
-  if (node === null) {
+  if (node === null || node.kind === "svg") {
     return [];
   }
   return node.children.flatMap((child) => collectText(child));
 }
 
-function textOf(node: ReadonlyFakeNode): string {
+function textOf(node: unknown): string {
   return collectText(node).join(" ").replaceAll(/\s+/gu, " ").trim();
+}
+
+function walkNodes(root: unknown): readonly ReadonlyFakeNode[] {
+  const out: ReadonlyFakeNode[] = [];
+  const visit = (item: unknown): void => {
+    const node = unwrapNode(item);
+    if (node === null) {
+      return;
+    }
+    out.push(node);
+    for (const child of node.children) {
+      visit(child);
+    }
+  };
+  visit(root);
+  return out;
 }
 
 function findNodeById(
   root: unknown,
   targetId: string,
 ): ReadonlyFakeNode | null {
-  const node = unwrapNode(root);
-  if (node === null) {
-    return null;
-  }
-  if (node.id === targetId) {
-    return node;
-  }
-  for (const child of node.children) {
-    const found = findNodeById(child, targetId);
-    if (found !== null) {
-      return found;
-    }
-  }
-  return null;
+  return walkNodes(root).find((node) => node.id === targetId) ?? null;
 }
 
-function extractVisibleWorkRows(tree: unknown): readonly VisibleSidebarRow[] {
-  const list = findNodeById(tree, "sidebar-work-list");
+function inspectIndicator(
+  rowNode: ReadonlyFakeNode,
+  rowKey: string,
+): {
+  readonly indicator: "waiting" | "working" | "none";
+  readonly indicatorColor: string | null;
+} {
+  const waitingNode = findNodeById(
+    rowNode,
+    `spaces-indicator-waiting-${rowKey}`,
+  );
+  if (waitingNode !== null) {
+    const dot = walkNodes(waitingNode).find((node) => node.bg !== null);
+    return {
+      indicator: "waiting",
+      indicatorColor: dot?.bg ?? null,
+    };
+  }
+  const workingNode = findNodeById(
+    rowNode,
+    `spaces-indicator-working-${rowKey}`,
+  );
+  if (workingNode !== null) {
+    const spinner = walkNodes(workingNode).find((node) => node.kind === "svg");
+    return {
+      indicator: "working",
+      indicatorColor: spinner?.textColor ?? null,
+    };
+  }
+  return { indicator: "none", indicatorColor: null };
+}
+
+function extractVisibleRows(tree: unknown): readonly VisibleSidebarRow[] {
+  const list = findNodeById(tree, "spaces-list");
   if (list === null) {
     return [];
   }
   const rows: VisibleSidebarRow[] = [];
-  let currentGroupId: string | null = null;
-  let currentGroupHeading: string | null = null;
   for (const child of list.children) {
     const node = unwrapNode(child);
-    if (node !== null && node.id !== null) {
-      if (node.id.startsWith("sidebar-group-")) {
-        currentGroupId = node.id.slice("sidebar-group-".length);
-        currentGroupHeading = textOf(node);
-      } else if (node.id.startsWith("sidebar-work-")) {
-        rows.push({
-          clickable: node.onClick !== null,
-          groupHeading: currentGroupHeading,
-          groupId: currentGroupId,
-          id: node.id,
-          node,
-          text: textOf(node),
-          tooltip: node.tooltip,
-        });
-      }
+    if (
+      node !== null &&
+      node.id !== null &&
+      node.id.startsWith("spaces-row-")
+    ) {
+      const rowKey = node.id.slice("spaces-row-".length);
+      const isWorktree = walkNodes(node).some(
+        (entry) =>
+          entry.kind === "svg" &&
+          entry.children.includes("mods/workspace-chrome/branch.svg"),
+      );
+      const { indicator, indicatorColor } = inspectIndicator(node, rowKey);
+      rows.push({
+        clickable: node.onClick !== null,
+        id: node.id,
+        indicator,
+        indicatorColor,
+        isWorktree,
+        node,
+        rowKey,
+        text: textOf(node),
+        tooltip: node.tooltip,
+      });
     }
   }
   return rows;
@@ -726,13 +843,14 @@ async function mountSidebar(input: SidebarHostInput): Promise<MountedSidebar> {
     JSON.stringify(input.state, null, 2),
     "utf8",
   );
-  activeInputs.length = 0;
   hostState.agents = input.agents;
   hostState.allowedStateDir = stateDir;
   hostState.focused = input.focused ?? null;
   hostState.homeDir = stateDir;
+  hostState.overlayCalls = [];
+  hostState.panes = input.panes ?? [];
   hostState.props = {
-    locale: input.locale ?? "fr",
+    ...(input.locale === undefined ? {} : { locale: input.locale }),
     mode: "sidebar",
     stateDir,
   };
@@ -745,25 +863,42 @@ async function mountSidebar(input: SidebarHostInput): Promise<MountedSidebar> {
   view.init(hostState.props, cx);
   await view.readStateOnce();
 
+  const renderTree = (): unknown =>
+    input.nowMs === undefined
+      ? view.render(cx)
+      : view.renderSidebar(TEST_THEME, input.nowMs);
+
   return {
     cleanup: async (): Promise<void> => {
       await view.close();
       hostState.allowedStateDir = null;
       rmSync(stateDir, { force: true, recursive: true });
     },
+    clickNode: (id: string): readonly RecordedHostCommand[] => {
+      const target = findNodeById(renderTree(), id);
+      const before = hostState.runCalls.length;
+      target?.onClick?.({}, cx);
+      return hostState.runCalls.slice(before);
+    },
     clickRow: (row: VisibleSidebarRow): readonly RecordedHostCommand[] => {
       const before = hostState.runCalls.length;
       row.node.onClick?.({}, cx);
       return hostState.runCalls.slice(before);
     },
-    render: (): unknown => view.render(cx),
-    runCalls: (): readonly RecordedHostCommand[] => [...hostState.runCalls],
-    setSearchQuery: (value: string): void => {
-      view.searchInput?.set_value(value);
+    findNode: (id: string): ReadonlyFakeNode | null =>
+      findNodeById(renderTree(), id),
+    hoverRow: (row: VisibleSidebarRow, on: boolean): void => {
+      row.node.onHover?.(on, cx);
     },
+    overlayCalls: (): readonly ReadonlyDict[] => [...hostState.overlayCalls],
+    render: renderTree,
+    runCalls: (): readonly RecordedHostCommand[] => [...hostState.runCalls],
     stateDir,
-    visibleWorkRows: (): readonly VisibleSidebarRow[] =>
-      extractVisibleWorkRows(view.render(cx)),
+    visibleRows: (): readonly VisibleSidebarRow[] =>
+      extractVisibleRows(renderTree()),
+    visibleText: (): string => textOf(renderTree()),
+    visibleWorktreeRows: (): readonly VisibleSidebarRow[] =>
+      extractVisibleRows(renderTree()).filter((row) => row.isWorktree),
   };
 }
 
@@ -782,13 +917,20 @@ export type { MountedSidebar, RecordedHostCommand, VisibleSidebarRow };
 export {
   FIXTURE_STATE,
   INCIDENT_BRANCH,
+  INCIDENT_NOW,
+  INCIDENT_PROJECT_SPACE_ID,
   INCIDENT_PR_WORK_ID,
   INCIDENT_REPO,
   INCIDENT_RUN_ID,
+  INCIDENT_SPACE_ID,
+  INCIDENT_STARTED_AT,
   INCIDENT_TERMINAL_ID,
   INCIDENT_TICKET_WORK_ID,
+  TEST_THEME,
   buildIncidentHerdrFixtures,
+  buildIncidentProjectPath,
   buildIncidentPullRequest,
+  buildIncidentRun,
   buildIncidentWorktreePath,
   isTerminalOpenCommand,
   mountSidebar,
