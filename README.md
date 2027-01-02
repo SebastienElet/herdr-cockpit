@@ -51,13 +51,15 @@ herdr-cockpit install --reload
 cockpit-tick once --read-only --json
 ```
 
-`herdr-cockpit install` copies or updates `~/.config/herdr-app/mods/cockpit`
-(as real files, never symlinks) and
-`~/Library/LaunchAgents/com.sebastienelet.herdr-cockpit.plist` from packaged
-assets or `--source <path>`, without modifying `config.toml` or personal prompt
-overrides under `~/.config/herdr-cockpit/prompts/`. See
-`herdr-cockpit install --help` for flags (`--mod-only`, `--launchagent-only`,
-`--reload`, `--dry-run`, `--json`).
+`herdr-cockpit install` copies or updates `~/.config/herdr-app/mods/cockpit`,
+`~/.config/herdr-app/layouts/cockpit-usage.json`, and
+`~/Library/LaunchAgents/com.sebastienelet.herdr-cockpit.plist` (as real files,
+never symlinks) from packaged assets or `--source <path>`, without modifying
+`config.toml`, personal prompt overrides under `~/.config/herdr-cockpit/prompts/`,
+`settings.json`, `keys.json`, or other layouts. `cockpit-tick watch` also keeps
+the installed layout in sync after `brew upgrade`. See
+`herdr-cockpit install --help` for flags (`--mod-only`, `--layout-only`,
+`--launchagent-only`, `--reload`, `--dry-run`, `--json`).
 
 Default English prompt templates live in `prompts/default/` and are compiled
 into the binary; files under `~/.config/herdr-cockpit/prompts/` override them.

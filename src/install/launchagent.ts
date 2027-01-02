@@ -128,4 +128,4 @@ function syncLaunchAgent(
 }
 
 export type { LaunchAgentReport, LaunchAgentResult, LaunchAgentStatus };
-export { copyFileAtomic, safeLstat, syncLaunchAgent };
+export { copyFileAtomic, safeLstat, syncLaunchAgent, writeTextAtomic };

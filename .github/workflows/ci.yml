@@ -49,6 +49,9 @@ jobs:
           HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ./dist/herdr-cockpit install --json
           test -f "$tmp/.config/herdr-app/mods/cockpit/mod.json"
           test ! -L "$tmp/.config/herdr-app/mods/cockpit"
+          test -f "$tmp/.config/herdr-app/layouts/cockpit-usage.json"
+          test ! -L "$tmp/.config/herdr-app/layouts/cockpit-usage.json"
+          jq -e '.id == "root" and .title == "Cockpit + Usage"' "$tmp/.config/herdr-app/layouts/cockpit-usage.json" >/dev/null
           test -f "$tmp/Library/LaunchAgents/com.sebastienelet.herdr-cockpit.plist"
           plutil -lint "$tmp/Library/LaunchAgents/com.sebastienelet.herdr-cockpit.plist"
   gitleaks:

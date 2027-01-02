@@ -41,14 +41,14 @@ jobs:
           rm -rf "$stage"
           mkdir -p "$stage"
           cp dist/herdr-cockpit "$stage/herdr-cockpit"
-          cp -R mods prompts launchagent "$stage/"
+          cp -R mods layouts prompts launchagent "$stage/"
           smoke_home="$RUNNER_TEMP/herdr-cockpit-smoke"
           rm -rf "$smoke_home"
           mkdir -p "$smoke_home"
           HOME="$smoke_home" XDG_CONFIG_HOME="$smoke_home/.config" \
             "$stage/herdr-cockpit" install --dry-run --json
           archive="$RUNNER_TEMP/herdr-cockpit-macos-arm64.zip"
-          (cd "$stage" && zip -r -X "$archive" herdr-cockpit mods prompts launchagent)
+          (cd "$stage" && zip -r -X "$archive" herdr-cockpit mods layouts prompts launchagent)
           shasum -a 256 "$archive" | tee "$archive.sha256"
           gh release create "$TAG" "$archive" "$archive.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

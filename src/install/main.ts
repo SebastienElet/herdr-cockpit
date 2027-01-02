@@ -5,117 +5,19 @@ import {
   launchAgentPaths,
   resolveAssets,
 } from "./assets.ts";
+import { LAYOUT_FILENAME, syncLayoutFile } from "./layout.ts";
+import { USAGE, parseInstallArgs } from "./args.ts";
 import { EXIT } from "../contracts.ts";
 import type { LaunchAgentReport } from "./launchagent.ts";
+import type { LayoutSyncReport } from "./layout.ts";
 import type { ModSyncReport } from "./sync.ts";
+import type { ParsedInstall } from "./args.ts";
 import type { ToolResult } from "../process.ts";
 import { join } from "node:path";
 import { syncLaunchAgent } from "./launchagent.ts";
 import { syncModDirectory } from "./sync.ts";
 
 const LAUNCHCTL_TIMEOUT_MS = 10_000;
-
-const USAGE = `Usage: herdr-cockpit install [options]
-
-Installs or updates the Herdr App cockpit mod (~/.config/herdr-app/mods/cockpit)
-and macOS LaunchAgent (~/Library/LaunchAgents/${LAUNCHAGENT_LABEL}.plist)
-as real files (never symlinks) without modifying ~/.config/herdr-cockpit/config.toml
-or personal prompt overrides under ~/.config/herdr-cockpit/prompts/.
-
-Options:
-  --source <path>      Local checkout, worktree, or packaged assets directory
-                       (or a mod directory containing mod.json with --mod-only)
-  --mod-only           Install or update only the Herdr App cockpit mod
-  --launchagent-only   Install or update only the macOS LaunchAgent plist
-  --reload             Reload the LaunchAgent via launchctl after updating it
-  --dry-run            Report planned changes without modifying files or launchctl
-  --json               Output a structured JSON report
-  --help, -h           Show this help message
-
-Environment:
-  HERDR_APP_HOME            Override Herdr App home directory
-  HERDR_COCKPIT_ASSETS_DIR  Override packaged assets directory when --source is omitted
-`;
-
-interface ParsedInstall {
-  readonly help: boolean;
-  readonly source: string | undefined;
-  readonly includeMod: boolean;
-  readonly includeLaunchAgent: boolean;
-  readonly reload: boolean;
-  readonly dryRun: boolean;
-  readonly json: boolean;
-}
-
-const BOOL_FLAGS = new Set([
-  "--mod-only",
-  "--launchagent-only",
-  "--reload",
-  "--dry-run",
-  "--json",
-  "--help",
-  "-h",
-]);
-
-function parseFlags(
-  argv: readonly string[],
-): ReadonlyMap<string, string> | null {
-  const values = new Map<string, string>();
-  let index = 0;
-  while (index < argv.length) {
-    const token = argv[index] ?? "";
-    if (values.has(token)) {
-      return null;
-    }
-    if (token === "--source") {
-      const next = argv[index + 1];
-      if (next === undefined || next === "" || next.startsWith("-")) {
-        return null;
-      }
-      values.set(token, next);
-      index += 1;
-    } else if (BOOL_FLAGS.has(token)) {
-      values.set(token, "true");
-    } else {
-      return null;
-    }
-    index += 1;
-  }
-  return values;
-}
-
-function parseInstallArgs(argv: readonly string[]): ParsedInstall | null {
-  const values = parseFlags(argv);
-  if (values === null) {
-    return null;
-  }
-  if (values.has("--help") || values.has("-h")) {
-    return {
-      dryRun: false,
-      help: true,
-      includeLaunchAgent: false,
-      includeMod: false,
-      json: false,
-      reload: false,
-      source: undefined,
-    };
-  }
-  const modOnly = values.has("--mod-only");
-  const launchOnly = values.has("--launchagent-only");
-  const reload = values.has("--reload");
-  if ((modOnly && launchOnly) || (modOnly && reload)) {
-    return null;
-  }
-  return {
-    dryRun: values.has("--dry-run"),
-    help: false,
-    includeLaunchAgent: !modOnly,
-    includeMod: !launchOnly,
-    json: values.has("--json"),
-    reload,
-    source: values.get("--source"),
-  };
-}
 
 function formatToolError(result: Exclude<ToolResult, { kind: "ok" }>): string {
   if (result.kind === "failed") {
@@ -176,6 +78,7 @@ function emitOutput(
   payload: Readonly<{
     dry_run: boolean;
     mod: ModSyncReport | null;
+    layout: LayoutSyncReport | null;
     launchagent: LaunchAgentReport | null;
   }>,
   json: boolean,
@@ -187,6 +90,11 @@ function emitOutput(
   const lines: string[] = [];
   if (payload.mod !== null) {
     lines.push(formatModLine(payload.mod));
+  }
+  if (payload.layout !== null) {
+    lines.push(
+      `layout: ${payload.layout.destination} [${payload.layout.status}]`,
+    );
   }
   if (payload.launchagent !== null) {
     const note = formatReloadNote(
@@ -212,6 +120,32 @@ function runModSync(
   }
   const destination = join(herdrAppHome(io.env), "mods", "cockpit");
   return syncModDirectory(modSource, destination, parsed.dryRun);
+}
+
+function runLayoutSync(
+  assets: Readonly<{
+    layoutContent: string | null;
+    layoutSource: string | null;
+  }>,
+  parsed: ParsedInstall,
+  io: Io,
+):
+  | { readonly ok: true; readonly report: LayoutSyncReport | null }
+  | { readonly ok: false; readonly error: string } {
+  if (!parsed.includeLayout || assets.layoutContent === null) {
+    return { ok: true, report: null };
+  }
+  const destinationPath = join(
+    herdrAppHome(io.env),
+    "layouts",
+    LAYOUT_FILENAME,
+  );
+  return syncLayoutFile({
+    destinationPath,
+    dryRun: parsed.dryRun,
+    layoutContent: assets.layoutContent,
+    source: assets.layoutSource ?? "builtin",
+  });
 }
 
 async function runLaunchAgentSync(
@@ -253,6 +187,7 @@ async function executeInstall(parsed: ParsedInstall, io: Io): Promise<number> {
   const lookup = resolveAssets({
     environment: io.env,
     includeLaunchAgent: parsed.includeLaunchAgent,
+    includeLayout: parsed.includeLayout,
     includeMod: parsed.includeMod,
     source: parsed.source,
   });
@@ -265,6 +200,11 @@ async function executeInstall(parsed: ParsedInstall, io: Io): Promise<number> {
     io.err(`herdr-cockpit install: ${modResult.error}\n`);
     return EXIT.usage;
   }
+  const layoutResult = runLayoutSync(lookup.assets, parsed, io);
+  if (!layoutResult.ok) {
+    io.err(`herdr-cockpit install: ${layoutResult.error}\n`);
+    return EXIT.usage;
+  }
   const agentResult = await runLaunchAgentSync(lookup.assets, parsed, io);
   if (!agentResult.ok) {
     io.err(`herdr-cockpit install: ${agentResult.error}\n`);
@@ -275,6 +215,7 @@ async function executeInstall(parsed: ParsedInstall, io: Io): Promise<number> {
     {
       dry_run: parsed.dryRun,
       launchagent: agentResult.report,
+      layout: layoutResult.report,
       mod: modResult.report,
     },
     parsed.json,
@@ -295,4 +236,5 @@ const main: Tool = (argv, io) => {
   return executeInstall(parsed, io);
 };
 
-export { USAGE, main };
+export { USAGE } from "./args.ts";
+export { main };

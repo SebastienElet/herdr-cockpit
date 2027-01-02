@@ -1,13 +1,13 @@
 import { EXIT } from "../contracts.ts";
 import type { Io } from "../tool.ts";
+import type { PruneScheduler } from "./watch-prune.ts";
 import type { Sources } from "./types.ts";
 import { autoDispatch } from "./auto-dispatch.ts";
 import { autoMerge } from "./auto-merge.ts";
+import { autoSyncInstalledLayout } from "../install/auto-sync.ts";
 import { corePidAlive } from "./core-socket.ts";
-import { loadConfig } from "../config.ts";
-import { resolvePaths } from "../paths.ts";
+import { createPruneScheduler } from "./watch-prune.ts";
 import { runOnce } from "./once.ts";
-import { runPruneForTargets } from "../wt/prune-runner.ts";
 
 const DEFAULT_INTERVAL_MS = 60_000;
 const DEFAULT_PRUNE_INTERVAL_MS = 600_000;
@@ -20,11 +20,8 @@ interface WatchOptions {
   readonly stopped?: (() => boolean) | undefined;
   readonly sleep?: ((ms: number) => Promise<void>) | undefined;
   readonly checkCore?: ((env: Io["env"]) => boolean) | undefined;
-}
-
-interface PruneScheduler {
-  readonly trigger: () => void;
-  readonly drain: () => Promise<void>;
+  readonly execPath?: string | undefined;
+  readonly syncLayout?: ((io: Io) => void) | undefined;
 }
 
 function defaultSleep(ms: number): Promise<void> {
@@ -33,88 +30,22 @@ function defaultSleep(ms: number): Promise<void> {
   });
 }
 
-async function runAutoPrune(sources: Sources, io: Io): Promise<void> {
-  const paths = resolvePaths(io.env);
-  const loaded = loadConfig(paths.config);
-  if (!loaded.ok) {
-    io.err(`cockpit-tick watch prune: ${loaded.error}\n`);
-    return;
-  }
-  const targets = [...loaded.config.repos];
-  if (targets.length === 0) {
-    return;
-  }
-  try {
-    const { errors } = await runPruneForTargets(targets, {
-      dryRun: false,
-      getPullRequest: (target, targetIo) =>
-        sources.getPullRequest(
-          { ...target, config: { ...target.config, overridden: [] } },
-          targetIo,
-        ),
-      io,
-      lockPath: paths.lock,
-      registryPath: paths.registry,
-      stateDirectory: paths.stateDirectory,
-    });
-    for (const error of errors) {
-      io.err(`cockpit-tick watch prune (${error.source}): ${error.message}\n`);
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    io.err(`cockpit-tick watch prune: ${message}\n`);
-  }
-}
-
-function createPruneScheduler(
-  pruneIntervalMs: number,
-  sources: Sources,
-  io: Io,
-): PruneScheduler {
-  let inFlight: Promise<void> | null = null;
-  let lastCompletedAtMs: number | null = null;
-  async function executePrune(): Promise<void> {
-    try {
-      await runAutoPrune(sources, io);
-    } finally {
-      lastCompletedAtMs = io.now().getTime();
-      inFlight = null;
-    }
-  }
-  return {
-    drain: async (): Promise<void> => {
-      if (inFlight !== null) {
-        await inFlight;
-      }
-    },
-    trigger: (): void => {
-      if (inFlight !== null) {
-        return;
-      }
-      const nowMs = io.now().getTime();
-      if (lastCompletedAtMs !== null && nowMs < lastCompletedAtMs) {
-        lastCompletedAtMs = nowMs;
-      }
-      if (
-        lastCompletedAtMs !== null &&
-        nowMs - lastCompletedAtMs < pruneIntervalMs
-      ) {
-        return;
-      }
-      inFlight = executePrune();
-    },
-  };
-}
-
 async function runWatchCycle(
   input: Readonly<{
     isCoreUp: (env: Io["env"]) => boolean;
     prune: PruneScheduler;
     sources: Sources;
+    syncLayout: (io: Io) => void;
     io: Io;
   }>,
 ): Promise<void> {
-  const { io, isCoreUp, prune, sources } = input;
+  const { io, isCoreUp, prune, sources, syncLayout } = input;
+  try {
+    syncLayout(io);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    io.err(`cockpit-tick watch layout: ${message}\n`);
+  }
   if (!isCoreUp(io.env)) {
     return;
   }
@@ -142,11 +73,21 @@ async function runWatch(
   const sleep = options.sleep ?? defaultSleep;
   const isCoreUp = options.checkCore ?? corePidAlive;
   const stopped = options.stopped ?? ((): boolean => false);
+  const syncLayout =
+    options.syncLayout ??
+    ((watchIo: Io): void => {
+      autoSyncInstalledLayout(
+        watchIo,
+        options.execPath === undefined
+          ? undefined
+          : { execPath: options.execPath },
+      );
+    });
   const prune = createPruneScheduler(pruneIntervalMs, sources, io);
   let cycles = 0;
   try {
     while (!stopped()) {
-      await runWatchCycle({ io, isCoreUp, prune, sources });
+      await runWatchCycle({ io, isCoreUp, prune, sources, syncLayout });
       cycles += 1;
       if (options.maxCycles !== undefined && cycles >= options.maxCycles) {
         break;
@@ -198,10 +139,10 @@ function parseWatchFlags(flags: readonly string[]): WatchOptions | null {
 
 export type { WatchOptions };
 export { autoDispatch } from "./auto-dispatch.ts";
+export { runAutoPrune } from "./watch-prune.ts";
 export {
   DEFAULT_INTERVAL_MS,
   DEFAULT_PRUNE_INTERVAL_MS,
   parseWatchFlags,
-  runAutoPrune,
   runWatch,
 };
