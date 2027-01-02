@@ -299,6 +299,7 @@ beforeAll(async () => {
     run: (command: string, args: unknown): void => {
       mockRunCalls.push({ args, command });
     },
+    setShared: noop,
     settings: (): ReadonlyDict => ({ zoom: 1 }),
     shared: (): null => null,
     spaces: (): readonly unknown[] => [],
@@ -475,7 +476,7 @@ describe("cockpit two-tab consolidation (#82)", () => {
     ).toEqual({ id: "launch", kind: "tab", render: renderLaunch });
   });
 
-  test("renders only tab-yours and tab-launch in Cockpit tab bar and redirects legacy init props", () => {
+  test("renders no internal tabs in Cockpit panel, exposes only yours/launch in tab bar mode, and redirects legacy init props", () => {
     mockTerminals = [
       { address: "t1m", state: "running" },
       { address: "t1n", state: "running" },
@@ -485,7 +486,8 @@ describe("cockpit two-tab consolidation (#82)", () => {
 
     const yoursTree = cockpit.render(cx);
     const tabs = collectNodes(yoursTree).filter((node) => node.role === "tab");
-    expect(tabs.map((node) => node.id)).toEqual(["tab-yours", "tab-launch"]);
+    expect(tabs).toEqual([]);
+    expect(findById(yoursTree, "cockpit-tablist")).toBeNull();
     expect(findById(yoursTree, "tab-arbitrer")).toBeNull();
     expect(findById(yoursTree, "tab-file")).toBeNull();
     expect(findById(yoursTree, "tab-tickets")).toBeNull();

@@ -1,7 +1,10 @@
-import { DEFAULT_LOCALE, msg, normalizeLocale } from "./i18n.js";
+import { DEFAULT_LOCALE, getTabs, msg, normalizeLocale } from "./i18n.js";
 import { TABS } from "./model.js";
 
-export const COMPACT_HEADER_WIDTH = 340;
+export const COCKPIT_PANEL_ID = "cockpit";
+export const SHARED_NAV_KEY = "cockpit.nav";
+export const SHARED_REFRESHING_KEY = "cockpit.refreshing";
+export const REFRESH_STATE_TTL_MS = 45_000;
 export const SECONDARY_VIEW_IDS = ["history", "settings"];
 export const LEGACY_TAB_REDIRECTS = Object.freeze({
   arbitrate: "yours",
@@ -11,6 +14,34 @@ export const LEGACY_TAB_REDIRECTS = Object.freeze({
   queue: "launch",
   tickets: "launch",
 });
+
+export function isTabsMode(modProps) {
+  return modProps?.mode === "tabs";
+}
+
+export function findLayoutNode(node, id) {
+  if (!node || typeof node !== "object") return null;
+  if (node.id === id) return node;
+  if (!Array.isArray(node.children)) return null;
+  for (const child of node.children) {
+    const found = findLayoutNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function isCockpitPanelVisible(root) {
+  const panel = findLayoutNode(root, COCKPIT_PANEL_ID);
+  return Boolean(panel && !panel.hidden);
+}
+
+export function isSharedRefreshingActive(raw, nowMs = Date.now()) {
+  if (raw === true) return true;
+  if (!raw || typeof raw !== "object" || raw.active !== true) return false;
+  const startedAt = Number(raw.startedAt);
+  if (!Number.isFinite(startedAt)) return false;
+  return nowMs - startedAt >= 0 && nowMs - startedAt < REFRESH_STATE_TTL_MS;
+}
 
 export function resolveTabId(tabId, tabs = TABS) {
   if (typeof tabId !== "string" || !Array.isArray(tabs) || tabs.length === 0) {
@@ -45,6 +76,48 @@ export function createNavigationState(initialTab = null, tabs = TABS) {
   return {
     activeTab: validTab,
     secondaryView: null,
+  };
+}
+
+export function readSharedNav(raw, tabs = TABS, registeredViews = null) {
+  if (!raw || typeof raw !== "object") return null;
+  const activeTab = resolveTabId(raw.activeTab, tabs);
+  if (!activeTab) return null;
+  const secondary =
+    typeof raw.secondaryView === "string" &&
+    SECONDARY_VIEW_IDS.includes(raw.secondaryView) &&
+    (registeredViews === null ||
+      isSecondaryViewRegistered(raw.secondaryView, registeredViews))
+      ? raw.secondaryView
+      : null;
+  return {
+    activeTab,
+    secondaryView: secondary,
+  };
+}
+
+export function resolveTabButtonAction({
+  currentNav = null,
+  panelVisible = false,
+  tabId,
+  tabs = TABS,
+}) {
+  const resolved = resolveTabId(tabId, tabs);
+  if (!resolved) return { action: "noop" };
+  const isAlreadyShowing =
+    Boolean(panelVisible) &&
+    currentNav?.secondaryView === null &&
+    currentNav?.activeTab === resolved;
+  if (isAlreadyShowing) {
+    return { action: "hide" };
+  }
+  return {
+    action: "show",
+    nav: {
+      activeTab: resolved,
+      secondaryView: null,
+    },
+    needsShow: !panelVisible,
   };
 }
 
@@ -140,12 +213,20 @@ function buildCapacityModel(vm, locale, registeredViews) {
   const active = vm.state?.capacity?.active ?? 0;
   const maxActive = vm.state?.capacity?.max_active ?? 0;
   const atCap = active >= maxActive;
+  const pct =
+    maxActive > 0
+      ? Math.min(100, Math.max(0, Math.round((active / maxActive) * 100)))
+      : active > 0
+        ? 100
+        : 0;
   return {
     active,
     atCap,
     clickable: isSecondaryViewRegistered("settings", registeredViews),
     label: `${active}/${maxActive}`,
     maxActive,
+    pct,
+    title: msg(locale, "footer.agents"),
     tone: atCap ? "blocked" : "muted",
     tooltip: msg(locale, "header.activeAgentsTip", {
       active,
@@ -201,8 +282,9 @@ function buildSecondaryActions(vm, locale, activeSecondary, registeredViews) {
     if (id === "history") {
       return {
         active: activeSecondary === "history",
+        icon: "history",
         id: "history",
-        kind: "link",
+        kind: "icon",
         label: msg(locale, "header.history"),
         tooltip: msg(locale, "header.historyTip"),
       };
@@ -218,35 +300,52 @@ function buildSecondaryActions(vm, locale, activeSecondary, registeredViews) {
   });
 }
 
-export function buildHeaderModel({
+export function buildTabButtonsModel({
+  currentNav = null,
+  locale = DEFAULT_LOCALE,
+  panelVisible = false,
+  refreshing = false,
+  vm = null,
+} = {}) {
+  const loc = normalizeLocale(locale);
+  const tabs = getTabs(loc);
+  const nav = currentNav ?? createNavigationState(null, TABS);
+  return {
+    buttons: tabs.map((tab) => ({
+      active:
+        Boolean(panelVisible) &&
+        nav.secondaryView === null &&
+        nav.activeTab === tab.id,
+      count: vm ? (vm.counts?.[tab.id] ?? 0) : 0,
+      id: tab.id,
+      label: tab.label,
+    })),
+    locale: loc,
+    refreshing: Boolean(refreshing),
+    refreshingLabel: msg(loc, "footer.refreshing"),
+  };
+}
+
+export function buildFooterModel({
   activeSecondary = null,
   busyConfig = null,
-  canClose = false,
   locale = DEFAULT_LOCALE,
   refreshing = false,
   registeredViews = {},
   vm = null,
-  width = 420,
 } = {}) {
   const loc = normalizeLocale(locale);
-  const compact = Number(width ?? 420) < COMPACT_HEADER_WIDTH;
   return {
     auto: buildAutoModel(vm, loc, busyConfig),
     capacity: buildCapacityModel(vm, loc, registeredViews),
-    compact,
-    refresh: {
-      refreshing: Boolean(refreshing),
-      tooltip: vm
-        ? msg(loc, "header.refreshTip", { age: vm.ageLabel })
-        : msg(loc, "header.refresh"),
-    },
+    locale: loc,
+    refreshing: Boolean(refreshing),
+    refreshingLabel: msg(loc, "footer.refreshing"),
     secondaryActions: buildSecondaryActions(
       vm,
       loc,
       activeSecondary,
       registeredViews,
     ),
-    showClose: Boolean(canClose),
-    title: "Cockpit",
   };
 }

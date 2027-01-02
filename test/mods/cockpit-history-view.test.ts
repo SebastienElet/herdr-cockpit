@@ -328,6 +328,7 @@ beforeAll(async () => {
     props: (): null => null,
     readTextFile: (): Promise<null> => Promise.resolve(null),
     run: noop,
+    setShared: noop,
     settings: (): ReadonlyDict => ({ zoom: 1 }),
     shared: (): null => null,
     spaces: (): readonly unknown[] => [],
@@ -693,27 +694,26 @@ describe("cockpit History secondary view (#83)", () => {
     );
   });
 
-  test("opens History from header without adding a tab, highlights header link, and restores active tab on back", () => {
+  test("opens History from footer without adding a tab, highlights footer icon button, and restores active tab on back", () => {
     expect(getTabs("fr").some((tab) => tab.id === "history")).toBe(false);
     const { cockpit, cx } = makeCockpitInstance("fr");
     cockpit.selectTab("launch", cx);
 
     const beforeTree = cockpit.render(cx);
-    const headerBefore = findById(beforeTree, "header-secondary-history");
-    expect(collectText(headerBefore)).toBe("Historique");
-    expect(headerBefore?.bg).toBeNull();
+    const footerBefore = findById(beforeTree, "footer-secondary-history");
+    expect(footerBefore).not.toBeNull();
+    expect(footerBefore?.bg).toBeNull();
     expect(findById(beforeTree, "activity-view")).toBeNull();
 
-    headerBefore?.onClick?.({}, cx);
+    footerBefore?.onClick?.({}, cx);
     expect(cockpit.nav).toEqual({
       activeTab: "launch",
       secondaryView: "history",
     });
 
     const historyTree = cockpit.render(cx);
-    const headerActive = findById(historyTree, "header-secondary-history");
-    expect(headerActive?.bg).toBe(TEST_THEME.selected);
-    expect(headerActive?.textColor).toBe(TEST_THEME.foreground);
+    const footerActive = findById(historyTree, "footer-secondary-history");
+    expect(footerActive?.bg).toBe(TEST_THEME.selected);
     expect(findById(historyTree, "activity-view")).not.toBeNull();
 
     findById(historyTree, "secondary-back")?.onClick?.({}, cx);

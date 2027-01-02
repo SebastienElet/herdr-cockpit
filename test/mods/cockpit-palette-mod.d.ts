@@ -104,7 +104,6 @@ declare module "*/mods/cockpit/main.js" {
       readonly id: string;
     }>[];
     public dismissFeedbackCandidate(candidate: unknown, cx: unknown): void;
-    public hasLayoutNode(node: unknown, id: string): boolean;
     public init(initialProps: unknown, cx: unknown): void;
     public noteFeedbackCandidate(candidate: unknown, cx: unknown): void;
     public onKeyDown(event: unknown, cx: unknown): void;
@@ -112,11 +111,16 @@ declare module "*/mods/cockpit/main.js" {
     public openSecondaryView(viewId: string, cx: unknown): void;
     public render(cx: unknown): unknown;
     public renderEmptyState(theme: Readonly<Record<string, string>>): unknown;
-    public renderHeader(
+    public renderFooter(
       theme: Readonly<Record<string, string>>,
       viewModel: unknown,
+      nowMs?: number,
     ): unknown;
     public renderQuickLaunch(theme: Readonly<Record<string, string>>): unknown;
+    public renderTabs(
+      theme: Readonly<Record<string, string>>,
+      nowMs?: number,
+    ): unknown;
     public resolveSelectedQuickLaunchProject(
       filteredProjects: readonly Readonly<{ readonly id: string }>[],
     ): Readonly<{ readonly id: string }> | null;

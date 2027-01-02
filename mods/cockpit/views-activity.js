@@ -15,7 +15,7 @@ import { actionButton, chipButton } from "./views.js";
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { oneLine, shortRepo } from "./model.js";
-import { renderSecondaryBackBar } from "./views-header.js";
+import { renderSecondaryBackBar } from "./views-chrome.js";
 
 function eventVisual(t, event) {
   if (event === "auto_closed" || event === "auto_merged") {
