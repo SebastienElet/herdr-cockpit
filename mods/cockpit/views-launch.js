@@ -3,39 +3,12 @@ import {
   LAUNCH_TRIAGE_SECTION_ID,
   buildLaunchTabModel,
 } from "./launch-model.js";
-import { cleanText, shortRepo, triageActionBlockReason } from "./model.js";
-import { actionButton, discreetLink } from "./views.js";
+import { actionButton, renderTriageSection } from "./views.js";
 import { div } from "gpui-kit";
 import { Button, Popover, h_flex, v_flex } from "gpui-base";
 
 function rowList(id, children) {
   return v_flex().id(id).gap(2).children(children);
-}
-
-function sectionHeader(t, id, label, count, right = null, onClick = null) {
-  let el = h_flex()
-    .id(id)
-    .px(2)
-    .pt(8)
-    .pb(4)
-    .gap(6)
-    .flex_none()
-    .items_center()
-    .text_size(11)
-    .font_medium();
-  if (onClick) {
-    el = el
-      .cursor_pointer()
-      .hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => onClick(cx));
-  }
-  el = el.child(div().text_color(t.muted).child(label));
-  if (count !== null && count !== undefined) {
-    el = el.child(div().text_color(t.dim).child(String(count)));
-  }
-  el = el.child(div().flex_1());
-  if (right) el = el.child(right);
-  return el;
 }
 
 function renderCapacityBanner(t, banner) {
@@ -279,116 +252,9 @@ function renderLaunchRow(t, item, ui, handlers, locale) {
     );
 }
 
-function renderTriageRow(t, item, ui, handlers, locale) {
-  const rowId = `launch-triage-${item.work_id}`;
-  const hovered = ui.hoveredRow === rowId;
-  const busyAssign = ui.busyAction === `triage:assign:${item.work_id}`;
-  const busyClose = ui.busyAction === `triage:close:${item.work_id}`;
-  const selected = busyAssign || busyClose;
-  const blockReason = triageActionBlockReason(item, ui.busyAction, locale);
-  const rowError = ui.triageErrors?.[item.work_id] ?? null;
-  const canOpenUrl =
-    typeof item.url === "string" && item.url.startsWith("https://");
-  const subtitle = `${shortRepo(item.repo)} · ${msg(locale, "launch.unassigned")}`;
-
-  return h_flex()
-    .id(rowId)
-    .px(10)
-    .py(8)
-    .gap(10)
-    .rounded(7)
-    .items_center()
-    .when(selected, (el) => el.bg(t.selected))
-    .when(!selected && hovered, (el) => el.bg(t.hover))
-    .when(!selected, (el) => el.hover((s) => s.bg(t.hover)))
-    .when(canOpenUrl, (el) => el.cursor_pointer())
-    .on_hover((on, cx) => handlers.setHoveredRow(rowId, on, cx))
-    .when(canOpenUrl, (el) =>
-      el.on_click((_e, cx) => handlers.openUrl(item.url, cx)),
-    )
-    .child(
-      v_flex()
-        .flex_1()
-        .min_w(0)
-        .gap(3)
-        .child(
-          h_flex()
-            .gap(4)
-            .items_center()
-            .min_w(0)
-            .child(
-              div()
-                .flex_none()
-                .text_size(11.5)
-                .text_color(t.muted)
-                .child(`#${item.number} ·`),
-            )
-            .child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .truncate()
-                .text_size(12.5)
-                .font_medium()
-                .text_color(t.foreground)
-                .child(cleanText(item.title)),
-            ),
-        )
-        .child(
-          div().text_size(11.5).text_color(t.muted).truncate().child(subtitle),
-        )
-        .when(Boolean(rowError), (col) =>
-          col.child(
-            div()
-              .id(`launch-triage-error-${item.work_id}`)
-              .text_size(11.5)
-              .text_color(t.blocked)
-              .child(rowError.message),
-          ),
-        ),
-    )
-    .child(
-      h_flex()
-        .gap(4)
-        .flex_none()
-        .items_center()
-        .child(
-          actionButton(
-            t,
-            `launch-triage-assign-${item.work_id}`,
-            busyAssign
-              ? msg(locale, "tickets.triageAssigning")
-              : msg(locale, "tickets.triageAssign"),
-            Boolean(blockReason),
-            (cx) => handlers.triageIssue("assign", item, cx),
-            !blockReason,
-            blockReason,
-          ).when(!blockReason, (btn) =>
-            btn.tooltip(msg(locale, "tickets.triageAssignTip")),
-          ),
-        )
-        .child(
-          discreetLink(
-            t,
-            `launch-triage-close-${item.work_id}`,
-            busyClose
-              ? msg(locale, "tickets.triageClosing")
-              : msg(locale, "tickets.triageClose"),
-            Boolean(blockReason),
-            (cx) => handlers.triageIssue("close", item, cx),
-            blockReason,
-          ).when(!blockReason, (btn) =>
-            btn.tooltip(msg(locale, "tickets.triageCloseTip")),
-          ),
-        ),
-    );
-}
-
 export function renderLaunchTab(t, vm, ui, handlers) {
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
   const model = buildLaunchTabModel(vm, locale, ui?.busyConfig ?? null);
-  const triageFolded =
-    ui.foldedSections?.has(LAUNCH_TRIAGE_SECTION_ID) ?? false;
 
   return v_flex()
     .id("launch-tab")
@@ -419,31 +285,16 @@ export function renderLaunchTab(t, vm, ui, handlers) {
     )
     .when(model.triage.length > 0, (el) =>
       el.child(
-        v_flex()
-          .id("launch-triage-section")
-          .child(
-            sectionHeader(
-              t,
-              "sec-launch-triage",
-              msg(locale, "tickets.triage"),
-              model.triage.length,
-              div()
-                .text_size(11)
-                .text_color(t.dim)
-                .child(triageFolded ? "▸" : "▾"),
-              (cx) => handlers.toggleSection(LAUNCH_TRIAGE_SECTION_ID, cx),
-            ),
-          )
-          .when(!triageFolded, (sec) =>
-            sec.child(
-              rowList(
-                "launch-triage-list",
-                model.triage.map((item) =>
-                  renderTriageRow(t, item, ui, handlers, locale),
-                ),
-              ),
-            ),
-          ),
+        renderTriageSection(t, {
+          handlers,
+          headerId: "sec-launch-triage",
+          items: model.triage,
+          locale,
+          prefix: "launch",
+          sectionId: "launch-triage-section",
+          toggleId: LAUNCH_TRIAGE_SECTION_ID,
+          ui,
+        }),
       ),
     );
 }

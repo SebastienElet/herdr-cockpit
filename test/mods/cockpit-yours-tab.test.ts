@@ -5,8 +5,13 @@ interface FakeNode {
   id: string | null;
   bg: string | null;
   borderColor: string | null;
+  hasBorder: boolean;
   textColor: string | null;
   tooltip: string | null;
+  href: string | null;
+  open: boolean | null;
+  disabled: boolean;
+  contentNode: unknown;
   children: unknown[];
   onClick: ((event: unknown, cx: unknown) => void) | null;
   hoverBg: string | null;
@@ -99,17 +104,26 @@ function noopVoid(): void {
   // Intentionally empty callback stub for fake GPUI context.
 }
 
-function makeElement(kind: string, initialText?: string): unknown {
+function makeElement(
+  kind: string,
+  initialText?: string,
+  initialId?: string,
+): unknown {
   const node: FakeNode = {
     bg: null,
     borderColor: null,
     children: initialText === undefined ? [] : [initialText],
+    contentNode: null,
+    disabled: false,
+    hasBorder: false,
     hoverBg: null,
     hoverBorderColor: null,
     hoverTextColor: null,
-    id: null,
+    href: null,
+    id: initialId ?? null,
     kind,
     onClick: null,
+    open: null,
     textColor: null,
     tooltip: null,
   };
@@ -120,6 +134,10 @@ function makeElement(kind: string, initialText?: string): unknown {
   > = {
     bg: (value: unknown): unknown => {
       node.bg = String(value);
+      return proxyRef;
+    },
+    border_1: (): unknown => {
+      node.hasBorder = true;
       return proxyRef;
     },
     border_color: (value: unknown): unknown => {
@@ -140,6 +158,14 @@ function makeElement(kind: string, initialText?: string): unknown {
       }
       return proxyRef;
     },
+    content: (value: unknown): unknown => {
+      node.contentNode = value ?? null;
+      return proxyRef;
+    },
+    disabled: (value: unknown): unknown => {
+      node.disabled = Boolean(value);
+      return proxyRef;
+    },
     hover: (branch: unknown): unknown => {
       const hoverEl = makeElement("hover");
       (branch as (element: unknown) => unknown)(hoverEl);
@@ -151,12 +177,20 @@ function makeElement(kind: string, initialText?: string): unknown {
       }
       return proxyRef;
     },
+    href: (value: unknown): unknown => {
+      node.href = String(value);
+      return proxyRef;
+    },
     id: (value: unknown): unknown => {
       node.id = String(value);
       return proxyRef;
     },
     on_click: (handler: unknown): unknown => {
       node.onClick = handler as (event: unknown, cx: unknown) => void;
+      return proxyRef;
+    },
+    open: (value: unknown): unknown => {
+      node.open = Boolean(value);
       return proxyRef;
     },
     text_color: (value: unknown): unknown => {
@@ -213,13 +247,18 @@ await mock.module("gpui-kit", () => ({
 await mock.module("gpui-base", () => ({
   Button: {
     new: (id: string | number): unknown =>
-      (makeElement("button") as { id: (v: string) => unknown }).id(String(id)),
+      makeElement("button", undefined, String(id)),
   },
+  Collapsible: { new: (): unknown => makeElement("collapsible") },
   Input: { new: (): unknown => makeElement("input") },
   InputState: { new: makeFakeInputState },
+  Link: {
+    new: (id: string | number): unknown =>
+      makeElement("link", undefined, String(id)),
+  },
   Popover: {
     new: (id: string | number): unknown =>
-      (makeElement("popover") as { id: (v: string) => unknown }).id(String(id)),
+      makeElement("popover", undefined, String(id)),
   },
   ScrollHandle: { new: (): ReadonlyDict => ({}) },
   Textarea: { new: (): unknown => makeElement("textarea") },
@@ -278,6 +317,9 @@ function walkNodes(root: unknown): readonly ReadonlyFakeNode[] {
     for (const child of node.children) {
       visit(child);
     }
+    if (node.contentNode !== null && node.open !== false) {
+      visit(node.contentNode);
+    }
   };
   visit(root);
   return result;
@@ -296,6 +338,9 @@ function collectText(root: unknown): string {
     }
     for (const child of node.children) {
       visit(child);
+    }
+    if (node.contentNode !== null && node.open !== false) {
+      visit(node.contentNode);
     }
   };
   visit(root);
@@ -577,6 +622,9 @@ function makeUi(overrides: ReadonlyDict = {}): ReadonlyDict {
     replyInput: makeFakeInputState(),
     replyingFp: null,
     triageErrors: {},
+    triageSearchFocused: false,
+    triageSearchInput: makeFakeInputState(),
+    triageSearchQuery: "",
     ...overrides,
   };
 }
@@ -824,8 +872,12 @@ describe("cockpit 'For you' / 'À toi' tab (#81, absorbing #69)", () => {
       "À traiter (1)",
     );
     expect(collectText(findById(tree, "yours-hdr-triage"))).toContain(
-      "À trier (2)",
+      "À trier · 2",
     );
+    expect(findById(tree, "yours-sec-triage")?.kind).toBe("collapsible");
+    expect(findById(tree, "yours-sec-triage")?.open).toBe(false);
+    expect(findById(tree, "yours-triage-search")).toBeNull();
+    expect(findById(tree, "yours-triage-github-link")).toBeNull();
     expect(collectText(findById(tree, "yours-hdr-feedback"))).toContain(
       "Retours à noter (2)",
     );
@@ -1348,5 +1400,86 @@ describe("cockpit 'For you' / 'À toi' tab (#81, absorbing #69)", () => {
       "SebastienElet/dotfiles",
     );
     assertSoberPalette(pickerTree);
+  });
+
+  test("caps expanded triage in For you to 5 newest items out of 300 and searches all items (#121)", () => {
+    const baseMs = Date.parse("2026-12-31T22:25:00Z");
+    const manyTriage = Array.from({ length: 300 }, (_entry, index) => {
+      const number = 2001 + index;
+      return {
+        author: "alice",
+        body_excerpt: number === 2004 ? "Older archive migration" : "",
+        created_at: new Date(baseMs - (299 - index) * 60_000).toISOString(),
+        labels: [],
+        number,
+        repo: "acme/webapp",
+        title:
+          number === 2004
+            ? "Older archive migration"
+            : `Triage candidate ${number}`,
+        url: `https://github.com/acme/webapp/issues/${number}`,
+        work_id: `github:acme/webapp/issues/${number}`,
+      };
+    });
+    const vm = buildViewModel(
+      makeV21State({ triage: manyTriage }),
+      [],
+      NOW_MS,
+      {},
+      "fr",
+    );
+    const { handlers } = makeHandlers();
+    const expanded = renderYoursTab(
+      TEST_THEME,
+      vm,
+      makeUi({ foldedSections: new Set<string>(), locale: "fr" }),
+      handlers,
+    );
+    expect(findById(expanded, "yours-triage-list")?.children).toHaveLength(5);
+    const assignBtn = findById(
+      expanded,
+      "yours-triage-assign-github:acme/webapp/issues/2300",
+    );
+    const closeBtn = findById(
+      expanded,
+      "yours-triage-close-github:acme/webapp/issues/2300",
+    );
+    expect([
+      assignBtn?.kind,
+      assignBtn?.bg,
+      assignBtn?.hasBorder,
+      closeBtn?.kind,
+      closeBtn?.bg,
+      closeBtn?.hasBorder,
+      findById(expanded, "yours-triage-search")?.bg,
+      findById(expanded, "yours-triage-github-link")?.href,
+      collectText(findById(expanded, "yours-triage-github-link")),
+    ]).toEqual([
+      "button",
+      null,
+      false,
+      "button",
+      null,
+      false,
+      TEST_THEME.background,
+      "https://github.com/acme/webapp/issues?q=is%3Aopen+is%3Aissue+no%3Aassignee",
+      "Voir les 300 sur GitHub ↗",
+    ]);
+
+    const searched = renderYoursTab(
+      TEST_THEME,
+      vm,
+      makeUi({
+        foldedSections: new Set<string>(),
+        locale: "fr",
+        triageSearchQuery: "archive migration",
+      }),
+      handlers,
+    );
+    expect(
+      findById(searched, "yours-triage-list")?.children.map(
+        (child) => unwrapNode(child)?.id,
+      ),
+    ).toEqual(["yours-triage-github:acme/webapp/issues/2004"]);
   });
 });

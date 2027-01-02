@@ -273,8 +273,13 @@ await mock.module("gpui-base", () => ({
     new: (id: string | number): unknown =>
       makeElement("button", { id: String(id), role: "button" }),
   },
+  Collapsible: { new: (): unknown => makeElement("collapsible") },
   Input: { new: (): unknown => makeElement("input") },
   InputState: { new: makeFakeInputState },
+  Link: {
+    new: (id: string | number): unknown =>
+      makeElement("link", { id: String(id) }),
+  },
   Popover: {
     new: (id: string | number): unknown =>
       makeElement("popover", { id: String(id) }),

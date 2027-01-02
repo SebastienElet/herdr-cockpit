@@ -1,18 +1,30 @@
 import { div, svg } from "gpui-kit";
-import { Button, Textarea, h_flex, v_flex } from "gpui-base";
+import {
+  Button,
+  Collapsible,
+  Input,
+  Link,
+  Textarea,
+  h_flex,
+  v_flex,
+} from "gpui-base";
 import { DEFAULT_LOCALE, msg } from "./i18n.js";
 import {
   SOURCE_ICONS,
   TEMPLATES,
+  TRIAGE_VISIBLE_LIMIT,
   arbitrateBlockDetail,
+  buildTriageGithubUrl,
   cleanText,
   formatAge,
   formatUndoBannerMessage,
   launchConfirmLabel,
   oneLine,
   promptPreviewFallbackLabel,
+  selectVisibleTriageItems,
   shortRepo,
   templateDisplayName,
+  triageActionBlockReason,
 } from "./model.js";
 
 export function iconFor(t, key, color = t.dim, size = 13) {
@@ -145,6 +157,269 @@ export function discreetLink(
   return el.child(label);
 }
 
+function renderTriageRow(t, prefix, item, ui, handlers, locale) {
+  const rowId = `${prefix}-triage-${item.work_id}`;
+  const hovered = ui?.hoveredRow === rowId;
+  const busyAssign = ui?.busyAction === `triage:assign:${item.work_id}`;
+  const busyClose = ui?.busyAction === `triage:close:${item.work_id}`;
+  const busyThis = busyAssign || busyClose;
+  const blockReason = triageActionBlockReason(item, ui?.busyAction, locale);
+  const rowError = ui?.triageErrors?.[item.work_id] ?? null;
+  const canOpenUrl =
+    typeof item.url === "string" && item.url.startsWith("https://");
+  const nowMs = typeof ui?.nowMs === "number" ? ui.nowMs : Date.now();
+  const ageLabel = item.created_at
+    ? formatAge(item.created_at, nowMs, locale)
+    : null;
+  const subtitle = [shortRepo(item.repo), ageLabel].filter(Boolean).join(" · ");
+  const titleLine = `#${item.number} · ${cleanText(item.title)}`;
+
+  return h_flex()
+    .id(rowId)
+    .px(10)
+    .py(8)
+    .gap(8)
+    .rounded(7)
+    .items_center()
+    .when(busyThis, (el) => el.bg(t.selected))
+    .when(!busyThis && hovered, (el) => el.bg(t.hover))
+    .when(!busyThis, (el) => el.hover((s) => s.bg(t.hover)))
+    .when(canOpenUrl, (el) => el.cursor_pointer())
+    .on_hover((on, cx) => handlers.setHoveredRow?.(rowId, on, cx))
+    .when(canOpenUrl, (el) =>
+      el.on_click((_e, cx) => handlers.openUrl(item.url, cx)),
+    )
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(2)
+        .child(
+          div()
+            .truncate()
+            .text_size(12.5)
+            .font_medium()
+            .text_color(t.foreground)
+            .child(titleLine),
+        )
+        .child(
+          div().text_size(11.5).text_color(t.muted).truncate().child(subtitle),
+        )
+        .when(Boolean(rowError), (col) =>
+          col.child(
+            div()
+              .id(`${prefix}-triage-error-${item.work_id}`)
+              .text_size(11.5)
+              .text_color(t.blocked)
+              .truncate()
+              .child(rowError.message),
+          ),
+        ),
+    )
+    .child(
+      h_flex()
+        .gap(2)
+        .flex_none()
+        .items_center()
+        .child(
+          actionButton(
+            t,
+            `${prefix}-triage-assign-${item.work_id}`,
+            busyAssign
+              ? msg(locale, "tickets.triageAssigning")
+              : msg(locale, "tickets.triageAssign"),
+            Boolean(blockReason),
+            (cx) => handlers.triageIssue("assign", item, cx),
+            false,
+            blockReason,
+          ).when(!blockReason, (btn) =>
+            btn.tooltip(msg(locale, "tickets.triageAssignTip")),
+          ),
+        )
+        .child(
+          actionButton(
+            t,
+            `${prefix}-triage-close-${item.work_id}`,
+            busyClose
+              ? msg(locale, "tickets.triageClosing")
+              : msg(locale, "tickets.triageClose"),
+            Boolean(blockReason),
+            (cx) => handlers.triageIssue("close", item, cx),
+            false,
+            blockReason,
+          ).when(!blockReason, (btn) =>
+            btn.tooltip(msg(locale, "tickets.triageCloseTip")),
+          ),
+        ),
+    );
+}
+
+export function renderTriageSection(
+  t,
+  { handlers, headerId, items, locale, prefix, sectionId, toggleId, ui },
+) {
+  const rawQuery =
+    typeof ui?.triageSearchQuery === "string"
+      ? ui.triageSearchQuery
+      : (ui?.triageSearchInput?.value?.() ?? "");
+  const selection = selectVisibleTriageItems(
+    items,
+    rawQuery,
+    TRIAGE_VISIBLE_LIMIT,
+  );
+  if (selection.totalCount === 0) return null;
+
+  const folded = ui?.foldedSections ? ui.foldedSections.has(toggleId) : true;
+  const isOpen = !folded;
+  const githubUrl = buildTriageGithubUrl(items);
+  const headerLabel = `${msg(locale, "tickets.triage")} · ${selection.totalCount}`;
+  const hasQuery = rawQuery.trim().length > 0;
+  const searchFocused = Boolean(ui?.triageSearchFocused);
+  const githubLinkLabel =
+    selection.totalCount === 1
+      ? msg(locale, "tickets.triageViewOneOnGitHub")
+      : msg(locale, "tickets.triageViewAllOnGitHub", {
+          count: selection.totalCount,
+        });
+
+  const searchBar = h_flex()
+    .id(`${prefix}-triage-search`)
+    .h(28)
+    .px(8)
+    .gap(6)
+    .items_center()
+    .rounded(6)
+    .bg(t.background)
+    .border_1()
+    .border_color(searchFocused ? t.muted : t.border)
+    .cursor_text()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .child(
+      svg("mods/workspace-chrome/search.svg")
+        .size(12)
+        .flex_none()
+        .text_color(t.muted),
+    )
+    .when(Boolean(ui?.triageSearchInput), (bar) =>
+      bar.child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .h_full()
+          .flex()
+          .items_center()
+          .child(
+            Input.new(ui.triageSearchInput)
+              .h_full()
+              .text_size(12)
+              .text_color(t.foreground),
+          ),
+      ),
+    )
+    .when(hasQuery && Boolean(handlers?.clearTriageSearch), (bar) =>
+      bar.child(
+        Button.new(`${prefix}-triage-search-clear`)
+          .size(18)
+          .flex()
+          .items_center()
+          .justify_center()
+          .rounded(4)
+          .flex_none()
+          .cursor_pointer()
+          .text_color(t.dim)
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip(msg(locale, "sidebar.clearSearch"))
+          .accessibility_label(msg(locale, "sidebar.clearSearch"))
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            handlers.clearTriageSearch(cx);
+          })
+          .child(svg("mods/workspace-chrome/x.svg").size(10)),
+      ),
+    );
+
+  return Collapsible.new()
+    .id(sectionId)
+    .flex()
+    .flex_col()
+    .open(isOpen)
+    .child(
+      h_flex()
+        .id(headerId)
+        .px(2)
+        .pt(8)
+        .pb(4)
+        .gap(6)
+        .flex_none()
+        .items_center()
+        .text_size(11.5)
+        .font_medium()
+        .cursor_pointer()
+        .text_color(t.muted)
+        .hover((s) => s.text_color(t.foreground))
+        .on_click((_e, cx) => handlers.toggleSection(toggleId, cx))
+        .child(div().flex_1().min_w(0).truncate().child(headerLabel))
+        .child(
+          svg(
+            isOpen
+              ? "mods/workspace-chrome/chevron-down.svg"
+              : "mods/workspace-chrome/chevron-right.svg",
+          )
+            .size(12)
+            .flex_none()
+            .text_color(t.dim),
+        ),
+    )
+    .when(isOpen, (section) =>
+      section.content(
+        v_flex()
+          .id(`${prefix}-triage-content`)
+          .pt(4)
+          .gap(6)
+          .child(searchBar)
+          .when(selection.items.length === 0, (body) =>
+            body.child(
+              div()
+                .id(`${prefix}-triage-empty`)
+                .px(6)
+                .py(6)
+                .text_size(11.5)
+                .text_color(t.muted)
+                .child(msg(locale, "tickets.triageSearchEmpty")),
+            ),
+          )
+          .when(selection.items.length > 0, (body) =>
+            body.child(
+              v_flex()
+                .id(`${prefix}-triage-list`)
+                .gap(2)
+                .children(
+                  selection.items.map((item) =>
+                    renderTriageRow(t, prefix, item, ui, handlers, locale),
+                  ),
+                ),
+            ),
+          )
+          .when(Boolean(githubUrl), (body) =>
+            body.child(
+              h_flex()
+                .px(10)
+                .pt(2)
+                .items_center()
+                .child(
+                  Link.new(`${prefix}-triage-github-link`)
+                    .href(githubUrl)
+                    .text_size(11.5)
+                    .text_color(t.muted)
+                    .cursor_pointer()
+                    .hover((s) => s.text_color(t.foreground))
+                    .child(githubLinkLabel),
+                ),
+            ),
+          ),
+      ),
+    );
+}
 function noticeBanner(
   t,
   id,

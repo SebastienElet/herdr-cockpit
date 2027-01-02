@@ -55,8 +55,10 @@ await mock.module("gpui-kit", () => ({
 
 await mock.module("gpui-base", () => ({
   Button: { new: makeElement },
+  Collapsible: { new: makeElement },
   Input: { new: makeElement },
   InputState: { new: makeFakeInputState },
+  Link: { new: makeElement },
   Popover: { new: makeElement },
   ScrollHandle: { new: (): ReadonlyDict => ({}) },
   Textarea: { new: makeElement },

@@ -47,8 +47,10 @@ import {
 } from "./i18n.js";
 import {
   DEFAULT_FOLDED_SECTIONS,
+  LAUNCH_TRIAGE_SECTION_ID,
   TABS,
   UNDO_WINDOW_MS,
+  YOURS_TRIAGE_SECTION_ID,
   agentOptionAnswer,
   applyOptimisticConfig,
   applyPendingStops,
@@ -219,6 +221,10 @@ export default class Cockpit extends View {
       : null;
     this.feedbackNoteInput = isMainCockpit
       ? this.createFeedbackNoteInput("")
+      : null;
+    this.triageSearchFocused = false;
+    this.triageSearchInput = isMainCockpit
+      ? this.createTriageSearchInput("")
       : null;
     const hasExplicitTab =
       typeof modProps?.tab === "string" && modProps.tab.length > 0;
@@ -405,6 +411,23 @@ export default class Cockpit extends View {
     return input;
   }
 
+  createTriageSearchInput(value) {
+    const input = InputState.new({
+      placeholder: msg(this.locale, "tickets.triageSearchPlaceholder"),
+      value,
+    });
+    input.on("change", (_event, nextCx) => nextCx.notify());
+    input.on("focus", (_event, nextCx) => {
+      this.triageSearchFocused = true;
+      nextCx.notify();
+    });
+    input.on("blur", (_event, nextCx) => {
+      this.triageSearchFocused = false;
+      nextCx.notify();
+    });
+    return input;
+  }
+
   activeDraftFp() {
     return this.replyingFp ?? this.productConfirm?.fp ?? null;
   }
@@ -446,6 +469,13 @@ export default class Cockpit extends View {
         const feedbackNote = this.feedbackNoteInput.value?.() ?? "";
         this.feedbackNoteInput.release?.();
         this.feedbackNoteInput = this.createFeedbackNoteInput(feedbackNote);
+      }
+      if (this.triageSearchInput) {
+        const triageQuery = this.triageSearchInput.value?.() ?? "";
+        const refocus = Boolean(this.triageSearchFocused);
+        this.triageSearchInput.release?.();
+        this.triageSearchInput = this.createTriageSearchInput(triageQuery);
+        if (refocus) this.triageSearchInput.focus();
       }
       if (this.qlProjectSearchInput) {
         const searchVal = this.qlProjectSearchInput.value?.() ?? "";
@@ -2540,6 +2570,10 @@ export default class Cockpit extends View {
     this.publishSharedNav(nextNav);
     this.hoveredRow = null;
     this.openLaunchMenuId = null;
+    if (nextNav.secondaryView || nextNav.activeTab !== prevTab) {
+      this.triageSearchFocused = false;
+      this.triageSearchInput?.blur?.();
+    }
     if (!prevSecondary && nextNav.secondaryView) {
       this.replyInput?.blur?.();
       this.feedbackTitleInput?.blur?.();
@@ -2606,6 +2640,20 @@ export default class Cockpit extends View {
     if (this.feedbackTargetPicker && key === "escape") {
       this.cancelFeedbackTargetPicker(cx);
       cx.stop_propagation();
+      return;
+    }
+    if (this.triageSearchFocused) {
+      if (key === "escape") {
+        if ((this.triageSearchInput?.value?.() ?? "").length > 0) {
+          this.triageSearchInput?.set_value?.("");
+        } else {
+          this.triageSearchFocused = false;
+          this.triageSearchInput?.blur?.();
+          this.handle?.focus?.();
+        }
+        cx.stop_propagation();
+        cx.notify();
+      }
       return;
     }
     if (this.replyingFp || this.productConfirm || this.feedbackDraft) return;
@@ -2757,8 +2805,22 @@ export default class Cockpit extends View {
         nextCx.notify();
       },
       toggleSection: (id, nextCx) => {
-        if (this.foldedSections.has(id)) this.foldedSections.delete(id);
-        else this.foldedSections.add(id);
+        if (this.foldedSections.has(id)) {
+          this.foldedSections.delete(id);
+        } else {
+          this.foldedSections.add(id);
+          if (
+            id === LAUNCH_TRIAGE_SECTION_ID ||
+            id === YOURS_TRIAGE_SECTION_ID
+          ) {
+            this.triageSearchFocused = false;
+            this.triageSearchInput?.blur?.();
+          }
+        }
+        nextCx.notify();
+      },
+      clearTriageSearch: (nextCx) => {
+        this.triageSearchInput?.set_value?.("");
         nextCx.notify();
       },
       toggleDecisionExpand: (fp, nextCx) => {
@@ -3047,6 +3109,9 @@ export default class Cockpit extends View {
       busyAction: this.busyAction,
       busyConfig: this.busyConfig,
       triageErrors: this.triageErrors,
+      triageSearchFocused: this.triageSearchFocused,
+      triageSearchInput: this.triageSearchInput,
+      triageSearchQuery: this.triageSearchInput?.value?.() ?? "",
       replyingFp: this.replyingFp,
       productConfirm: this.productConfirm,
       feedbackDraft: this.feedbackDraft,
