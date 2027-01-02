@@ -5,7 +5,6 @@ import {
 } from "./feedback-parse.ts";
 import {
   type FeedbackIssuePreview,
-  formatFeedbackPreviewText,
   formatPublishedFeedback,
   repoFromWorkId,
 } from "./feedback-sanitize.ts";
@@ -15,6 +14,7 @@ import {
 } from "../overrides/store.ts";
 import type { FeedbackRecordRow } from "./types.ts";
 import type { Io } from "../tool.ts";
+import type { Paths } from "../paths.ts";
 import type { Snapshot } from "./collect.ts";
 import { loadConfig } from "../config.ts";
 import packageJson from "../../package.json" with { type: "json" };
@@ -223,6 +223,11 @@ async function publishGithubIssue(
   return { issueUrl, ok: true };
 }
 
+function formatFeedbackPreviewText(preview: FeedbackIssuePreview): string {
+  const visibility = preview.targetPublic ? "Public" : "Private";
+  return `Target: ${preview.targetRepo} (${visibility})\nTitle: ${preview.title}\n\n${preview.body}\n`;
+}
+
 async function confirmFeedbackCreate(
   preview: FeedbackIssuePreview,
   io: Io,
@@ -241,11 +246,34 @@ async function confirmFeedbackCreate(
   return accepted;
 }
 
+function prepareFeedbackPreview(
+  command: FeedbackCreateCommand,
+  input: Readonly<{ harnessFingerprint: string | null; paths: Paths }>,
+  io: Io,
+):
+  | { readonly ok: true; readonly preview: FeedbackIssuePreview }
+  | { readonly ok: false; readonly code: number } {
+  const resolved = resolveTargetRepo(
+    command,
+    input.paths.config,
+    input.paths.registry,
+  );
+  if (!resolved.ok) {
+    io.err(`cockpit-tick feedback: ${resolved.error}\n`);
+    return { code: EXIT.usage, ok: false };
+  }
+  return {
+    ok: true,
+    preview: buildFeedbackIssuePreview(
+      command,
+      resolved,
+      input.harnessFingerprint,
+    ),
+  };
+}
+
 export type { FeedbackIssuePreview } from "./feedback-sanitize.ts";
-export {
-  formatFeedbackPreviewText,
-  formatPublishedFeedback,
-} from "./feedback-sanitize.ts";
+export { formatPublishedFeedback } from "./feedback-sanitize.ts";
 export type { ResolvedFeedbackTarget };
 export {
   FEEDBACK_WINDOW_MS,
@@ -253,7 +281,9 @@ export {
   buildUrlResolver,
   confirmFeedbackCreate,
   deriveWorkUrl,
+  formatFeedbackPreviewText,
   isSuppressedByRecord,
+  prepareFeedbackPreview,
   publishGithubIssue,
   resolveCandidateUrl,
   resolveTargetRepo,

@@ -4,20 +4,20 @@ import {
   buildDirectFeedbackCreateArgs,
   buildFeedbackCreateArgs,
   buildFeedbackDismissArgs,
-  buildFeedbackPreview,
+  buildFeedbackPreviewArgs,
   buildFeedbackViewModel,
   createFeedbackDraftFromCandidate,
   createFeedbackDraftFromIntervention,
+  feedbackPreviewInputKey,
   feedbackTargetsForDraft,
   formatFeedbackCandidateSentence,
   parseFeedbackCreateOutput,
+  parseFeedbackPreviewOutput,
   resolveConfiguredFeedbackTarget,
   shortHarnessFingerprint,
 } from "../../mods/cockpit/feedback-model.js";
-import { type Repo, parseRepo, parseSha, workId } from "../../src/contracts.ts";
 import { describe, expect, test } from "bun:test";
 import { buildViewModel } from "../../mods/cockpit/model.js";
-import { formatPublishedFeedback } from "../../src/tick/feedback-sanitize.ts";
 
 const FIXTURE_NOW_MS = Date.parse("2026-12-31T22:31:00Z");
 
@@ -208,9 +208,7 @@ describe("cockpit UI feedback model", () => {
     const ghDraft = createFeedbackDraftFromCandidate(ghCandidate, vm);
     expect(ghDraft.target).toBeNull();
     expect(buildFeedbackCreateArgs(ghDraft, "Title", "")).toBeNull();
-    expect(
-      buildFeedbackPreview(ghDraft, "Title", "", feedback, state),
-    ).toBeNull();
+    expect(buildFeedbackPreviewArgs(ghDraft, "Title", "")).toBeNull();
     expect(feedbackTargetsForDraft(ghDraft, feedback, state)).toEqual([
       {
         available: true,
@@ -234,10 +232,9 @@ describe("cockpit UI feedback model", () => {
     ]);
   });
 
-  test("builds intervention feedback draft without leaking ticket title or local paths and matches engine preview exactly", () => {
+  test("builds intervention feedback draft without leaking ticket title or local paths", () => {
     const state = makeState();
     const vm = buildViewModel(state, [], FIXTURE_NOW_MS);
-    const feedback = buildFeedbackViewModel(state);
 
     const blockedDraft = createFeedbackDraftFromIntervention(
       {
@@ -254,7 +251,7 @@ describe("cockpit UI feedback model", () => {
     );
     expect(blockedDraft).toMatchObject({
       fingerprint: "999999999999999999999999",
-      initialTitle: "Blocked terminal (private repository)",
+      initialTitle: "Blocked terminal",
       key: "int:999999999999999999999999",
       motif: "terminal_blocked",
       repo: "acme/webapp",
@@ -264,26 +261,7 @@ describe("cockpit UI feedback model", () => {
       workId: "github:acme/webapp/issues/42",
     });
     expect(blockedDraft.initialTitle).not.toContain("Secret billing");
-    const preview = buildFeedbackPreview(
-      blockedDraft,
-      blockedDraft.initialTitle,
-      "",
-      feedback,
-      state,
-    );
-    expect({
-      hasPrivateOrigin: preview?.body.includes("private repository"),
-      hasVersion: preview?.body.includes("0.3.2"),
-      leaksAcme: preview?.body.includes("acme"),
-      leaksWebapp: preview?.body.includes("webapp"),
-      targetPublic: preview?.targetPublic,
-    }).toEqual({
-      hasPrivateOrigin: true,
-      hasVersion: true,
-      leaksAcme: false,
-      leaksWebapp: false,
-      targetPublic: true,
-    });
+    expect(blockedDraft.initialTitle).not.toContain("/Users/me");
 
     const pruneDraft = createFeedbackDraftFromIntervention(
       {
@@ -299,168 +277,126 @@ describe("cockpit UI feedback model", () => {
       },
       vm,
     );
-    const prunePreview = buildFeedbackPreview(
-      pruneDraft,
-      pruneDraft.initialTitle,
-      "",
-      feedback,
-      state,
-    );
     expect({
-      bodyHasFatal: prunePreview?.body.includes("fatal:"),
-      bodyHasPath: prunePreview?.body.includes("/tmp/"),
       fingerprint: pruneDraft.fingerprint,
+      reason: pruneDraft.reason,
       suggestedTarget: pruneDraft.suggestedTarget,
       target: pruneDraft.target,
-      titleHasPath: prunePreview?.title.includes("/tmp/"),
+      titleHasPath: pruneDraft.initialTitle.includes("/tmp/"),
     }).toEqual({
-      bodyHasFatal: false,
-      bodyHasPath: false,
       fingerprint: "222222222222222222222222",
+      reason: null,
       suggestedTarget: "cockpit",
       target: "cockpit",
       titleHasPath: false,
     });
   });
 
-  test("UI preview matches engine formatPublishedFeedback bit-for-bit across public, private, and redacted cases", () => {
-    const mustRepo = (value: string): Repo => {
-      const parsed = parseRepo(value);
-      if (parsed === null) {
-        throw new Error(`invalid repo: ${value}`);
-      }
-      return parsed;
-    };
-    const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    const state = makeState({
-      capacity: {
-        active: 0,
-        max_active: 3,
-        repos: {
-          "SebastienElet/dotfiles": {
-            active: 0,
-            auto_review: false,
-            auto_tickets: false,
-            forge: "github",
-            max_active: 1,
-            public: true,
-          },
-          "SebastienElet/herdr-cockpit": {
-            active: 0,
-            auto_review: false,
-            auto_tickets: false,
-            forge: "github",
-            max_active: 1,
-            public: true,
-          },
-          "acme/private-app": {
-            active: 0,
-            auto_review: false,
-            auto_tickets: false,
-            forge: "github",
-            max_active: 1,
-            public: false,
-          },
-        },
-      },
-      feedback: {
-        candidates: [],
-        cockpit_version: "0.4.0",
-        harness_fingerprint: "sha256:abc123",
-        targets: {
-          cockpit_repo: "SebastienElet/herdr-cockpit",
-          harness_repo: "SebastienElet/dotfiles",
-        },
-      },
-    });
-    const feedbackVm = buildFeedbackViewModel(state);
+  test("builds engine preview CLI args, tracks preview input key, and parses engine preview JSON", () => {
+    const state = makeState();
+    const vm = buildViewModel(state, [], FIXTURE_NOW_MS);
+    const feedback = buildFeedbackViewModel(state);
+    const [candidate] = feedback.candidates;
+    if (candidate === undefined) {
+      throw new Error("expected candidate");
+    }
+    const draft = createFeedbackDraftFromCandidate(candidate, vm);
+    const validHash = `sha256:${"a".repeat(64)}`;
 
-    const privateOriginDraft = {
-      cockpitVersion: "0.4.0",
-      count: 3,
-      fingerprint: "aaaa1111aaaa1111aaaa1111",
-      harnessFingerprint: "sha256:abc123",
-      initialTitle: "Post-PR fix cycle on ABC-12 (private-app)",
-      key: "cand:aaaa1111aaaa1111aaaa1111",
-      motif: "post_pr_fix_cycle",
-      reason: null,
-      repo: "acme/private-app",
-      runId: "fixrun0001",
-      sha,
-      suggestedTarget: "harness" as const,
-      target: "harness" as const,
-      url: "https://linear.app/acme/issue/ABC-12",
-      workId: "linear:ABC-12",
-    };
-    const uiPrivate = buildFeedbackPreview(
-      privateOriginDraft,
-      "Post-PR fix cycle on ABC-12 (private-app)",
-      "Note without leaks",
-      feedbackVm,
-      state,
-    );
-    const enginePrivate = formatPublishedFeedback({
-      cockpitVersion: "0.4.0",
-      count: 3,
-      harnessFingerprint: "sha256:abc123",
-      motif: "post_pr_fix_cycle",
-      note: "Note without leaks",
-      originPublic: false,
-      repo: parseRepo("acme/private-app"),
-      runId: "fixrun0001",
-      sha: parseSha(sha),
-      target: "harness",
-      targetPublic: true,
-      targetRepo: mustRepo("SebastienElet/dotfiles"),
-      title: "Post-PR fix cycle on ABC-12 (private-app)",
-      url: "https://linear.app/acme/issue/ABC-12",
-      workId: workId.linear("ABC-12"),
-    });
-    expect(uiPrivate).toEqual(enginePrivate);
-    const privateCombined =
-      `${uiPrivate?.title ?? ""}\n${uiPrivate?.body ?? ""}`.toLowerCase();
-    expect([
-      privateCombined.includes("acme"),
-      privateCombined.includes("private-app"),
-      privateCombined.includes("abc-12"),
-    ]).toEqual([false, false, false]);
+    expect(buildFeedbackPreviewArgs(draft, "   ", "")).toBeNull();
+    expect(
+      buildFeedbackPreviewArgs(draft, "Edited title", "Short note"),
+    ).toEqual([
+      "feedback",
+      "preview",
+      "--target",
+      "harness",
+      "--title",
+      "Edited title",
+      "--note",
+      "Short note",
+      "--fingerprint",
+      "111111111111111111111111",
+      "--repo",
+      "acme/webapp",
+      "--motif",
+      "review_no_verdict",
+      "--run-id",
+      "revrun0001",
+      "--work-id",
+      "github:acme/webapp/pull/12",
+      "--count",
+      "3",
+    ]);
 
-    const sameOwnerDraft = {
-      ...privateOriginDraft,
-      initialTitle: "Post-PR fix cycle on #1131 (dotfiles)",
-      repo: "SebastienElet/dotfiles",
-      target: "cockpit" as const,
-      url: "https://github.com/SebastienElet/dotfiles/pull/1131",
-      workId: "github:SebastienElet/dotfiles/pull/1131",
-    };
-    const uiPublic = buildFeedbackPreview(
-      sameOwnerDraft,
-      "Post-PR fix cycle on #1131 (dotfiles)",
-      "",
-      feedbackVm,
-      state,
+    expect(
+      buildFeedbackCreateArgs(draft, "Edited title", "Short note", validHash),
+    ).toEqual([
+      "feedback",
+      "create",
+      "--target",
+      "harness",
+      "--title",
+      "Edited title",
+      "--yes",
+      "--if-preview-hash",
+      validHash,
+      "--note",
+      "Short note",
+      "--fingerprint",
+      "111111111111111111111111",
+      "--repo",
+      "acme/webapp",
+      "--motif",
+      "review_no_verdict",
+      "--run-id",
+      "revrun0001",
+      "--work-id",
+      "github:acme/webapp/pull/12",
+      "--count",
+      "3",
+    ]);
+
+    expect(feedbackPreviewInputKey(draft, "Title", "Note")).not.toBe(
+      feedbackPreviewInputKey(draft, "Title", "Note 2"),
     );
-    const enginePublic = formatPublishedFeedback({
-      cockpitVersion: "0.4.0",
-      count: 3,
-      harnessFingerprint: "sha256:abc123",
-      motif: "post_pr_fix_cycle",
-      note: "",
-      originPublic: true,
-      repo: parseRepo("SebastienElet/dotfiles"),
-      runId: "fixrun0001",
-      sha: parseSha(sha),
-      target: "cockpit",
-      targetPublic: true,
-      targetRepo: mustRepo("SebastienElet/herdr-cockpit"),
-      title: "Post-PR fix cycle on #1131 (dotfiles)",
-      url: "https://github.com/SebastienElet/dotfiles/pull/1131",
-      workId: workId.githubPullRequest(
-        mustRepo("SebastienElet/dotfiles"),
-        1131,
+
+    expect(
+      parseFeedbackPreviewOutput(
+        JSON.stringify({
+          body: "## Diagnostic context",
+          origin_redacted: true,
+          preview_hash: validHash,
+          target: "harness",
+          target_public: true,
+          target_repo: "SebastienElet/dotfiles",
+          title: "Review without verdict (private repository)",
+          v: 1,
+        }),
       ),
+    ).toEqual({
+      body: "## Diagnostic context",
+      originRedacted: true,
+      previewHash: validHash,
+      targetPublic: true,
+      targetRepo: "SebastienElet/dotfiles",
+      title: "Review without verdict (private repository)",
     });
-    expect(uiPublic).toEqual(enginePublic);
+    expect(parseFeedbackPreviewOutput("not json")).toBeNull();
+    expect(
+      parseFeedbackPreviewOutput(
+        JSON.stringify({
+          body: "## Diagnostic context",
+          origin_redacted: true,
+          preview_hash: "invalid-hash",
+          target: "harness",
+          target_public: true,
+          target_repo: "SebastienElet/dotfiles",
+          title: "Title",
+          v: 1,
+        }),
+      ),
+    ).toBeNull();
   });
 
   test("builds CLI args and parses created issue receipt safely", () => {

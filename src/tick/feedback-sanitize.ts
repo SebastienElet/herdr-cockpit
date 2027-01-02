@@ -1,6 +1,7 @@
 import type { FeedbackMotif, FeedbackTarget } from "./types.ts";
 import { MOTIF_LABELS, shortRepoName } from "./feedback-audit.ts";
 import { type Repo, type Sha, type WorkId, parseRepo } from "../contracts.ts";
+import { createHash } from "node:crypto";
 
 const MAX_TITLE_LENGTH = 300;
 const WORK_REPO_RE =
@@ -35,9 +36,17 @@ interface PublishedFeedbackInput {
 interface FeedbackIssuePreview {
   readonly body: string;
   readonly originRedacted: boolean;
+  readonly previewHash: string;
   readonly targetPublic: boolean;
   readonly targetRepo: Repo;
   readonly title: string;
+}
+
+function computePreviewHash(parts: readonly unknown[]): string {
+  const digest = createHash("sha256")
+    .update(JSON.stringify(parts))
+    .digest("hex");
+  return `sha256:${digest}`;
 }
 
 function ownerOf(repo: string): string {
@@ -48,10 +57,6 @@ function ownerOf(repo: string): string {
 function repoFromWorkId(work: WorkId | null): Repo | null {
   const raw = work === null ? undefined : WORK_REPO_RE.exec(work)?.groups?.repo;
   return raw === undefined ? null : parseRepo(raw);
-}
-
-function escapeRegExp(value: string): string {
-  return value.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
 }
 
 function normalizeLine(text: string): string {
@@ -81,9 +86,9 @@ function shouldRedactOrigin(
   input: PublishedFeedbackInput,
   effectiveOriginRepo: Repo | null,
 ): boolean {
-  const hasOriginContext =
+  const hasOrigin =
     effectiveOriginRepo !== null || input.workId !== null || input.url !== null;
-  if (!input.targetPublic || !hasOriginContext) {
+  if (!input.targetPublic || !hasOrigin) {
     return false;
   }
   return (
@@ -98,7 +103,7 @@ function collectSensitiveTokens(
   effectiveOriginRepo: Repo | null,
 ): readonly string[] {
   const linearKey =
-    input.workId !== null && input.workId.startsWith("linear:")
+    input.workId?.startsWith("linear:") === true
       ? input.workId.slice("linear:".length)
       : null;
   const candidates = [
@@ -116,10 +121,8 @@ function collectSensitiveTokens(
 }
 
 function tokenPattern(token: string): RegExp {
-  return new RegExp(
-    `(?<![A-Za-z0-9])${escapeRegExp(token)}(?![A-Za-z0-9])`,
-    "giu",
-  );
+  const escaped = token.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+  return new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, "giu");
 }
 
 function containsSensitiveOrigin(
@@ -168,15 +171,13 @@ function isGeneratedMotifTitle(title: string, motif: FeedbackMotif): boolean {
   );
 }
 
-interface TitleSanitizeContext {
-  readonly effectiveOriginRepo: Repo | null;
-  readonly originRedacted: boolean;
-  readonly tokens: readonly string[];
-}
-
 function sanitizeTitle(
   input: PublishedFeedbackInput,
-  ctx: TitleSanitizeContext,
+  ctx: Readonly<{
+    effectiveOriginRepo: Repo | null;
+    originRedacted: boolean;
+    tokens: readonly string[];
+  }>,
 ): string {
   const rawTitle = input.title.trim();
   const hadPath = hasLocalPath(rawTitle);
@@ -227,7 +228,7 @@ function buildBody(
   originRedacted: boolean,
   sanitizedNote: string,
 ): string {
-  const categoryLine =
+  const category =
     input.motif === null
       ? []
       : [`- **Category:** \`${input.motif}\` (${MOTIF_LABELS[input.motif]})`];
@@ -248,7 +249,7 @@ function buildBody(
     `- **Cockpit version:** \`${input.cockpitVersion}\``,
     `- **Harness fingerprint:** \`${input.harnessFingerprint ?? "unavailable"}\``,
     `- **Target:** \`${input.target}\``,
-    ...categoryLine,
+    ...category,
     `- **Occurrences:** \`${String(input.count)}\``,
     ...originLines,
   ];
@@ -270,27 +271,25 @@ function formatPublishedFeedback(
     originRedacted,
     tokens,
   });
-  const note = sanitizeNote(input.note, originRedacted, tokens);
-  const body = buildBody(input, originRedacted, note);
+  const body = buildBody(
+    input,
+    originRedacted,
+    sanitizeNote(input.note, originRedacted, tokens),
+  );
   return {
     body,
     originRedacted,
+    previewHash: computePreviewHash([
+      input.targetRepo,
+      input.targetPublic,
+      title,
+      body,
+    ]),
     targetPublic: input.targetPublic,
     targetRepo: input.targetRepo,
     title,
   };
 }
 
-function formatFeedbackPreviewText(preview: FeedbackIssuePreview): string {
-  const visibility = preview.targetPublic ? "Public" : "Private";
-  return `Target: ${preview.targetRepo} (${visibility})\nTitle: ${preview.title}\n\n${preview.body}\n`;
-}
-
 export type { FeedbackIssuePreview, PublishedFeedbackInput };
-export {
-  formatFeedbackPreviewText,
-  formatPublishedFeedback,
-  ownerOf,
-  repoFromWorkId,
-  stripLocalPaths,
-};
+export { formatPublishedFeedback, ownerOf, repoFromWorkId, stripLocalPaths };

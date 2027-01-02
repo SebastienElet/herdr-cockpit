@@ -650,3 +650,161 @@ describe("feedback confidentiality and CLI confirmation (#125)", () => {
     expect(acceptedIo.stderr()).toContain(published.body);
   });
 });
+
+interface FeedbackPreviewJson {
+  readonly body: string;
+  readonly origin_redacted: boolean;
+  readonly preview_hash: string;
+  readonly target: string;
+  readonly target_public: boolean;
+  readonly target_repo: string;
+  readonly title: string;
+  readonly v: number;
+}
+
+async function fetchFeedbackPreview(
+  env: Readonly<Record<string, string>>,
+  flags: readonly string[],
+  runTool: RunTool,
+): Promise<FeedbackPreviewJson> {
+  const io = captureIo({ env, now: () => new Date(TS_3), runTool });
+  expect(
+    await tick(emptySources())(["feedback", "preview", ...flags], io),
+  ).toBe(EXIT.ok);
+  return JSON.parse(io.stdout()) as FeedbackPreviewJson;
+}
+
+const PREVIEW_TEST_FLAGS: readonly string[] = [
+  "--target",
+  "harness",
+  "--title",
+  "Post-PR fix cycle on ABC-12 (private-app)",
+  "--note",
+  "Happened on /Users/dev/acme/private-app",
+  "--repo",
+  PRIVATE_REPO,
+  "--motif",
+  "post_pr_fix_cycle",
+  "--work-id",
+  "linear:ABC-12",
+  "--count",
+  "3",
+];
+
+describe("feedback preview CLI and stale-hash guard (#125)", () => {
+  test("feedback preview generates exact payload with preview_hash and create rejects stale hash after harness file change", async () => {
+    const fixture = makeFixture({
+      cockpitRepo: COCKPIT_REPO,
+      harnessRepo: OWN_PUBLIC_REPO,
+    });
+    const harnessFile = join(fixture.base, "AGENTS.md");
+    writeFileSync(harnessFile, "harness v1\n");
+    const env = { ...fixture.env, HERDR_HARNESS_PATH: harnessFile };
+    const ghCalls: (readonly string[])[] = [];
+    const recordGh = ghCaptureTool((argv) => {
+      ghCalls.push(argv);
+    });
+
+    const preview = await fetchFeedbackPreview(
+      env,
+      PREVIEW_TEST_FLAGS,
+      recordGh,
+    );
+    expect({
+      hasAcme: `${preview.title}\n${preview.body}`
+        .toLowerCase()
+        .includes("acme"),
+      hasPath: `${preview.title}\n${preview.body}`.includes("/Users/dev"),
+      hashValid: /^sha256:[0-9a-f]{64}$/u.test(preview.preview_hash),
+      origin_redacted: preview.origin_redacted,
+      target: preview.target,
+      target_public: preview.target_public,
+      target_repo: preview.target_repo,
+      v: preview.v,
+    }).toEqual({
+      hasAcme: false,
+      hasPath: false,
+      hashValid: true,
+      origin_redacted: true,
+      target: "harness",
+      target_public: true,
+      target_repo: OWN_PUBLIC_REPO,
+      v: 1,
+    });
+
+    writeFileSync(harnessFile, "harness v2\n");
+    const staleIo = captureIo({
+      env,
+      now: () => new Date(TS_3),
+      runTool: recordGh,
+    });
+    const staleCode = await tick(emptySources())(
+      [
+        "feedback",
+        "create",
+        ...PREVIEW_TEST_FLAGS,
+        "--yes",
+        "--if-preview-hash",
+        preview.preview_hash,
+      ],
+      staleIo,
+    );
+    expect({
+      ghCount: ghCalls.length,
+      hasPreviewErr: staleIo.stderr().includes("preview"),
+      staleCode,
+    }).toEqual({
+      ghCount: 0,
+      hasPreviewErr: true,
+      staleCode: EXIT.conflict,
+    });
+
+    const freshPreview = await fetchFeedbackPreview(
+      env,
+      PREVIEW_TEST_FLAGS,
+      recordGh,
+    );
+    expect(freshPreview.preview_hash).not.toBe(preview.preview_hash);
+    expect(
+      await tick(emptySources())(
+        [
+          "feedback",
+          "create",
+          ...PREVIEW_TEST_FLAGS,
+          "--yes",
+          "--if-preview-hash",
+          freshPreview.preview_hash,
+        ],
+        captureIo({ env, now: () => new Date(TS_3), runTool: recordGh }),
+      ),
+    ).toBe(EXIT.ok);
+    expect(ghCalls).toHaveLength(1);
+    expect(publishedTitleAndBody(ghCalls[0] ?? [])).toEqual({
+      body: freshPreview.body,
+      title: freshPreview.title,
+    });
+  });
+
+  test("feedback preview fails with usage error when harness_repo is unconfigured", async () => {
+    const fixture = makeFixture({ cockpitRepo: COCKPIT_REPO });
+    const previewIo = captureIo({
+      env: fixture.env,
+      now: () => new Date(TS_3),
+      runTool: ghCaptureTool(),
+    });
+    expect(
+      await tick(emptySources())(
+        [
+          "feedback",
+          "preview",
+          "--target",
+          "harness",
+          "--title",
+          "Blocked terminal",
+        ],
+        previewIo,
+      ),
+    ).toBe(EXIT.usage);
+    expect(previewIo.stderr()).toContain("harness_repo");
+  });
+});

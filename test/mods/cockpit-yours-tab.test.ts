@@ -266,6 +266,8 @@ const {
   resolveQuestionDraftState,
 } = await import("../../mods/cockpit/yours-model.js");
 const { renderYoursTab } = await import("../../mods/cockpit/views-yours.js");
+const { feedbackPreviewInputKey } =
+  await import("../../mods/cockpit/feedback-model.js");
 
 function walkNodes(root: unknown): readonly ReadonlyFakeNode[] {
   const result: ReadonlyFakeNode[] = [];
@@ -1142,23 +1144,46 @@ describe("cockpit 'For you' / 'À toi' tab (#81, absorbing #69)", () => {
     assertSoberPalette(withReportForm);
   });
 
-  test("feedback inline form shows only Cockpit/Harness targets, exact Public preview, and disables Create without harness_repo (#125)", () => {
+  test("feedback inline form shows only Cockpit/Harness targets, exact engine Public preview, disables Create while preview loads or without harness_repo (#125)", () => {
     const vm = buildViewModel(makeV21State(), [], NOW_MS, {}, "fr");
     const { handlers } = makeHandlers();
+    const readyDraft = {
+      cockpitVersion: "0.4.0",
+      count: 1,
+      fingerprint: "fp-prune-38",
+      harnessFingerprint: null,
+      initialTitle: "Worktree prune failed on /Users/seb/wt",
+      key: "int:fp-prune-38",
+      motif: "prune_failed",
+      reason: null,
+      repo: "SebastienElet/herdr-cockpit",
+      runId: null,
+      suggestedTarget: "cockpit" as const,
+      target: "cockpit" as const,
+      workId: null,
+    };
+    const inputKey = feedbackPreviewInputKey(
+      readyDraft,
+      "Worktree prune failed on /Users/seb/wt",
+      "",
+    );
     const withPublicPreview = renderYoursTab(
       TEST_THEME,
       vm,
       makeUi({
-        feedbackDraft: {
-          cockpitVersion: "0.4.0",
-          count: 1,
-          fingerprint: "fp-prune-38",
-          initialTitle: "Worktree prune failed on /Users/seb/wt",
-          key: "int:fp-prune-38",
-          motif: "prune_failed",
-          repo: "SebastienElet/herdr-cockpit",
-          suggestedTarget: "cockpit",
-          target: "cockpit",
+        feedbackDraft: readyDraft,
+        feedbackPreview: {
+          inputKey,
+          preview: {
+            body: "## Diagnostic context\n\n- **Category:** `prune_failed` (Worktree prune failed)",
+            originRedacted: false,
+            previewHash: `sha256:${"a".repeat(64)}`,
+            targetPublic: true,
+            targetRepo: "SebastienElet/herdr-cockpit",
+            title: "Worktree prune failed (herdr-cockpit)",
+          },
+          reqId: 1,
+          status: "ready",
         },
         feedbackTitleDraft: "Worktree prune failed on /Users/seb/wt",
         locale: "fr",
@@ -1169,6 +1194,8 @@ describe("cockpit 'For you' / 'À toi' tab (#81, absorbing #69)", () => {
       bodyHasMotif: collectText(
         findById(withPublicPreview, "fb-preview-body-fp-prune-38"),
       ).includes("prune_failed"),
+      createClickable:
+        findById(withPublicPreview, "fb-create-fp-prune-38")?.onClick !== null,
       hasCockpit: findById(withPublicPreview, "fb-target-cockpit") !== null,
       hasCurrentRepo:
         findById(withPublicPreview, "fb-target-current_repo") !== null,
@@ -1181,6 +1208,7 @@ describe("cockpit 'For you' / 'À toi' tab (#81, absorbing #69)", () => {
       ).includes("/Users/seb"),
     }).toEqual({
       bodyHasMotif: true,
+      createClickable: true,
       hasCockpit: true,
       hasCurrentRepo: false,
       hasHarness: true,
@@ -1188,6 +1216,28 @@ describe("cockpit 'For you' / 'À toi' tab (#81, absorbing #69)", () => {
       titleHasPath: false,
     });
     assertSoberPalette(withPublicPreview);
+
+    const loadingPreviewForm = renderYoursTab(
+      TEST_THEME,
+      vm,
+      makeUi({
+        feedbackDraft: readyDraft,
+        feedbackPreview: { inputKey, reqId: 1, status: "loading" },
+        feedbackTitleDraft: "Worktree prune failed on /Users/seb/wt",
+        locale: "fr",
+      }),
+      handlers,
+    );
+    expect({
+      createClickable:
+        findById(loadingPreviewForm, "fb-create-fp-prune-38")?.onClick !== null,
+      hasLoading:
+        findById(loadingPreviewForm, "fb-preview-loading-fp-prune-38") !== null,
+    }).toEqual({
+      createClickable: false,
+      hasLoading: true,
+    });
+    assertSoberPalette(loadingPreviewForm);
 
     const unconfiguredHarnessForm = renderYoursTab(
       TEST_THEME,

@@ -1,3 +1,4 @@
+import type { Environment, Paths } from "../paths.ts";
 import type {
   FeedbackMotif,
   FeedbackRecordRow,
@@ -9,14 +10,17 @@ import {
   type WorkId,
   parseRepo,
   parseTimestamp,
+  timestamp,
 } from "../contracts.ts";
+import { openRegistry, openRegistryReadOnly } from "../registry.ts";
 import type { Database } from "bun:sqlite";
-import type { Environment } from "../paths.ts";
 import { appendAudit } from "../arbitrate/store.ts";
 import { feedbackTargetSchema } from "./schema-feedback.ts";
-import { openRegistryReadOnly } from "../registry.ts";
 import packageJson from "../../package.json" with { type: "json" };
 import { readHarnessFingerprint } from "./intervention-audit.ts";
+import { withLock } from "../lock.ts";
+
+const LOCK_TIMEOUT_SECONDS = 10;
 
 const MAX_FEEDBACK_RECORDS = 2000;
 
@@ -207,9 +211,47 @@ function appendFeedbackAudit(
   );
 }
 
+function persistFeedbackReported(
+  paths: Paths,
+  input: Readonly<{
+    environment: Environment;
+    fingerprint: string;
+    issueUrl: string;
+    motif: FeedbackMotif | null;
+    now: Readonly<Date>;
+    repo: Repo | null;
+    runId: string | null;
+    target: FeedbackTarget;
+    targetRepo: Repo;
+    title: string;
+    workId: WorkId | null;
+  }>,
+): Promise<Timestamp> {
+  const recordedAt = timestamp(input.now);
+  return withLock(paths.lock, LOCK_TIMEOUT_SECONDS, () => {
+    const database = openRegistry(paths.registry);
+    try {
+      recordFeedbackReported(database, { ...input, recordedAt });
+    } finally {
+      database.close();
+    }
+  }).then(() => {
+    appendFeedbackAudit(
+      {
+        environment: input.environment,
+        now: input.now,
+        stateDirectory: paths.stateDirectory,
+      },
+      { ...input, event: "feedback_reported" },
+    );
+    return recordedAt;
+  });
+}
+
 export {
   appendFeedbackAudit,
   listFeedbackRecords,
+  persistFeedbackReported,
   readFeedbackRecordsFromRegistry,
   recordFeedbackDismissed,
   recordFeedbackReported,

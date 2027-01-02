@@ -73,6 +73,7 @@ declare module "*/mods/cockpit/feedback-model.js" {
   interface FeedbackPreview {
     readonly body: string;
     readonly originRedacted: boolean;
+    readonly previewHash: string;
     readonly targetPublic: boolean;
     readonly targetRepo: string;
     readonly title: string;
@@ -120,20 +121,29 @@ declare module "*/mods/cockpit/feedback-model.js" {
     vm: RecordLike | null | undefined,
   ): FeedbackDraft;
 
-  function buildFeedbackPreview(
-    ...args: readonly [
-      draft: FeedbackDraft | null | undefined,
-      title: string,
-      note: string,
-      feedbackVm: FeedbackViewModel | null | undefined,
-      state: RecordLike | null | undefined,
-    ]
-  ): FeedbackPreview | null;
-
-  function buildFeedbackCreateArgs(
+  function feedbackPreviewInputKey(
     draft: FeedbackDraft | null | undefined,
     title: string,
     note?: string,
+  ): string;
+
+  function buildFeedbackPreviewArgs(
+    draft: FeedbackDraft | null | undefined,
+    title: string,
+    note?: string,
+  ): readonly string[] | null;
+
+  function parseFeedbackPreviewOutput(
+    stdout: string | null | undefined,
+  ): FeedbackPreview | null;
+
+  function buildFeedbackCreateArgs(
+    ...args: readonly [
+      draft: FeedbackDraft | null | undefined,
+      title: string,
+      note?: string,
+      previewHash?: string | null,
+    ]
   ): readonly string[] | null;
 
   function buildFeedbackDismissArgs(
@@ -183,13 +193,15 @@ declare module "*/mods/cockpit/feedback-model.js" {
     buildDirectFeedbackCreateArgs,
     buildFeedbackCreateArgs,
     buildFeedbackDismissArgs,
-    buildFeedbackPreview,
+    buildFeedbackPreviewArgs,
     buildFeedbackViewModel,
     createFeedbackDraftFromCandidate,
     createFeedbackDraftFromIntervention,
+    feedbackPreviewInputKey,
     feedbackTargetsForDraft,
     formatFeedbackCandidateSentence,
     parseFeedbackCreateOutput,
+    parseFeedbackPreviewOutput,
     resolveConfiguredFeedbackTarget,
     resolveInitialFeedbackTarget,
     shortHarnessFingerprint,

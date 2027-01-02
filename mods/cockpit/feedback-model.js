@@ -2,21 +2,10 @@ import { DEFAULT_LOCALE, formatFeedbackSentenceParts } from "./i18n.js";
 
 export const DEFAULT_COCKPIT_FEEDBACK_REPO = "SebastienElet/herdr-cockpit";
 
-const MAX_TITLE_LENGTH = 300;
 const GITHUB_WORK_RE = /^github:([^/]+\/[^/]+)\/(issues|pull)\/([1-9][0-9]*)$/;
 const BITBUCKET_WORK_RE =
   /^bitbucket:([^/]+\/[^/]+)\/pull-requests\/([1-9][0-9]*)$/;
-const ARBITRATE_WORK_RE = /^arbitrate:([^/]+\/[^/]+)$/;
-const LOCAL_PATH_RE =
-  /(?<![A-Za-z0-9_:/])(?:~\/[^\s"'`,;)\]}]*|\/[A-Za-z0-9._~-][^\s"'`,;)\]}]*)/gu;
-const LOCAL_PATH_TEST_RE =
-  /(?<![A-Za-z0-9_:/])(?:~\/[^\s"'`,;)\]}]*|\/[A-Za-z0-9._~-][^\s"'`,;)\]}]*)/u;
-const HTTPS_URL_RE = /https?:\/\/[^\s"'`,;)\]}]+/giu;
-const TICKET_KEY_RE =
-  /(?<![A-Za-z0-9])[A-Z][A-Z0-9]*-[1-9][0-9]*(?![A-Za-z0-9])/gu;
-const ISSUE_NUMBER_RE = /(?<![A-Za-z0-9])(?:(?:PR|issue)\s+)?#[1-9][0-9]*\b/giu;
-const EMPTY_QUOTES_RE = /''|""|\(\s*\)|\[\s*\]/gu;
-const GENERATED_PRUNE_RE = /^prune_failed\b/iu;
+const PREVIEW_HASH_RE = /^sha256:[0-9a-f]{64}$/;
 const UNIQUE_FINGERPRINT_MOTIFS = new Set(["prune_failed", "source_error"]);
 
 const COCKPIT_MOTIFS = new Set([
@@ -71,210 +60,10 @@ function cleanOneLine(value) {
     .trim();
 }
 
-function ownerOf(repo) {
-  if (typeof repo !== "string") return "";
-  const slash = repo.indexOf("/");
-  return slash === -1 ? "" : repo.slice(0, slash).toLowerCase();
-}
-
-function repoFromWorkId(work) {
-  if (typeof work !== "string" || work.length === 0) return null;
-  const gh = GITHUB_WORK_RE.exec(work);
-  if (gh) return gh[1];
-  const bb = BITBUCKET_WORK_RE.exec(work);
-  if (bb) return bb[1];
-  const arb = ARBITRATE_WORK_RE.exec(work);
-  return arb ? arb[1] : null;
-}
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-}
-
-function normalizeLine(text) {
-  return text
-    .replace(EMPTY_QUOTES_RE, "")
-    .replace(/[ \t]+/gu, " ")
-    .replace(/\s+([,.;:!?])/gu, "$1")
-    .trim();
-}
-
-function stripLocalPaths(text) {
-  return String(text ?? "")
-    .split("\n")
-    .map((line) => normalizeLine(line.replace(LOCAL_PATH_RE, "")))
-    .join("\n")
-    .trim();
-}
-
-function clampTitle(value) {
-  const collapsed = cleanOneLine(value);
-  return collapsed.length <= MAX_TITLE_LENGTH
-    ? collapsed
-    : `${collapsed.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`;
-}
-
 function isTargetRepoPublic(repo, state) {
   if (typeof repo !== "string" || repo.length === 0) return true;
   const cap = state?.capacity?.repos?.[repo];
   return typeof cap?.public === "boolean" ? cap.public : true;
-}
-
-function isOriginRepoPublic(repo, state) {
-  if (typeof repo !== "string" || repo.length === 0) return false;
-  const cap = state?.capacity?.repos?.[repo];
-  return typeof cap?.public === "boolean" ? cap.public : false;
-}
-
-function shouldRedactOrigin(input, effectiveOriginRepo) {
-  if (!input.targetPublic) return false;
-  const hasOriginContext = Boolean(
-    effectiveOriginRepo || input.workId || input.url,
-  );
-  if (!hasOriginContext) return false;
-  if (!effectiveOriginRepo || !input.originPublic) return true;
-  return ownerOf(effectiveOriginRepo) !== ownerOf(input.targetRepo);
-}
-
-function collectSensitiveTokens(input, effectiveOriginRepo) {
-  const tokens = [];
-  const add = (value) => {
-    if (typeof value === "string" && value.length > 0) tokens.push(value);
-  };
-  if (effectiveOriginRepo) {
-    add(effectiveOriginRepo);
-    add(ownerOf(effectiveOriginRepo));
-    add(shortRepoLabel(effectiveOriginRepo));
-  }
-  if (typeof input.workId === "string" && input.workId.length > 0) {
-    add(input.workId);
-    if (input.workId.startsWith("linear:")) {
-      add(input.workId.slice("linear:".length));
-    }
-  }
-  add(input.url);
-  add(input.sha);
-  const unique = [...new Set(tokens)];
-  unique.sort((left, right) => right.length - left.length);
-  return unique;
-}
-
-function tokenPattern(token) {
-  return new RegExp(
-    `(?<![A-Za-z0-9])${escapeRegExp(token)}(?![A-Za-z0-9])`,
-    "giu",
-  );
-}
-
-function containsSensitiveOrigin(text, tokens) {
-  const matched =
-    LOCAL_PATH_TEST_RE.test(text) ||
-    HTTPS_URL_RE.test(text) ||
-    TICKET_KEY_RE.test(text) ||
-    ISSUE_NUMBER_RE.test(text);
-  HTTPS_URL_RE.lastIndex = 0;
-  TICKET_KEY_RE.lastIndex = 0;
-  ISSUE_NUMBER_RE.lastIndex = 0;
-  if (matched) return true;
-  return tokens.some((token) => tokenPattern(token).test(text));
-}
-
-function scrubSensitiveText(text, tokens) {
-  let scrubbed = String(text ?? "")
-    .replace(LOCAL_PATH_RE, "")
-    .replace(HTTPS_URL_RE, "")
-    .replace(TICKET_KEY_RE, "")
-    .replace(ISSUE_NUMBER_RE, "");
-  for (const token of tokens) {
-    scrubbed = scrubbed.replace(tokenPattern(token), "");
-  }
-  return scrubbed
-    .split("\n")
-    .map((line) => normalizeLine(line))
-    .filter((line, index, lines) => line.length > 0 || lines.length === 1)
-    .join("\n")
-    .trim();
-}
-
-function isGeneratedMotifTitle(title, motif) {
-  const label = MOTIF_LABELS[motif];
-  if (!label) return GENERATED_PRUNE_RE.test(title);
-  return (
-    title.trim().toLowerCase().startsWith(label.toLowerCase()) ||
-    GENERATED_PRUNE_RE.test(title)
-  );
-}
-
-function sanitizeTitleForPreview(
-  input,
-  effectiveOriginRepo,
-  originRedacted,
-  tokens,
-) {
-  const rawTitle = String(input.title ?? "").trim();
-  const hadPath = LOCAL_PATH_TEST_RE.test(rawTitle);
-  const pathFree = clampTitle(stripLocalPaths(rawTitle));
-  const motifLabel = input.motif ? (MOTIF_LABELS[input.motif] ?? null) : null;
-  if (originRedacted) {
-    if (motifLabel) {
-      if (
-        pathFree.length === 0 ||
-        hadPath ||
-        containsSensitiveOrigin(rawTitle, tokens) ||
-        isGeneratedMotifTitle(rawTitle, input.motif)
-      ) {
-        return clampTitle(`${motifLabel} (private repository)`);
-      }
-      return pathFree;
-    }
-    const scrubbed = clampTitle(scrubSensitiveText(rawTitle, tokens));
-    return scrubbed.length > 0 ? scrubbed : "Feedback (private repository)";
-  }
-  if (motifLabel && (hadPath || pathFree.length === 0)) {
-    const suffix = effectiveOriginRepo
-      ? ` (${shortRepoLabel(effectiveOriginRepo)})`
-      : "";
-    return clampTitle(`${motifLabel}${suffix}`);
-  }
-  if (pathFree.length > 0) return pathFree;
-  return motifLabel ?? "Feedback";
-}
-
-function sanitizeNoteForPreview(note, originRedacted, tokens) {
-  const trimmed = String(note ?? "").trim();
-  if (trimmed.length === 0) return "";
-  return originRedacted
-    ? scrubSensitiveText(trimmed, tokens)
-    : stripLocalPaths(trimmed);
-}
-
-function buildPreviewBody(input, originRedacted, sanitizedNote) {
-  const motifLabel = input.motif ? (MOTIF_LABELS[input.motif] ?? null) : null;
-  const categoryLine = motifLabel
-    ? [`- **Category:** \`${input.motif}\` (${motifLabel})`]
-    : [];
-  const originLines = originRedacted
-    ? ["- **Origin:** private repository"]
-    : [
-        ...(input.repo ? [`- **Repo:** \`${input.repo}\``] : []),
-        ...(input.workId ? [`- **Work ID:** \`${input.workId}\``] : []),
-        ...(input.runId ? [`- **Run ID:** \`${input.runId}\``] : []),
-        ...(input.sha ? [`- **Commit:** \`${input.sha}\``] : []),
-        ...(input.url ? [`- **Link:** ${input.url}`] : []),
-      ];
-  const lines = [
-    "## Diagnostic context",
-    "",
-    `- **Cockpit version:** \`${input.cockpitVersion ?? "unknown"}\``,
-    `- **Harness fingerprint:** \`${input.harnessFingerprint ?? "unavailable"}\``,
-    `- **Target:** \`${input.target}\``,
-    ...categoryLine,
-    `- **Occurrences:** \`${String(input.count)}\``,
-    ...originLines,
-  ];
-  return sanitizedNote.length > 0
-    ? `${sanitizedNote}\n\n${lines.join("\n")}`
-    : lines.join("\n");
 }
 
 export function shortHarnessFingerprint(fingerprint) {
@@ -582,7 +371,7 @@ export function createFeedbackDraftFromCandidate(candidate, vm) {
     feedbackVm,
     vm?.state,
   );
-  const draft = {
+  return {
     cockpitVersion:
       candidate?.cockpit_version ?? feedbackVm.cockpit_version ?? null,
     count:
@@ -604,14 +393,6 @@ export function createFeedbackDraftFromCandidate(candidate, vm) {
     url: candidate?.url ?? null,
     workId: candidate?.work_id ?? null,
   };
-  const preview = buildFeedbackPreview(
-    draft,
-    draft.initialTitle,
-    "",
-    feedbackVm,
-    vm?.state,
-  );
-  return preview ? { ...draft, initialTitle: preview.title } : draft;
 }
 
 function findMatchingCandidate(candidates, criteria) {
@@ -667,10 +448,10 @@ export function createFeedbackDraftFromIntervention(item, vm) {
     vm?.state,
   );
   const motifTitle = MOTIF_LABELS[motif] ?? "Feedback";
-  const rawInitialTitle = matchedCandidate?.title
+  const initialTitle = matchedCandidate?.title
     ? cleanOneLine(matchedCandidate.title)
     : motifTitle;
-  const draft = {
+  return {
     cockpitVersion: feedbackVm.cockpit_version,
     count: matchedCandidate?.count ?? 1,
     fingerprint: matchedCandidate?.fingerprint ?? item.fingerprint,
@@ -678,7 +459,7 @@ export function createFeedbackDraftFromIntervention(item, vm) {
       matchedCandidate?.harness_fingerprint ??
       feedbackVm.harness_fingerprint ??
       null,
-    initialTitle: rawInitialTitle,
+    initialTitle,
     key: `int:${item.fingerprint}`,
     motif,
     reason: null,
@@ -690,71 +471,19 @@ export function createFeedbackDraftFromIntervention(item, vm) {
     url: matchedCandidate?.url ?? null,
     workId: matchedRun?.work_id ?? matchedCandidate?.work_id ?? null,
   };
-  const preview = buildFeedbackPreview(
-    draft,
-    rawInitialTitle,
-    "",
-    feedbackVm,
-    vm?.state,
-  );
-  return preview
-    ? { ...draft, initialTitle: preview.title }
-    : { ...draft, initialTitle: motifTitle };
 }
 
-export function buildFeedbackPreview(draft, title, note, feedbackVm, state) {
-  if (!draft || (draft.target !== "cockpit" && draft.target !== "harness")) {
-    return null;
-  }
-  const options = feedbackTargetsForDraft(draft, feedbackVm, state);
-  const selected = options.find((option) => option.id === draft.target);
-  if (!selected || !selected.available || !selected.repo) return null;
-  const effectiveOriginRepo = draft.repo ?? repoFromWorkId(draft.workId);
-  const input = {
-    cockpitVersion:
-      draft.cockpitVersion ?? feedbackVm?.cockpit_version ?? "unknown",
-    count:
-      typeof draft.count === "number" && draft.count >= 1 ? draft.count : 1,
-    harnessFingerprint:
-      draft.harnessFingerprint ?? feedbackVm?.harness_fingerprint ?? null,
-    motif: draft.motif ?? null,
-    note: String(note ?? ""),
-    originPublic: isOriginRepoPublic(effectiveOriginRepo, state),
-    repo: draft.repo ?? null,
-    runId: draft.runId ?? null,
-    sha: draft.sha ?? null,
-    target: draft.target,
-    targetPublic: selected.isPublic,
-    targetRepo: selected.repo,
-    title: String(title ?? ""),
-    url: draft.url ?? null,
-    workId: draft.workId ?? null,
-  };
-  const originRedacted = shouldRedactOrigin(input, effectiveOriginRepo);
-  const tokens = originRedacted
-    ? collectSensitiveTokens(input, effectiveOriginRepo)
-    : [];
-  const publishedTitle = sanitizeTitleForPreview(
-    input,
-    effectiveOriginRepo,
-    originRedacted,
-    tokens,
-  );
-  const sanitizedNote = sanitizeNoteForPreview(
-    input.note,
-    originRedacted,
-    tokens,
-  );
-  return {
-    body: buildPreviewBody(input, originRedacted, sanitizedNote),
-    originRedacted,
-    targetPublic: input.targetPublic,
-    targetRepo: input.targetRepo,
-    title: publishedTitle,
-  };
+export function feedbackPreviewInputKey(draft, title, note = "") {
+  if (!draft) return "";
+  return JSON.stringify([
+    draft.key ?? draft.fingerprint ?? "",
+    draft.target ?? null,
+    cleanOneLine(title),
+    String(note ?? "").trim(),
+  ]);
 }
 
-export function buildFeedbackCreateArgs(draft, title, note = "") {
+function buildFeedbackCommandArgs(subverb, draft, title, note, extraFlags) {
   const cleanTitle = cleanOneLine(title);
   if (
     !draft ||
@@ -765,12 +494,12 @@ export function buildFeedbackCreateArgs(draft, title, note = "") {
   }
   const args = [
     "feedback",
-    "create",
+    subverb,
     "--target",
     draft.target,
     "--title",
     cleanTitle,
-    "--yes",
+    ...extraFlags,
   ];
   const trimmedNote = String(note ?? "").trim();
   if (trimmedNote.length > 0) {
@@ -801,6 +530,56 @@ export function buildFeedbackCreateArgs(draft, title, note = "") {
     args.push("--count", String(draft.count));
   }
   return args;
+}
+
+export function buildFeedbackPreviewArgs(draft, title, note = "") {
+  return buildFeedbackCommandArgs("preview", draft, title, note, []);
+}
+
+export function buildFeedbackCreateArgs(
+  draft,
+  title,
+  note = "",
+  previewHash = null,
+) {
+  const extraFlags = ["--yes"];
+  if (typeof previewHash === "string" && previewHash.length > 0) {
+    extraFlags.push("--if-preview-hash", previewHash);
+  }
+  return buildFeedbackCommandArgs("create", draft, title, note, extraFlags);
+}
+
+export function parseFeedbackPreviewOutput(stdout) {
+  if (typeof stdout !== "string" || stdout.trim().length === 0) return null;
+  try {
+    const data = JSON.parse(stdout);
+    if (
+      !data ||
+      typeof data !== "object" ||
+      data.v !== 1 ||
+      typeof data.target_repo !== "string" ||
+      data.target_repo.length === 0 ||
+      typeof data.target_public !== "boolean" ||
+      typeof data.origin_redacted !== "boolean" ||
+      typeof data.title !== "string" ||
+      data.title.length === 0 ||
+      typeof data.body !== "string" ||
+      typeof data.preview_hash !== "string" ||
+      !PREVIEW_HASH_RE.test(data.preview_hash)
+    ) {
+      return null;
+    }
+    return {
+      body: data.body,
+      originRedacted: data.origin_redacted,
+      previewHash: data.preview_hash,
+      targetPublic: data.target_public,
+      targetRepo: data.target_repo,
+      title: data.title,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function buildFeedbackDismissArgs(candidate) {

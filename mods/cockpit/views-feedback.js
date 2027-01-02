@@ -4,7 +4,7 @@ import { DEFAULT_LOCALE, msg } from "./i18n.js";
 import { shortRepo } from "./model.js";
 import {
   availableFeedbackTargetRepos,
-  buildFeedbackPreview,
+  feedbackPreviewInputKey,
   feedbackTargetsForDraft,
   formatFeedbackCandidateSentence,
 } from "./feedback-model.js";
@@ -121,6 +121,26 @@ function renderFeedbackPreviewBox(t, draft, preview, locale) {
     );
 }
 
+function renderFeedbackPreviewStatus(t, draft, status, error, locale) {
+  const isError = status === "error";
+  return div()
+    .id(
+      isError
+        ? `fb-preview-error-${draft.fingerprint}`
+        : `fb-preview-loading-${draft.fingerprint}`,
+    )
+    .p(8)
+    .rounded(6)
+    .bg(t.background)
+    .text_size(11.5)
+    .text_color(t.dim)
+    .child(
+      isError
+        ? error || msg(locale, "feedback.previewUnavailable")
+        : msg(locale, "feedback.previewLoading"),
+    );
+}
+
 export function renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey) {
   const draft = ui.feedbackDraft;
   if (!draft || draft.key !== anchorKey) return null;
@@ -135,18 +155,25 @@ export function renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey) {
   const noteDraft = ui.feedbackNoteDraft ?? "";
   const titleEmpty = titleDraft.trim().length === 0;
   const busyReason = anyBusy ? msg(locale, "block.actionInProgress") : null;
-  const preview = targetAvailable
-    ? buildFeedbackPreview(
-        draft,
-        titleDraft,
-        noteDraft,
-        vm?.feedback,
-        vm?.state,
-      )
-    : null;
+  const inputKey = feedbackPreviewInputKey(draft, titleDraft, noteDraft);
+  const previewState =
+    targetAvailable && !titleEmpty && ui.feedbackPreview?.inputKey === inputKey
+      ? ui.feedbackPreview
+      : null;
+  const preview =
+    previewState?.status === "ready" ? (previewState.preview ?? null) : null;
+  const previewReady = Boolean(preview && preview.previewHash);
+  const previewBlockedReason =
+    previewState?.status === "error"
+      ? msg(locale, "feedback.previewUnavailable")
+      : msg(locale, "feedback.previewPending");
   const createDisabledReason =
     busyReason ??
-    (!targetAvailable ? msg(locale, "feedback.targetRequired") : null);
+    (!targetAvailable
+      ? msg(locale, "feedback.targetRequired")
+      : !titleEmpty && !previewReady
+        ? previewBlockedReason
+        : null);
 
   return div()
     .px(10)
@@ -229,6 +256,24 @@ export function renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey) {
         .when(Boolean(preview), (box) =>
           box.child(renderFeedbackPreviewBox(t, draft, preview, locale)),
         )
+        .when(
+          !preview &&
+            Boolean(
+              previewState &&
+              (previewState.status === "loading" ||
+                previewState.status === "error"),
+            ),
+          (box) =>
+            box.child(
+              renderFeedbackPreviewStatus(
+                t,
+                draft,
+                previewState.status,
+                previewState.error,
+                locale,
+              ),
+            ),
+        )
         .child(
           h_flex()
             .gap(6)
@@ -251,7 +296,7 @@ export function renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey) {
                 creating
                   ? msg(locale, "feedback.creating")
                   : msg(locale, "feedback.create"),
-                anyBusy || titleEmpty || !targetAvailable,
+                anyBusy || titleEmpty || !targetAvailable || !previewReady,
                 (cx) => handlers.submitFeedbackCreate(cx),
                 true,
                 createDisabledReason,

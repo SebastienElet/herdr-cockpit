@@ -22,6 +22,7 @@ function commandFromCandidate(
   return {
     count: candidate.count,
     fingerprint: candidate.fingerprint,
+    ifPreviewHash: null,
     motif: candidate.motif,
     note: "",
     reason: null,
