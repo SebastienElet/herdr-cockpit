@@ -1,5 +1,5 @@
 import { DEFAULT_LOCALE, msg } from "./i18n.js";
-import { Input, Textarea, h_flex, v_flex } from "gpui-base";
+import { Button, Input, Textarea, h_flex, v_flex } from "gpui-base";
 import {
   QUICK_LAUNCH_AGENTS,
   QUICK_LAUNCH_MODES,
@@ -12,14 +12,11 @@ function fieldLabel(t, text) {
 }
 
 function renderProjectChip(t, project, selected, handlers) {
-  let el = div()
-    .id(`ql-project-${project.id}`)
-    .role("button")
+  let el = Button.new(`ql-project-${project.id}`)
     .px(8)
     .py(4)
     .rounded(6)
     .flex_none()
-    .border_1()
     .text_size(12)
     .cursor_pointer()
     .when(Boolean(project.detail), (node) => node.tooltip(project.detail))
@@ -30,19 +27,11 @@ function renderProjectChip(t, project, selected, handlers) {
     });
 
   if (selected) {
-    el = el
-      .bg(t.selected)
-      .border_color(t.input)
-      .font_medium()
-      .text_color(t.foreground);
+    el = el.bg(t.selected).font_medium().text_color(t.foreground);
   } else {
     el = el
-      .bg(t.surface)
-      .border_color(t.border)
       .text_color(t.muted)
-      .hover((s) =>
-        s.bg(t.hover).border_color(t.input).text_color(t.foreground),
-      );
+      .hover((s) => s.bg(t.hover).text_color(t.foreground));
   }
   return el.child(project.name);
 }

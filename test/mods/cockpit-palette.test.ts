@@ -142,6 +142,12 @@ function makeElement(kind: string, initialText?: string): unknown {
       }
       return proxyRef;
     },
+    content: (value: unknown): unknown => {
+      if (value !== null && value !== undefined) {
+        node.children.push(value);
+      }
+      return proxyRef;
+    },
     hover: (branch: unknown): unknown => {
       const hoverEl = makeElement("hover");
       (branch as (element: unknown) => unknown)(hoverEl);
@@ -173,6 +179,12 @@ function makeElement(kind: string, initialText?: string): unknown {
     },
     tooltip: (value: unknown): unknown => {
       node.tooltip = String(value);
+      return proxyRef;
+    },
+    trigger: (value: unknown): unknown => {
+      if (value !== null && value !== undefined) {
+        node.children.push(value);
+      }
       return proxyRef;
     },
     when: (condition: unknown, branch: unknown): unknown =>
@@ -219,8 +231,16 @@ await mock.module("gpui-kit", () => ({
 }));
 
 await mock.module("gpui-base", () => ({
+  Button: {
+    new: (id: string | number): unknown =>
+      (makeElement("button") as { id: (v: string) => unknown }).id(String(id)),
+  },
   Input: { new: (): unknown => makeElement("input") },
   InputState: { new: makeFakeInputState },
+  Popover: {
+    new: (id: string | number): unknown =>
+      (makeElement("popover") as { id: (v: string) => unknown }).id(String(id)),
+  },
   ScrollHandle: { new: (): ReadonlyDict => ({}) },
   Textarea: { new: (): unknown => makeElement("textarea") },
   TextareaState: { new: makeFakeInputState },

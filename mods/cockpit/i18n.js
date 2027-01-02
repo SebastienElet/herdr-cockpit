@@ -1,4 +1,4 @@
-export const DEFAULT_LOCALE = "en";
+export const DEFAULT_LOCALE = "fr";
 export const SUPPORTED_LOCALES = ["en", "fr"];
 
 const PRIMARY_SUBTAG_RE = /^([a-z]{2,3})(?:[-_@.]|$)/;
@@ -1050,7 +1050,9 @@ export function normalizeLocale(raw) {
   const cleaned = raw.trim().toLowerCase();
   if (!cleaned) return DEFAULT_LOCALE;
   const match = PRIMARY_SUBTAG_RE.exec(cleaned);
-  return match?.[1] === "fr" ? "fr" : DEFAULT_LOCALE;
+  if (match?.[1] === "en") return "en";
+  if (match?.[1] === "fr") return "fr";
+  return DEFAULT_LOCALE;
 }
 
 export function detectRuntimeLocale(getIntlLocale = null) {
