@@ -1,5 +1,6 @@
 import { dirname, join, resolve } from "node:path";
 import { readFileSync, realpathSync, statSync } from "node:fs";
+import { resolveExplicitLayout, resolvePackagedLayout } from "./layout.ts";
 import type { Environment } from "../paths.ts";
 import builtinPlist from "../../launchagent/com.sebastienelet.herdr-cockpit.plist" with { type: "text" };
 import { expandHome } from "../paths.ts";
@@ -10,6 +11,8 @@ const LAUNCHAGENT_FILENAME = `${LAUNCHAGENT_LABEL}.plist`;
 
 interface ResolvedAssets {
   readonly modSource: string | null;
+  readonly layoutSource: string | null;
+  readonly layoutContent: string | null;
   readonly launchAgentSource: string | null;
   readonly launchAgentContent: string | null;
 }
@@ -84,9 +87,11 @@ function readOptionalText(path: string): string | null {
   }
 }
 
-function defaultCandidateRoots(): readonly string[] {
+function defaultCandidateRoots(
+  execPath: string = process.execPath,
+): readonly string[] {
   const candidates: string[] = [];
-  const execDir = dirname(canonicalPath(process.execPath));
+  const execDir = dirname(canonicalPath(execPath));
   candidates.push(
     resolve(execDir, "..", "share", "herdr-cockpit"),
     execDir,
@@ -113,33 +118,18 @@ function resolveModFromRoot(
   return null;
 }
 
-function resolveExplicitAssets(
-  options: Readonly<{
-    source: string;
-    includeMod: boolean;
-    includeLaunchAgent: boolean;
-    environment: Environment;
-  }>,
-): AssetLookup {
-  const resolvedRoot = resolve(expandHome(options.source, options.environment));
-  const modSource = options.includeMod
-    ? resolveModFromRoot(resolvedRoot, !options.includeLaunchAgent)
-    : null;
-  if (options.includeMod && modSource === null) {
-    return {
-      error: `invalid cockpit mod source: ${resolvedRoot} (expected mods/cockpit/mod.json and main.js)`,
-      ok: false,
-    };
-  }
-  if (!options.includeLaunchAgent) {
-    return {
-      assets: {
-        launchAgentContent: null,
-        launchAgentSource: null,
-        modSource,
-      },
-      ok: true,
-    };
+function resolveExplicitLaunchAgent(
+  resolvedRoot: string,
+  includeLaunchAgent: boolean,
+):
+  | {
+      readonly ok: true;
+      readonly content: string | null;
+      readonly source: string | null;
+    }
+  | { readonly ok: false; readonly error: string } {
+  if (!includeLaunchAgent) {
+    return { content: null, ok: true, source: null };
   }
   const plistPath = join(resolvedRoot, "launchagent", LAUNCHAGENT_FILENAME);
   const plistContent = readOptionalText(plistPath);
@@ -149,10 +139,69 @@ function resolveExplicitAssets(
       ok: false,
     };
   }
+  return { content: plistContent, ok: true, source: plistPath };
+}
+
+function resolvePackagedLaunchAgent(
+  roots: readonly string[],
+  includeLaunchAgent: boolean,
+): { readonly content: string | null; readonly source: string | null } {
+  if (!includeLaunchAgent) {
+    return { content: null, source: null };
+  }
+  for (const root of roots) {
+    const plistPath = join(root, "launchagent", LAUNCHAGENT_FILENAME);
+    const content = readOptionalText(plistPath);
+    if (content !== null) {
+      return { content, source: plistPath };
+    }
+  }
+  return { content: builtinPlist, source: "builtin" };
+}
+
+function resolveExplicitAssets(
+  options: Readonly<{
+    source: string;
+    includeMod: boolean;
+    includeLayout: boolean;
+    includeLaunchAgent: boolean;
+    environment: Environment;
+  }>,
+): AssetLookup {
+  const resolvedRoot = resolve(expandHome(options.source, options.environment));
+  const modSource = options.includeMod
+    ? resolveModFromRoot(
+        resolvedRoot,
+        !options.includeLaunchAgent && !options.includeLayout,
+      )
+    : null;
+  if (options.includeMod && modSource === null) {
+    return {
+      error: `invalid cockpit mod source: ${resolvedRoot} (expected mods/cockpit/mod.json and main.js)`,
+      ok: false,
+    };
+  }
+  const layout = resolveExplicitLayout(
+    resolvedRoot,
+    options.includeLayout,
+    !options.includeMod && !options.includeLaunchAgent,
+  );
+  if (!layout.ok) {
+    return layout;
+  }
+  const launchAgent = resolveExplicitLaunchAgent(
+    resolvedRoot,
+    options.includeLaunchAgent,
+  );
+  if (!launchAgent.ok) {
+    return launchAgent;
+  }
   return {
     assets: {
-      launchAgentContent: plistContent,
-      launchAgentSource: plistPath,
+      launchAgentContent: launchAgent.content,
+      launchAgentSource: launchAgent.source,
+      layoutContent: layout.content,
+      layoutSource: layout.source,
       modSource,
     },
     ok: true,
@@ -162,6 +211,7 @@ function resolveExplicitAssets(
 function resolvePackagedAssets(
   options: Readonly<{
     includeMod: boolean;
+    includeLayout: boolean;
     includeLaunchAgent: boolean;
     candidates?: readonly string[] | undefined;
   }>,
@@ -179,30 +229,20 @@ function resolvePackagedAssets(
       ok: false,
     };
   }
-  if (!options.includeLaunchAgent) {
-    return {
-      assets: { launchAgentContent: null, launchAgentSource: null, modSource },
-      ok: true,
-    };
+  const layout = resolvePackagedLayout(roots, options.includeLayout);
+  if (!layout.ok) {
+    return layout;
   }
-  for (const root of roots) {
-    const plistPath = join(root, "launchagent", LAUNCHAGENT_FILENAME);
-    const content = readOptionalText(plistPath);
-    if (content !== null) {
-      return {
-        assets: {
-          launchAgentContent: content,
-          launchAgentSource: plistPath,
-          modSource,
-        },
-        ok: true,
-      };
-    }
-  }
+  const launchAgent = resolvePackagedLaunchAgent(
+    roots,
+    options.includeLaunchAgent,
+  );
   return {
     assets: {
-      launchAgentContent: builtinPlist,
-      launchAgentSource: "builtin",
+      launchAgentContent: launchAgent.content,
+      launchAgentSource: launchAgent.source,
+      layoutContent: layout.content,
+      layoutSource: layout.source,
       modSource,
     },
     ok: true,
@@ -213,6 +253,7 @@ function resolveAssets(
   options: Readonly<{
     source: string | undefined;
     includeMod: boolean;
+    includeLayout: boolean;
     includeLaunchAgent: boolean;
     environment: Environment;
     candidates?: readonly string[] | undefined;
@@ -227,6 +268,7 @@ function resolveAssets(
     return resolveExplicitAssets({
       environment: options.environment,
       includeLaunchAgent: options.includeLaunchAgent,
+      includeLayout: options.includeLayout,
       includeMod: options.includeMod,
       source: explicit,
     });
@@ -234,6 +276,7 @@ function resolveAssets(
   return resolvePackagedAssets({
     candidates: options.candidates,
     includeLaunchAgent: options.includeLaunchAgent,
+    includeLayout: options.includeLayout,
     includeMod: options.includeMod,
   });
 }
@@ -243,6 +286,7 @@ export {
   LAUNCHAGENT_FILENAME,
   LAUNCHAGENT_LABEL,
   canonicalPath,
+  defaultCandidateRoots,
   herdrAppHome,
   launchAgentPaths,
   resolveAssets,
