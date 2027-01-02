@@ -57,16 +57,16 @@
       "words": "quick launch agent rapide codex agy antigravity worktree main"
     },
     {
-      "title": "Cockpit: Preview unified work list (window)",
+      "title": "Cockpit: Preview Spaces sidebar (window)",
       "command": "cockpit.preview-sidebar",
       "group": "Cockpit",
-      "words": "sidebar unified list liste travaux preview"
+      "words": "sidebar spaces espaces worktree agents preview"
     },
     {
-      "title": "Cockpit: Preview unified work list (tab)",
+      "title": "Cockpit: Preview Spaces sidebar (tab)",
       "command": "tab.new",
       "args": {
-        "name": "Work list",
+        "name": "Espaces",
         "mod": "cockpit",
         "props": {
           "mode": "sidebar",
@@ -74,7 +74,7 @@
         }
       },
       "group": "Cockpit",
-      "words": "sidebar unified list liste travaux preview tab"
+      "words": "sidebar spaces espaces worktree agents preview tab"
     }
   ]
 }

@@ -31,7 +31,7 @@ function readRegistry(
   try {
     const runs = database
       .query<RunRow, [number]>(
-        "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at FROM runs ORDER BY updated_at DESC, attempt DESC LIMIT ?",
+        "SELECT run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, title, started_at, updated_at FROM runs ORDER BY updated_at DESC, attempt DESC LIMIT ?",
       )
       .all(MAX_RUNS);
     const openRows = database

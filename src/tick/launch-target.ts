@@ -39,6 +39,7 @@ type ResolvedTarget =
       readonly branch: string;
       readonly nameKey: string;
       readonly spaceLabel: string;
+      readonly title: string;
       readonly variables: Readonly<Record<string, string>>;
     }
   | { readonly ok: false; readonly code: number; readonly error: string };
@@ -136,6 +137,7 @@ async function resolveTicket(
     repoConfig,
     sha: null,
     spaceLabel: item.key,
+    title: item.title,
     variables: {
       branch,
       "previous_pr.number": prev === null ? "" : String(prev.number),
@@ -165,10 +167,9 @@ function formatFixReasons(item: PullRequestItem): string {
     );
   }
   if (item.unresolved_threads > 0) {
+    const plural = item.unresolved_threads === 1 ? "" : "s";
     reasons.push(
-      item.unresolved_threads === 1
-        ? "1 unresolved review thread"
-        : `${item.unresolved_threads} unresolved review threads`,
+      `${item.unresolved_threads} unresolved review thread${plural}`,
     );
   }
   if (item.ci === "fail") {
@@ -241,6 +242,7 @@ async function resolvePullRequest(
     repoConfig,
     sha: item.head_sha,
     spaceLabel: `PR #${item.number}`,
+    title: item.title,
     variables: pullRequestVariables(branch, item, repo),
   };
 }
@@ -266,13 +268,7 @@ function resolveLaunchTarget(
       ),
     );
   }
-  const targetContext: HistoryLookupContext = {
-    database: context.database,
-    repo,
-    repoConfig,
-    sources: context.sources,
-    stateDirectory: context.stateDirectory,
-  };
+  const targetContext: HistoryLookupContext = { ...context, repo, repoConfig };
   return command.kind === "ticket"
     ? resolveTicket(command, targetContext, io)
     : resolvePullRequest(command, targetContext, io);

@@ -216,6 +216,7 @@ async function executeLaunch(context: LaunchContext): Promise<LaunchOutcome> {
     repo: target.repo,
     runId,
     sha: target.sha,
+    title: target.title,
     workId: command.workId,
   });
   if (!reserved.ok) {

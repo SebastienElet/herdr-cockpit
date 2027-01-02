@@ -1,5 +1,7 @@
 import {
+  INCIDENT_NOW,
   INCIDENT_TERMINAL_ID,
+  TEST_THEME,
   buildIncidentHerdrFixtures,
   isTerminalOpenCommand,
   mountSidebar,
@@ -35,8 +37,8 @@ afterEach(async () => {
   }
 });
 
-describe("E2E sidebar: auto-launched ticket agent appears in progress and opens its terminal on click", () => {
-  test("shows an auto-launched working agent as in progress for both started and ready tickets and focuses its terminal on click", async () => {
+describe("E2E Spaces sidebar: auto-launched ticket agent appears with grey loader and opens its terminal on click", () => {
+  test("shows an auto-launched working agent with grey loader for both started and ready tickets and focuses its terminal on click", async () => {
     const worktreeBase = createWorktreeBase();
     const herdr = buildIncidentHerdrFixtures(worktreeBase);
 
@@ -47,21 +49,21 @@ describe("E2E sidebar: auto-launched ticket agent appears in progress and opens 
       });
       const sidebar = await mountSidebar({
         agents: herdr.agents,
-        locale: "fr",
+        nowMs: INCIDENT_NOW.getTime(),
         spaces: herdr.spaces,
         state,
         terminals: herdr.terminals,
       });
       mounted.push(sidebar);
 
-      const rows = sidebar.visibleWorkRows();
+      const rows = sidebar.visibleWorktreeRows();
       const matching = rows.filter((row) => row.text.includes("#1138"));
       expect(matching).toHaveLength(1);
 
       const [row] = matching;
       expect(row).toBeDefined();
-      expect(row?.groupId).toBe("running");
-      expect(row?.text).toContain("En cours");
+      expect(row?.indicator).toBe("working");
+      expect(row?.indicatorColor).toBe(TEST_THEME.muted);
       expect(row?.clickable).toBe(true);
 
       const commands = row === undefined ? [] : sidebar.clickRow(row);
@@ -73,7 +75,7 @@ describe("E2E sidebar: auto-launched ticket agent appears in progress and opens 
     }
   });
 
-  test("keeps an auto-launched ready ticket visible and clickable as soon as its working terminal exists before runs or agents catch up", async () => {
+  test("keeps an auto-launched ready ticket visible with grey loader and clickable as soon as its working terminal exists before runs or agents catch up", async () => {
     const worktreeBase = createWorktreeBase();
     const herdr = buildIncidentHerdrFixtures(worktreeBase, {
       includeAgent: false,
@@ -86,21 +88,21 @@ describe("E2E sidebar: auto-launched ticket agent appears in progress and opens 
 
     const sidebar = await mountSidebar({
       agents: herdr.agents,
-      locale: "fr",
+      nowMs: INCIDENT_NOW.getTime(),
       spaces: herdr.spaces,
       state,
       terminals: herdr.terminals,
     });
     mounted.push(sidebar);
 
-    const rows = sidebar.visibleWorkRows();
+    const rows = sidebar.visibleWorktreeRows();
     const matching = rows.filter((row) => row.text.includes("#1138"));
     expect(matching).toHaveLength(1);
 
     const [row] = matching;
     expect(row).toBeDefined();
-    expect(row?.groupId).toBe("running");
-    expect(row?.text).toContain("En cours");
+    expect(row?.indicator).toBe("working");
+    expect(row?.indicatorColor).toBe(TEST_THEME.muted);
     expect(row?.clickable).toBe(true);
 
     const commands = row === undefined ? [] : sidebar.clickRow(row);

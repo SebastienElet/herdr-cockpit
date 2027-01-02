@@ -104,11 +104,13 @@ import {
   toggleSecondaryView,
 } from "./navigation.js";
 import {
-  buildSidebarViewModel,
+  buildSpacesModel,
   isSidebarMode,
   resolveExpandSidebarCommands,
   resolveSidebarRailState,
-} from "./unified-sidebar-model.js";
+  resolveSpacesLocale,
+} from "./spaces-model.js";
+import { SpaceController } from "./spaces-controller.js";
 import {
   buildQuickLaunchArgs,
   collectQuickLaunchProjects,
@@ -123,7 +125,7 @@ import { renderHeader } from "./views-header.js";
 import { renderLaunchTab } from "./views-launch.js";
 import { renderQuickLaunchView } from "./views-quick-launch.js";
 import { renderSettingsView } from "./views-settings.js";
-import { renderUnifiedSidebar } from "./unified-sidebar.js";
+import { renderSpacesSidebar } from "./views-spaces.js";
 import { renderYoursTab } from "./views-yours.js";
 
 const FALLBACK_POLL_MS = 10_000;
@@ -151,15 +153,19 @@ export default class Cockpit extends View {
       typeof modProps?.locale === "string" && modProps.locale.length > 0
         ? normalizeLocale(modProps.locale)
         : null;
-    this.locale = this.explicitLocale ?? detectRuntimeLocale();
     this.sidebarMode = isSidebarMode(modProps);
     this.quickLaunchMode = isQuickLaunchMode(modProps);
+    this.locale = this.sidebarMode
+      ? resolveSpacesLocale(this.explicitLocale)
+      : (this.explicitLocale ?? detectRuntimeLocale());
     this.sidebarPreview = Boolean(modProps?.preview || modProps?.overlay);
     this.sidebarWidth = null;
-    this.otherSpacesExpanded = false;
-    this.hoveredSpaceId = null;
-    this.searchFocused = false;
-    this.searchInput = this.sidebarMode ? this.createSearchInput("") : null;
+    this.spacesController = this.sidebarMode
+      ? new SpaceController(cx, !checking())
+      : null;
+    this.revealedSpaceId = null;
+    this.revealedAt = -1;
+    this.revealedNarrow = null;
     this.qlInitialTarget = this.quickLaunchMode
       ? {
           folder: modProps?.folder ?? null,
@@ -251,7 +257,7 @@ export default class Cockpit extends View {
         this.qlProjectSearchInput?.focus?.();
       }
     }
-    if (!this.explicitLocale) {
+    if (!this.explicitLocale && !this.sidebarMode) {
       this.detectLocale(cx);
     }
     this.loadState(cx);
@@ -335,24 +341,6 @@ export default class Cockpit extends View {
     return input;
   }
 
-  createSearchInput(value) {
-    const input = InputState.new({
-      placeholder: msg(this.locale, "sidebar.searchPlaceholder"),
-      value,
-    });
-    input.on("change", (_event, nextCx) => nextCx.notify());
-    input.on("focus", (_event, nextCx) => {
-      this.searchFocused = true;
-      nextCx.notify();
-    });
-    input.on("blur", (_event, nextCx) => {
-      this.searchFocused = false;
-      nextCx.notify();
-    });
-    input.on("submit", (_event, nextCx) => this.submitSidebarSearch(nextCx));
-    return input;
-  }
-
   createReplyInput(value) {
     const input = TextareaState.new({
       placeholder: msg(this.locale, "reply.placeholder"),
@@ -412,13 +400,6 @@ export default class Cockpit extends View {
         return;
       }
       this.locale = detected;
-      if (this.searchInput) {
-        const searchValue = this.searchInput.value?.() ?? "";
-        const refocusSearch = Boolean(this.searchFocused);
-        this.searchInput.release?.();
-        this.searchInput = this.createSearchInput(searchValue);
-        if (refocusSearch) this.searchInput.focus();
-      }
       if (this.replyInput) {
         const currentValue = this.replyInput.value?.() ?? "";
         const refocus = Boolean(this.replyingFp || this.productConfirm);
@@ -475,7 +456,7 @@ export default class Cockpit extends View {
   async close() {
     this.closed = true;
     this.stopWatcher();
-    this.searchInput?.release?.();
+    this.spacesController?.close?.();
     this.replyInput?.release?.();
     this.feedbackTitleInput?.release?.();
     this.feedbackNoteInput?.release?.();
@@ -1988,36 +1969,54 @@ export default class Cockpit extends View {
     }
   }
 
-  currentSidebarViewModel(nowMs, options = {}) {
-    return buildSidebarViewModel({
+  currentSpacesViewModel(nowMs) {
+    const controller = this.spacesController;
+    const allSpaces = spaces() ?? [];
+    const allPanes = controller ? controller.safePanes() : [];
+    const allMachines = controller ? controller.safeMachines() : [];
+    if (controller) {
+      controller.syncSpaceOrder(allSpaces, allPanes, allMachines);
+    }
+    return buildSpacesModel({
       agents: agents(),
       focused: focused(),
+      gitByLocation: controller?.git ?? {},
+      homeDir: home(),
       localDeliveries: this.localDeliveries,
       locale: this.locale,
       nowMs,
-      otherSpacesExpanded: this.otherSpacesExpanded,
-      parseError: this.parsed.error,
-      parsedKind: this.parsed.kind,
+      panes: allPanes,
       pendingStops: [this.pendingUndo, ...this.finalizingStops],
-      query: options?.narrow ? "" : (this.searchInput?.value?.() ?? ""),
-      spaces: spaces(),
-      state: this.effectiveState(),
+      spaces: allSpaces,
+      state: this.effectiveState(nowMs),
       terminals: terminals(),
     });
   }
 
-  activateWorkItem(row) {
+  activateSpaceRow(row) {
+    const controller = this.spacesController;
+    if (controller?.justDragged) {
+      controller.justDragged = false;
+      return;
+    }
     if (!row?.clickAction) return;
     run(row.clickAction.command, row.clickAction.args);
   }
 
-  submitSidebarSearch(cx) {
-    const sidebarVm = this.currentSidebarViewModel(Date.now());
-    const first =
-      sidebarVm.orderedRows.find((row) => row.clickable) ??
-      sidebarVm.otherSpaces.rows.find((row) => row.clickable);
-    if (first) this.activateWorkItem(first);
-    cx.notify();
+  revealActiveSpace(activeSpaceId, activeAt, narrow) {
+    if (
+      activeSpaceId === this.revealedSpaceId &&
+      activeAt === this.revealedAt &&
+      narrow === this.revealedNarrow
+    ) {
+      return;
+    }
+    this.revealedSpaceId = activeSpaceId;
+    this.revealedAt = activeAt;
+    this.revealedNarrow = narrow;
+    if (activeAt >= 0) {
+      this.scroll?.scroll_to_item?.(activeAt);
+    }
   }
 
   onSidebarKeyDown(event, cx) {
@@ -2027,23 +2026,7 @@ export default class Cockpit extends View {
       cx.stop_propagation();
       return;
     }
-    const { narrow } = this.sidebarRailState();
-    if (key === "escape") {
-      if (!narrow && (this.searchInput?.value?.() ?? "").length > 0) {
-        this.searchInput.set_value("");
-        cx.notify();
-      } else if (this.searchFocused) {
-        this.searchInput?.blur?.();
-        this.handle.focus();
-      }
-      cx.stop_propagation();
-      return;
-    }
-    if (this.searchFocused) return;
-    if (!narrow && (key === "/" || key === "f")) {
-      this.searchInput?.focus?.();
-      cx.stop_propagation();
-    } else if (key === "r") {
+    if (key === "r") {
       this.triggerReadOnlyRefresh(cx);
       cx.stop_propagation();
     }
@@ -2052,67 +2035,156 @@ export default class Cockpit extends View {
   renderSidebar(t, nowMs) {
     const overlay = props()?.overlay ?? null;
     const railState = this.sidebarRailState();
-    const sidebarVm = this.currentSidebarViewModel(nowMs, {
-      narrow: railState.narrow,
-    });
-    return renderUnifiedSidebar(
+    const controller = this.spacesController;
+    const allSpaces = spaces() ?? [];
+    const allMachines = controller ? controller.safeMachines() : [];
+    const vm = this.currentSpacesViewModel(nowMs);
+    const colors = controller
+      ? controller.assignColors(allSpaces, allMachines)
+      : {};
+    const fromIndex =
+      controller && controller.pressed !== null
+        ? allSpaces.findIndex((space) => space.id === controller.pressed)
+        : -1;
+    let activeAt = -1;
+
+    const tree = renderSpacesSidebar(
       t,
-      sidebarVm,
+      vm,
       {
         canExpand: railState.canExpand,
+        colors,
+        copiedLogin: controller?.copiedLogin ?? null,
+        coreMachines: controller?.machines ?? [],
+        foldedMachines: controller?.folded ?? new Set(),
+        fromIndex,
         handle: this.handle,
-        hoveredSpaceId: this.hoveredSpaceId,
+        hoveredRowId: controller?.hoveredRowId ?? null,
+        machines: allMachines,
         narrow: railState.narrow,
+        overSpaceId: controller?.over ?? null,
         overlay,
+        parseError: this.parsed.error,
+        parsedKind: this.parsed.kind,
+        pressedSpaceId: controller?.pressed ?? null,
+        rawSpaces: allSpaces,
+        reconnecting: controller?.reconnecting ?? {},
         refreshing: this.refreshing,
         scroll: this.scroll,
-        searchFocused: this.searchFocused,
-        searchInput: this.searchInput,
         showHeader: this.sidebarPreview || Boolean(overlay),
+        shownSpaceIds: controller?.shown ?? null,
       },
       {
-        activateOtherSpace: (row) => this.activateWorkItem(row),
-        activateWorkItem: (row) => this.activateWorkItem(row),
-        clearSearch: (nextCx) => {
-          this.searchInput?.set_value?.("");
-          nextCx.notify();
-        },
+        activateRow: (row) => this.activateSpaceRow(row),
+        cancelDrag: (nextCx) => controller?.cancelDrag(nextCx),
         closeOverlay: () => {
           if (overlay) closeOverlay(overlay);
         },
+        copyLogin: (command, nextCx) => {
+          nextCx?.write_to_clipboard?.(command);
+          if (controller) controller.copiedLogin = command;
+          nextCx?.notify?.();
+        },
         expandSidebar: () => this.expandSidebar(),
+        isMachineRebuilt: (machine) => controller?.rebuilt(machine) ?? false,
+        newSpace: (machine) =>
+          run("space.new", machine ? { machine } : undefined),
+        onActiveAt: (index) => {
+          activeAt = index;
+          if (controller) controller.activeAt = index;
+        },
         onKeyDown: (event, nextCx) => this.onSidebarKeyDown(event, nextCx),
+        onRowMouseDown: (row) => {
+          if (!controller || !row?.spaceId) return;
+          controller.pressed = row.spaceId;
+          controller.over = row.spaceId;
+          controller.justDragged = false;
+        },
+        onRowMouseMove: (row, nextCx) => {
+          if (!controller || controller.pressed === null || !row?.spaceId)
+            return;
+          const source = allSpaces.find(
+            (space) => space.id === controller.pressed,
+          );
+          const over =
+            source && (source.machine ?? null) === (row.machine ?? null)
+              ? row.spaceId
+              : null;
+          if (controller.over !== over) {
+            controller.over = over;
+            nextCx?.notify?.();
+          }
+        },
+        onRowMouseUp: (row, nextCx) => {
+          if (!controller || !row?.spaceId) return;
+          const from = controller.pressed;
+          const over = controller.over;
+          controller.pressed = null;
+          controller.over = null;
+          if (from !== null && over === row.spaceId && from !== row.spaceId) {
+            controller.justDragged = true;
+            const index = (spaces() ?? []).findIndex(
+              (space) => space.id === row.spaceId,
+            );
+            if (index !== -1) {
+              run("space.move", { id: from, index: index + 1 });
+            }
+          }
+          nextCx?.notify?.();
+        },
         onSizeChange: (size, nextCx) => {
           const zoom = Number(settings()?.zoom) || 1;
           const nextWidth = Math.round((size?.width ?? 268) / zoom);
           if (!Number.isFinite(nextWidth) || nextWidth <= 0) return;
           const prevNarrow = this.sidebarRailState().narrow;
           this.sidebarWidth = nextWidth;
+          if (controller && controller.activeAt >= 0) {
+            this.scroll?.scroll_to_item?.(controller.activeAt);
+          }
           if (this.sidebarRailState().narrow !== prevNarrow) {
             nextCx.notify();
           }
         },
-        openQuickLaunch: () => this.openQuickLaunch(),
-        openQuickLaunchForSpace: (row) => {
-          if (!row || row.machine) return;
+        openMachineLogoutHelp: () =>
+          openOverlay({ kind: "dialog", mod: "machine-add", width: 560 }),
+        openMachineSettings: () => run("app.settings", { section: "machines" }),
+        openQuickLaunchForProject: (row) => {
+          if (!row || !row.canQuickLaunch || row.machine) return;
           this.openQuickLaunch({
-            folder: row.folder ?? null,
-            name: row.name ?? null,
-            spaceId: row.spaceId ?? row.id ?? null,
+            folder: row.worktree ?? null,
+            name: row.projectName ?? row.title ?? null,
+            repo: row.repo ?? null,
+            spaceId: row.spaceId ?? null,
           });
         },
+        openSpaceMenu: (row) => controller?.openSpaceMenu(row?.spaceId),
+        reconnectMachine: (machine, nextCx) =>
+          controller?.reconnect(machine, vm.locale, nextCx),
         refresh: (nextCx) => this.triggerReadOnlyRefresh(nextCx),
-        setHoveredSpace: (spaceId, on, nextCx) => {
-          if (on) this.hoveredSpaceId = spaceId;
-          else if (this.hoveredSpaceId === spaceId) this.hoveredSpaceId = null;
-          nextCx.notify();
+        setHoveredRow: (rowId, on, nextCx) => {
+          if (!controller) return;
+          if (on) controller.hoveredRowId = rowId;
+          else if (controller.hoveredRowId === rowId) {
+            controller.hoveredRowId = null;
+          }
+          nextCx?.notify?.();
         },
-        toggleOtherSpaces: (nextCx) => {
-          this.otherSpacesExpanded = !this.otherSpacesExpanded;
-          nextCx.notify();
+        toggleMachineFold: (machineName, nextCx) => {
+          if (!controller) return;
+          if (controller.folded.has(machineName)) {
+            controller.folded.delete(machineName);
+          } else {
+            controller.folded.add(machineName);
+          }
+          controller.save("machines.folded", [...controller.folded]);
+          nextCx?.notify?.();
         },
       },
     );
+
+    const activeSpaceId = allSpaces.find((space) => space.active)?.id ?? null;
+    this.revealActiveSpace(activeSpaceId, activeAt, railState.narrow);
+    return tree;
   }
 
   focusTerminal(terminalId) {

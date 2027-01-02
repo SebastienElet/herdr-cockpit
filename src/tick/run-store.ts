@@ -8,8 +8,30 @@ const ACTIVE_STATES = new Set<RunState>([
   "active",
   "uncertain",
 ]);
+const MAX_RUN_TITLE_LENGTH = 300;
 const RUN_COLUMNS =
-  "run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, started_at, updated_at";
+  "run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, title, started_at, updated_at";
+const RUN_COLUMNS_LEGACY =
+  "run_id, work_key AS work_id, attempt, kind, repo, sha, terminal_id, state, verdict, NULL AS title, started_at, updated_at";
+const OPEN_RUN_STATES_SQL =
+  "state IN ('reserved','launching','active','uncertain') ORDER BY updated_at DESC, attempt DESC";
+
+function runColumnsFor(database: Database): string {
+  const cols = database
+    .query<{ name: string }, []>("PRAGMA table_info(runs)")
+    .all();
+  return cols.some((col) => col.name === "title")
+    ? RUN_COLUMNS
+    : RUN_COLUMNS_LEGACY;
+}
+
+function normalizeRunTitle(title: string | null | undefined): string | null {
+  if (typeof title !== "string") {
+    return null;
+  }
+  const cleaned = title.replaceAll(/\s+/gu, " ").trim();
+  return cleaned === "" ? null : cleaned.slice(0, MAX_RUN_TITLE_LENGTH);
+}
 
 interface ReserveInput {
   readonly workId: WorkId;
@@ -17,6 +39,7 @@ interface ReserveInput {
   readonly repo: Repo;
   readonly sha: Sha | null;
   readonly runId: string;
+  readonly title?: string | null | undefined;
   readonly now: Timestamp;
 }
 
@@ -40,69 +63,51 @@ interface UpdateRunInput {
   readonly now: Timestamp;
 }
 
-type DeliveryState = "sending" | "sent" | "applied" | "uncertain" | "stale";
-
-interface DeliveryRow {
-  readonly fingerprint: string;
-  readonly item_id: string;
-  readonly state: DeliveryState;
-  readonly sent_at: string | null;
-  readonly updated_at: string;
-}
-
-const DELIVERY_RANK: Readonly<Record<DeliveryState, number>> = {
-  applied: 4,
-  sending: 1,
-  sent: 2,
-  stale: 0,
-  uncertain: 3,
-};
-
-function latestRunForWork(database: Database, workId: WorkId): RunRow | null {
+function queryRun(
+  database: Database,
+  where: string,
+  param: string,
+): RunRow | null {
   return (
     database
       .query<RunRow, [string]>(
-        `SELECT ${RUN_COLUMNS} FROM runs WHERE work_key = ? ORDER BY attempt DESC LIMIT 1`,
+        `SELECT ${runColumnsFor(database)} FROM runs WHERE ${where} LIMIT 1`,
       )
-      .get(workId) ?? null
+      .get(param) ?? null
   );
+}
+
+function latestRunForWork(database: Database, workId: WorkId): RunRow | null {
+  return queryRun(database, "work_key = ? ORDER BY attempt DESC", workId);
 }
 
 function listRunsForWork(database: Database, workId: WorkId): RunRow[] {
   return database
     .query<RunRow, [string]>(
-      `SELECT ${RUN_COLUMNS} FROM runs WHERE work_key = ? ORDER BY attempt DESC`,
+      `SELECT ${runColumnsFor(database)} FROM runs WHERE work_key = ? ORDER BY attempt DESC`,
     )
     .all(workId);
 }
 
 function findRunById(database: Database, runId: string): RunRow | null {
-  return (
-    database
-      .query<RunRow, [string]>(
-        `SELECT ${RUN_COLUMNS} FROM runs WHERE run_id = ? LIMIT 1`,
-      )
-      .get(runId) ?? null
-  );
+  return queryRun(database, "run_id = ?", runId);
 }
 
 function findRunByTerminal(
   database: Database,
   terminalId: string,
 ): RunRow | null {
-  return (
-    database
-      .query<RunRow, [string]>(
-        `SELECT ${RUN_COLUMNS} FROM runs WHERE terminal_id = ? ORDER BY updated_at DESC, attempt DESC LIMIT 1`,
-      )
-      .get(terminalId) ?? null
+  return queryRun(
+    database,
+    "terminal_id = ? ORDER BY updated_at DESC, attempt DESC",
+    terminalId,
   );
 }
 
 function listOpenRuns(database: Database): RunRow[] {
   return database
     .query<RunRow, []>(
-      `SELECT ${RUN_COLUMNS} FROM runs WHERE state IN ('reserved','launching','active','uncertain') ORDER BY updated_at DESC, attempt DESC`,
+      `SELECT ${runColumnsFor(database)} FROM runs WHERE ${OPEN_RUN_STATES_SQL}`,
     )
     .all();
 }
@@ -121,10 +126,10 @@ function reserveRun(
     };
   }
   const attempt = (latest?.attempt ?? 0) + 1;
+  const sql =
+    "INSERT INTO runs (work_key, attempt, kind, repo, sha, run_id, terminal_id, state, verdict, title, started_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, NULL, 'reserved', NULL, ?, ?, ?)";
   database
-    .query(
-      "INSERT INTO runs (work_key, attempt, kind, repo, sha, run_id, terminal_id, state, verdict, started_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, NULL, 'reserved', NULL, ?, ?)",
-    )
+    .query(sql)
     .run(
       input.workId,
       attempt,
@@ -132,6 +137,7 @@ function reserveRun(
       input.repo,
       input.sha,
       input.runId,
+      normalizeRunTitle(input.title),
       input.now,
       input.now,
     );
@@ -191,100 +197,29 @@ function updateRun(database: Database, input: UpdateRunInput): void {
     .run(input.state, input.now, input.runId);
 }
 
-function listDeliveries(database: Database): ReadonlyMap<string, DeliveryRow> {
-  const rows = database
-    .query<DeliveryRow, []>(
-      "SELECT fingerprint, item_id, state, sent_at, updated_at FROM deliveries",
-    )
-    .all();
-  return new Map(rows.map((row) => [row.fingerprint, row]));
-}
-
-function readDelivery(
-  database: Database,
-  fingerprint: string,
-): DeliveryRow | null {
-  return (
-    database
-      .query<DeliveryRow, [string]>(
-        "SELECT fingerprint, item_id, state, sent_at, updated_at FROM deliveries WHERE fingerprint = ?",
-      )
-      .get(fingerprint) ?? null
-  );
-}
-
-function canTransitionDelivery(
-  existing: DeliveryRow | null,
-  nextState: DeliveryState,
-  now: Timestamp,
-): boolean {
-  if (existing === null) {
-    return true;
-  }
-  if (existing.state === "applied" || now < existing.updated_at) {
-    return false;
-  }
-  return (
-    now > existing.updated_at ||
-    DELIVERY_RANK[nextState] >= DELIVERY_RANK[existing.state]
-  );
-}
-
-function writeDelivery(
-  database: Database,
-  entry: Readonly<{
-    fingerprint: string;
-    itemId: string;
-    state: DeliveryState;
-    sentAt: Timestamp | null;
-    now: Timestamp;
-  }>,
-): boolean {
-  const existing = readDelivery(database, entry.fingerprint);
-  if (!canTransitionDelivery(existing, entry.state, entry.now)) {
-    return false;
-  }
-  database
-    .query(
-      "INSERT INTO deliveries (fingerprint, item_id, state, sent_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (fingerprint) DO UPDATE SET state = excluded.state, sent_at = COALESCE(excluded.sent_at, deliveries.sent_at), updated_at = excluded.updated_at",
-    )
-    .run(entry.fingerprint, entry.itemId, entry.state, entry.sentAt, entry.now);
-  return true;
-}
-
-function recoverInterruptedDeliveries(
-  database: Database,
-  now: Timestamp,
-): number {
-  return database
-    .query(
-      "UPDATE deliveries SET state = 'uncertain', updated_at = ? WHERE state IN ('sending', 'sent')",
-    )
-    .run(now).changes;
-}
-
 export type { AutoMergedPullRequestRow } from "./auto-merge-store.ts";
+export type { DeliveryRow, DeliveryState } from "./delivery-store.ts";
 export type {
-  DeliveryRow,
-  DeliveryState,
   ReserveInput,
   RestorableRunState,
   RestoreRunInput,
   RestoreRunResult,
   UpdateRunInput,
 };
-export { listAutoMerges } from "./auto-merge-store.ts";
 export {
   findRunById,
   findRunByTerminal,
   latestRunForWork,
-  listDeliveries,
   listOpenRuns,
   listRunsForWork,
-  readDelivery,
-  recoverInterruptedDeliveries,
   reserveRun,
   restoreAbandonedRun,
   updateRun,
-  writeDelivery,
 };
+export {
+  listDeliveries,
+  readDelivery,
+  recoverInterruptedDeliveries,
+  writeDelivery,
+} from "./delivery-store.ts";
+export { listAutoMerges } from "./auto-merge-store.ts";
