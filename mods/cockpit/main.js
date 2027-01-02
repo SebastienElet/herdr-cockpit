@@ -11,6 +11,7 @@ import {
   buildFeedbackCreateArgs,
   buildFeedbackDismissArgs,
   createFeedbackDraftFromIntervention,
+  feedbackTargetsForDraft,
   parseFeedbackCreateOutput,
   resolveConfiguredFeedbackTarget,
 } from "./feedback-model.js";
@@ -1284,6 +1285,16 @@ export default class Cockpit extends View {
       return;
     }
     const draft = this.feedbackDraft;
+    const vm = buildViewModel(
+      this.effectiveState(),
+      terminals(),
+      Date.now(),
+      this.localDeliveries,
+      this.locale,
+    );
+    const options = feedbackTargetsForDraft(draft, vm?.feedback, vm?.state);
+    const selected = options.find((option) => option.id === draft.target);
+    if (!selected || !selected.available) return;
     const args = buildFeedbackCreateArgs(
       draft,
       this.feedbackTitleInput.value(),
@@ -3055,6 +3066,7 @@ export default class Cockpit extends View {
       feedbackTitleInput: this.feedbackTitleInput,
       feedbackNoteInput: this.feedbackNoteInput,
       feedbackTitleDraft: this.feedbackTitleInput?.value?.() ?? "",
+      feedbackNoteDraft: this.feedbackNoteInput?.value?.() ?? "",
       lastDraftByFp: this.lastDraftByFp,
       arbitrateDrawerOpen: this.arbitrateDrawerOpen,
       arbitrateRepo: selectedArbitrateRepo,

@@ -24,7 +24,7 @@ function commandFromCandidate(
     fingerprint: candidate.fingerprint,
     motif: candidate.motif,
     note: "",
-    reason: candidate.reason,
+    reason: null,
     repo: candidate.repo,
     runId: candidate.run_id,
     sha: candidate.sha ?? null,
@@ -32,6 +32,7 @@ function commandFromCandidate(
     title: candidate.title,
     url: candidate.url ?? null,
     workId: candidate.work_id,
+    yes: true,
   };
 }
 

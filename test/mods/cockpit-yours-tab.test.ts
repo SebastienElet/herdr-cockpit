@@ -1123,20 +1123,111 @@ describe("cockpit 'For you' / 'À toi' tab (#81, absorbing #69)", () => {
       vm,
       makeUi({
         feedbackDraft: {
+          cockpitVersion: "0.4.0",
+          count: 1,
           fingerprint: "fp-prune-38",
-          initialTitle: "Worktree prune failed on issue-38",
+          initialTitle: "Worktree prune failed on /Users/seb/wt",
           key: "int:fp-prune-38",
           motif: "prune_failed",
           repo: "SebastienElet/herdr-cockpit",
           suggestedTarget: "cockpit",
           target: "cockpit",
         },
+        feedbackTitleDraft: "Worktree prune failed on /Users/seb/wt",
         locale: "fr",
       }),
       handlers,
     );
     expect(findById(withReportForm, "fb-form-fp-prune-38")).not.toBeNull();
     assertSoberPalette(withReportForm);
+  });
+
+  test("feedback inline form shows only Cockpit/Harness targets, exact Public preview, and disables Create without harness_repo (#125)", () => {
+    const vm = buildViewModel(makeV21State(), [], NOW_MS, {}, "fr");
+    const { handlers } = makeHandlers();
+    const withPublicPreview = renderYoursTab(
+      TEST_THEME,
+      vm,
+      makeUi({
+        feedbackDraft: {
+          cockpitVersion: "0.4.0",
+          count: 1,
+          fingerprint: "fp-prune-38",
+          initialTitle: "Worktree prune failed on /Users/seb/wt",
+          key: "int:fp-prune-38",
+          motif: "prune_failed",
+          repo: "SebastienElet/herdr-cockpit",
+          suggestedTarget: "cockpit",
+          target: "cockpit",
+        },
+        feedbackTitleDraft: "Worktree prune failed on /Users/seb/wt",
+        locale: "fr",
+      }),
+      handlers,
+    );
+    expect({
+      bodyHasMotif: collectText(
+        findById(withPublicPreview, "fb-preview-body-fp-prune-38"),
+      ).includes("prune_failed"),
+      hasCockpit: findById(withPublicPreview, "fb-target-cockpit") !== null,
+      hasCurrentRepo:
+        findById(withPublicPreview, "fb-target-current_repo") !== null,
+      hasHarness: findById(withPublicPreview, "fb-target-harness") !== null,
+      publicLabel: collectText(
+        findById(withPublicPreview, "fb-preview-public-fp-prune-38"),
+      ),
+      titleHasPath: collectText(
+        findById(withPublicPreview, "fb-preview-title-fp-prune-38"),
+      ).includes("/Users/seb"),
+    }).toEqual({
+      bodyHasMotif: true,
+      hasCockpit: true,
+      hasCurrentRepo: false,
+      hasHarness: true,
+      publicLabel: "Public",
+      titleHasPath: false,
+    });
+    assertSoberPalette(withPublicPreview);
+
+    const unconfiguredHarnessForm = renderYoursTab(
+      TEST_THEME,
+      vm,
+      makeUi({
+        feedbackDraft: {
+          cockpitVersion: "0.4.0",
+          count: 2,
+          fingerprint: "fp-prune-38",
+          initialTitle: "Blocked terminal",
+          key: "int:fp-prune-38",
+          motif: "terminal_blocked",
+          repo: "acme/private-app",
+          suggestedTarget: "harness",
+          target: null,
+        },
+        feedbackTitleDraft: "Blocked terminal",
+        locale: "fr",
+      }),
+      handlers,
+    );
+    expect({
+      cockpitSelected: collectText(
+        findById(unconfiguredHarnessForm, "fb-target-cockpit"),
+      ).includes("(•)"),
+      createClickable:
+        findById(unconfiguredHarnessForm, "fb-create-fp-prune-38")?.onClick !==
+        null,
+      hasHint:
+        findById(unconfiguredHarnessForm, "fb-target-hint-fp-prune-38") !==
+        null,
+      hasPreview:
+        findById(unconfiguredHarnessForm, "fb-preview-fp-prune-38") !== null,
+    }).toEqual({
+      cockpitSelected: false,
+      createClickable: false,
+      hasHint: true,
+      hasPreview: false,
+    });
+    assertSoberPalette(unconfiguredHarnessForm);
   });
 
   test("places lost terminals and validations in To handle", () => {

@@ -36,7 +36,7 @@ const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
        cockpit-tick arbitrate --repo <owner/name> --mode <prepare|full_auto> [--template <name>] [--space <id>] [--tab <id>]
        cockpit-tick decide|defer --id <D001> --if-revision <rev> --note <text> [--option <key>]
        cockpit-tick triage --action <assign|close> --id <github_issue_work_id>
-       cockpit-tick feedback create --target <cockpit|harness|current_repo> --title <text> [--note <text>] [--fingerprint <fp>] [--repo <owner/name>]
+       cockpit-tick feedback create --target <cockpit|harness> --title <text> [--note <text>] [--fingerprint <fp>] [--repo <owner/name>] [--yes]
        cockpit-tick feedback dismiss --fingerprint <fp>
        cockpit-tick activity [--repo <owner/name>] [--event <event>] [--limit <n>] [--json]
 `;

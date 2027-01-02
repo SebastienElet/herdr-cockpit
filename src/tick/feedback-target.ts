@@ -1,15 +1,26 @@
-import type { Repo, Timestamp, WorkId } from "../contracts.ts";
+import { EXIT, type Repo, type Timestamp, type WorkId } from "../contracts.ts";
+import {
+  type FeedbackCreateCommand,
+  extractCreatedIssueUrl,
+} from "./feedback-parse.ts";
+import {
+  type FeedbackIssuePreview,
+  formatFeedbackPreviewText,
+  formatPublishedFeedback,
+  repoFromWorkId,
+} from "./feedback-sanitize.ts";
 import {
   effectiveConfig,
   readOverridesFromRegistry,
 } from "../overrides/store.ts";
-import type { FeedbackCreateCommand } from "./feedback-parse.ts";
 import type { FeedbackRecordRow } from "./types.ts";
+import type { Io } from "../tool.ts";
 import type { Snapshot } from "./collect.ts";
 import { loadConfig } from "../config.ts";
 import packageJson from "../../package.json" with { type: "json" };
 
 const FEEDBACK_WINDOW_MS = 604_800_000;
+const GH_CREATE_TIMEOUT_MS = 30_000;
 const GITHUB_WORK_RE =
   /^github:(?<repo>[^/]+\/[^/]+)\/(?<kind>issues|pull)\/(?<num>[1-9][0-9]*)$/u;
 const BITBUCKET_WORK_RE =
@@ -75,32 +86,10 @@ function resolveCandidateUrl(
   return `https://${host}/${input.repo}`;
 }
 
-function formatIssueBody(
-  command: FeedbackCreateCommand,
-  harnessFingerprint: string | null,
-): string {
-  const lines = [
-    "## Diagnostic context",
-    "",
-    `- **Cockpit version:** \`${packageJson.version}\``,
-    `- **Harness fingerprint:** \`${harnessFingerprint ?? "unavailable"}\``,
-    `- **Target:** \`${command.target}\``,
-    ...(command.motif === null ? [] : [`- **Motif:** \`${command.motif}\``]),
-    ...(command.count > 1
-      ? [`- **Occurrences:** \`${String(command.count)}\``]
-      : []),
-    ...(command.repo === null ? [] : [`- **Repo:** \`${command.repo}\``]),
-    ...(command.workId === null
-      ? []
-      : [`- **Work ID:** \`${command.workId}\``]),
-    ...(command.runId === null ? [] : [`- **Run ID:** \`${command.runId}\``]),
-    ...(command.sha === null ? [] : [`- **Commit:** \`${command.sha}\``]),
-    ...(command.url === null ? [] : [`- **Link:** ${command.url}`]),
-    ...(command.reason === null ? [] : [`- **Reason:** ${command.reason}`]),
-  ];
-  return command.note.length > 0
-    ? `${command.note}\n\n${lines.join("\n")}`
-    : lines.join("\n");
+interface ResolvedFeedbackTarget {
+  readonly originPublic: boolean;
+  readonly repo: Repo;
+  readonly targetPublic: boolean;
 }
 
 function resolveTargetRepo(
@@ -108,7 +97,7 @@ function resolveTargetRepo(
   configPath: string,
   registryPath?: string,
 ): Readonly<
-  | { readonly ok: true; readonly repo: Repo }
+  | ({ readonly ok: true } & ResolvedFeedbackTarget)
   | { readonly ok: false; readonly error: string }
 > {
   const loaded = loadConfig(configPath);
@@ -121,31 +110,50 @@ function resolveTargetRepo(
       : readOverridesFromRegistry(registryPath);
   const effective = effectiveConfig(loaded.config, overrides);
   const feedbackConfig = effective.feedback ?? loaded.config.feedback;
-  if (command.target === "cockpit") {
-    return { ok: true, repo: feedbackConfig.cockpit_repo };
-  }
-  if (command.target === "harness") {
-    return feedbackConfig.harness_repo === null
-      ? {
-          error: "feedback.harness_repo is not configured in config.toml",
-          ok: false,
-        }
-      : { ok: true, repo: feedbackConfig.harness_repo };
-  }
-  if (command.repo === null) {
+  const targetRepo =
+    command.target === "cockpit"
+      ? feedbackConfig.cockpit_repo
+      : feedbackConfig.harness_repo;
+  if (targetRepo === null) {
     return {
-      error: "--repo <owner/name> is required when --target current_repo",
+      error: "feedback.harness_repo is not configured in config.toml",
       ok: false,
     };
   }
-  const repoConfig = effective.repos.get(command.repo);
-  if (repoConfig !== undefined && repoConfig.forge !== "github") {
-    return {
-      error: `${command.repo} uses forge = "${repoConfig.forge}" and cannot open GitHub issues`,
-      ok: false,
-    };
-  }
-  return { ok: true, repo: command.repo };
+  const originRepo = command.repo ?? repoFromWorkId(command.workId);
+  return {
+    ok: true,
+    originPublic:
+      originRepo === null
+        ? false
+        : (effective.repos.get(originRepo)?.public ?? false),
+    repo: targetRepo,
+    targetPublic: effective.repos.get(targetRepo)?.public ?? true,
+  };
+}
+
+function buildFeedbackIssuePreview(
+  command: FeedbackCreateCommand,
+  target: ResolvedFeedbackTarget,
+  harnessFingerprint: string | null,
+): FeedbackIssuePreview {
+  return formatPublishedFeedback({
+    cockpitVersion: packageJson.version,
+    count: command.count,
+    harnessFingerprint,
+    motif: command.motif,
+    note: command.note,
+    originPublic: target.originPublic,
+    repo: command.repo,
+    runId: command.runId,
+    sha: command.sha,
+    target: command.target,
+    targetPublic: target.targetPublic,
+    targetRepo: target.repo,
+    title: command.title,
+    url: command.url,
+    workId: command.workId,
+  });
 }
 
 function buildWorkUrlIndex(snapshot: Snapshot): Map<WorkId, string> {
@@ -172,12 +180,81 @@ function buildUrlResolver(
   return (work, repo) => resolveCandidateUrl({ repo, repoForges, urls, work });
 }
 
+async function publishGithubIssue(
+  preview: FeedbackIssuePreview,
+  io: Io,
+): Promise<
+  | { readonly ok: true; readonly issueUrl: string }
+  | { readonly ok: false; readonly code: number }
+> {
+  const args = [
+    "gh",
+    "issue",
+    "create",
+    "-R",
+    preview.targetRepo,
+    "--title",
+    preview.title,
+    "--body",
+    preview.body,
+  ];
+  const result = await io.runTool(args, { timeoutMs: GH_CREATE_TIMEOUT_MS });
+  if (result.kind === "timeout") {
+    io.err("cockpit-tick feedback: gh issue create timed out\n");
+    return { code: EXIT.uncertain, ok: false };
+  }
+  if (result.kind !== "ok") {
+    const detail =
+      result.kind === "missing"
+        ? "gh CLI not found"
+        : result.stderr.trim() ||
+          result.stdout.trim() ||
+          "gh issue create failed";
+    io.err(`cockpit-tick feedback: ${detail}\n`);
+    return { code: EXIT.source, ok: false };
+  }
+  const issueUrl = extractCreatedIssueUrl(result.stdout);
+  if (issueUrl === null) {
+    io.err(
+      "cockpit-tick feedback: gh issue create succeeded without returning an issue URL\n",
+    );
+    return { code: EXIT.uncertain, ok: false };
+  }
+  return { issueUrl, ok: true };
+}
+
+async function confirmFeedbackCreate(
+  preview: FeedbackIssuePreview,
+  io: Io,
+): Promise<boolean> {
+  io.err(`${formatFeedbackPreviewText(preview)}\n`);
+  if (io.confirm === undefined) {
+    io.err(
+      "cockpit-tick feedback: confirmation required; re-run with --yes to publish\n",
+    );
+    return false;
+  }
+  const accepted = await io.confirm("Publish this issue? [y/N] ");
+  if (!accepted) {
+    io.err("cockpit-tick feedback: cancelled\n");
+  }
+  return accepted;
+}
+
+export type { FeedbackIssuePreview } from "./feedback-sanitize.ts";
+export {
+  formatFeedbackPreviewText,
+  formatPublishedFeedback,
+} from "./feedback-sanitize.ts";
+export type { ResolvedFeedbackTarget };
 export {
   FEEDBACK_WINDOW_MS,
+  buildFeedbackIssuePreview,
   buildUrlResolver,
+  confirmFeedbackCreate,
   deriveWorkUrl,
-  formatIssueBody,
   isSuppressedByRecord,
+  publishGithubIssue,
   resolveCandidateUrl,
   resolveTargetRepo,
 };

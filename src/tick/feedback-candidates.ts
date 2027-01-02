@@ -20,7 +20,6 @@ import type {
 import type { Repo, Sha, Timestamp, WorkId } from "../contracts.ts";
 import { MAX_FEEDBACK_REASON_LENGTH } from "./schema-feedback.ts";
 import type { PruneFailureRow } from "../wt/prune-store.ts";
-import { basename } from "node:path";
 import { hashFingerprint } from "./prune-interventions.ts";
 import { isSuppressedByRecord } from "./feedback-target.ts";
 
@@ -69,10 +68,7 @@ function buildPruneCandidate(
     return null;
   }
   const parsedWork = parseOptionalWorkId(failure.work_key);
-  const label = workLabelFor(
-    parsedWork,
-    basename(failure.canonical_path) || failure.canonical_path,
-  );
+  const label = workLabelFor(parsedWork, "worktree");
   const url = context.resolveUrl(parsedWork, failure.repo);
   return {
     cockpit_version: context.cockpitVersion,

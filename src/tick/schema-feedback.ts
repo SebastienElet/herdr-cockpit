@@ -17,7 +17,7 @@ const MAX_HARNESS_FP_LENGTH = 80;
 const FINGERPRINT_PATTERN = /^[0-9a-f]{16,64}$/u;
 
 const feedbackModeSchema = z.enum(["manual", "auto"]);
-const feedbackTargetSchema = z.enum(["cockpit", "harness", "current_repo"]);
+const feedbackTargetSchema = z.enum(["cockpit", "harness"]);
 const feedbackSuggestedTargetSchema = z.enum(["cockpit", "harness"]);
 
 const feedbackMotifSchema = z.enum([

@@ -4,8 +4,8 @@ import { DEFAULT_LOCALE, msg } from "./i18n.js";
 import { shortRepo } from "./model.js";
 import {
   availableFeedbackTargetRepos,
+  buildFeedbackPreview,
   feedbackTargetsForDraft,
-  formatFeedbackAutoAttachedSummary,
   formatFeedbackCandidateSentence,
 } from "./feedback-model.js";
 import { actionButton, discreetLink } from "./views.js";
@@ -14,14 +14,23 @@ function targetOptionLabel(option, locale) {
   if (option.id === "cockpit") {
     return msg(locale, "feedback.targetCockpit", { repo: option.repo });
   }
-  if (option.id === "harness") {
-    return option.available
-      ? msg(locale, "feedback.targetHarness", { repo: option.repo })
-      : msg(locale, "feedback.targetHarnessUnconfigured");
-  }
-  return msg(locale, "feedback.targetCurrentRepo", {
-    repo: option.repo ?? "",
-  });
+  return option.available
+    ? msg(locale, "feedback.targetHarness", { repo: option.repo })
+    : msg(locale, "feedback.targetHarnessUnconfigured");
+}
+
+function publicBadge(t, id, locale) {
+  return div()
+    .id(id)
+    .px(6)
+    .py(1)
+    .rounded(4)
+    .flex_none()
+    .bg(t.raised)
+    .text_size(11)
+    .font_medium()
+    .text_color(t.foreground)
+    .child(msg(locale, "feedback.publicBadge"));
 }
 
 function renderTargetOption(t, option, selected, disabled, locale, onSelect) {
@@ -44,6 +53,9 @@ function renderTargetOption(t, option, selected, disabled, locale, onSelect) {
         .min_w(0)
         .truncate()
         .child(targetOptionLabel(option, locale)),
+    )
+    .when(option.available && option.isPublic, (el) =>
+      el.child(publicBadge(t, `fb-target-public-${option.id}`, locale)),
     );
   if (!option.available || disabled) {
     row = row.opacity(0.5);
@@ -59,20 +71,82 @@ function renderTargetOption(t, option, selected, disabled, locale, onSelect) {
   return row;
 }
 
+function renderFeedbackPreviewBox(t, draft, preview, locale) {
+  return v_flex()
+    .id(`fb-preview-${draft.fingerprint}`)
+    .p(8)
+    .gap(5)
+    .rounded(6)
+    .bg(t.background)
+    .child(
+      h_flex()
+        .id(`fb-preview-header-${draft.fingerprint}`)
+        .gap(6)
+        .items_center()
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .text_size(11.5)
+            .font_medium()
+            .text_color(t.dim)
+            .child(
+              msg(locale, "feedback.previewHeader", {
+                repo: preview.targetRepo,
+              }),
+            ),
+        )
+        .when(preview.targetPublic, (row) =>
+          row.child(
+            publicBadge(t, `fb-preview-public-${draft.fingerprint}`, locale),
+          ),
+        ),
+    )
+    .child(
+      div()
+        .id(`fb-preview-title-${draft.fingerprint}`)
+        .text_size(12)
+        .font_medium()
+        .text_color(t.foreground)
+        .child(preview.title),
+    )
+    .child(
+      div()
+        .id(`fb-preview-body-${draft.fingerprint}`)
+        .text_size(11.5)
+        .line_height(1.38)
+        .text_color(t.muted)
+        .child(preview.body),
+    );
+}
+
 export function renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey) {
   const draft = ui.feedbackDraft;
   if (!draft || draft.key !== anchorKey) return null;
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
-  const options = feedbackTargetsForDraft(
-    draft,
-    vm?.feedback,
-    vm?.state,
-  ).filter((option) => option.id !== "current_repo" || option.available);
+  const options = feedbackTargetsForDraft(draft, vm?.feedback, vm?.state);
+  const selectedOption =
+    options.find((option) => option.id === draft.target) ?? null;
+  const targetAvailable = Boolean(selectedOption && selectedOption.available);
   const anyBusy = Boolean(ui.busyAction);
   const creating = ui.busyAction === `feedback:create:${draft.fingerprint}`;
-  const titleEmpty = (ui.feedbackTitleDraft ?? "").trim().length === 0;
+  const titleDraft = ui.feedbackTitleDraft ?? draft.initialTitle ?? "";
+  const noteDraft = ui.feedbackNoteDraft ?? "";
+  const titleEmpty = titleDraft.trim().length === 0;
   const busyReason = anyBusy ? msg(locale, "block.actionInProgress") : null;
-  const autoAttached = formatFeedbackAutoAttachedSummary(draft);
+  const preview = targetAvailable
+    ? buildFeedbackPreview(
+        draft,
+        titleDraft,
+        noteDraft,
+        vm?.feedback,
+        vm?.state,
+      )
+    : null;
+  const createDisabledReason =
+    busyReason ??
+    (!targetAvailable ? msg(locale, "feedback.targetRequired") : null);
 
   return div()
     .px(10)
@@ -104,6 +178,16 @@ export function renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey) {
                   locale,
                   (targetId, cx) => handlers.setFeedbackTarget(targetId, cx),
                 ),
+              ),
+            )
+            .when(!targetAvailable, (box) =>
+              box.child(
+                div()
+                  .id(`fb-target-hint-${draft.fingerprint}`)
+                  .text_size(11.5)
+                  .line_height(1.35)
+                  .text_color(t.dim)
+                  .child(msg(locale, "feedback.harnessConfigureHint")),
               ),
             ),
         )
@@ -142,16 +226,8 @@ export function renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey) {
                 .text_color(t.foreground),
             ),
         )
-        .when(autoAttached.length > 0, (box) =>
-          box.child(
-            div()
-              .text_size(11.5)
-              .line_height(1.35)
-              .text_color(t.dim)
-              .child(
-                msg(locale, "feedback.autoAttached", { fields: autoAttached }),
-              ),
-          ),
+        .when(Boolean(preview), (box) =>
+          box.child(renderFeedbackPreviewBox(t, draft, preview, locale)),
         )
         .child(
           h_flex()
@@ -175,10 +251,10 @@ export function renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey) {
                 creating
                   ? msg(locale, "feedback.creating")
                   : msg(locale, "feedback.create"),
-                anyBusy || titleEmpty,
+                anyBusy || titleEmpty || !targetAvailable,
                 (cx) => handlers.submitFeedbackCreate(cx),
                 true,
-                busyReason,
+                createDisabledReason,
               ),
             ),
         ),
