@@ -2,9 +2,11 @@ import {
   positiveIntSchema,
   repoSchema,
   runIdSchema,
+  shaSchema,
   stateWorkIdSchema,
   timestampSchema,
   titleSchema,
+  urlSchema,
 } from "./schema-primitives.ts";
 import { z } from "zod";
 
@@ -14,6 +16,7 @@ const MAX_VERSION_LENGTH = 64;
 const MAX_HARNESS_FP_LENGTH = 80;
 const FINGERPRINT_PATTERN = /^[0-9a-f]{16,64}$/u;
 
+const feedbackModeSchema = z.enum(["manual", "auto"]);
 const feedbackTargetSchema = z.enum(["cockpit", "harness", "current_repo"]);
 const feedbackSuggestedTargetSchema = z.enum(["cockpit", "harness"]);
 
@@ -59,8 +62,10 @@ const stateFeedbackCandidateSchema = z
     reason: z.string().min(1).max(MAX_FEEDBACK_REASON_LENGTH),
     repo: repoSchema.nullable(),
     run_id: runIdSchema.nullable(),
+    sha: shaSchema.nullable().optional(),
     suggested_target: feedbackSuggestedTargetSchema,
     title: titleSchema,
+    url: urlSchema.nullable().optional(),
     work_id: stateWorkIdSchema.nullable(),
   })
   .readonly();
@@ -77,6 +82,7 @@ const stateFeedbackSchema = z
       .min(1)
       .max(MAX_HARNESS_FP_LENGTH)
       .nullable(),
+    mode: feedbackModeSchema.optional(),
     targets: stateFeedbackTargetsSchema,
   })
   .readonly();
@@ -85,6 +91,7 @@ export {
   FINGERPRINT_PATTERN,
   MAX_FEEDBACK_CANDIDATES,
   MAX_FEEDBACK_REASON_LENGTH,
+  feedbackModeSchema,
   feedbackMotifSchema,
   feedbackSuggestedTargetSchema,
   feedbackTargetSchema,

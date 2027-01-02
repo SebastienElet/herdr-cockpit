@@ -32,11 +32,26 @@ declare module "*/mods/cockpit/views-settings.js" {
     readonly value: string;
   }
 
+  interface SettingsFeedbackModeOption {
+    readonly active: boolean;
+    readonly id: string;
+    readonly label: string;
+    readonly tooltip: string;
+    readonly value: "manual" | "auto";
+  }
+
   interface SettingsModel {
     readonly busyCfg: boolean;
     readonly feedback: Readonly<{
       readonly cockpit: SettingsFeedbackTargetModel;
       readonly harness: SettingsFeedbackTargetModel;
+      readonly mode: Readonly<{
+        readonly busy: boolean;
+        readonly current: "manual" | "auto";
+        readonly label: string;
+        readonly options: readonly SettingsFeedbackModeOption[];
+        readonly pending: boolean;
+      }>;
     }>;
     readonly general: Readonly<{
       readonly automation: Readonly<{

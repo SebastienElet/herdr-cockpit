@@ -4,12 +4,16 @@ import {
   feedbackTargetSchema,
 } from "./schema-feedback.ts";
 import type { FeedbackMotif, FeedbackTarget } from "./types.ts";
-import { type Repo, type WorkId, parseRepo } from "../contracts.ts";
+import {
+  type Repo,
+  type Sha,
+  type WorkId,
+  parseRepo,
+  parseSha,
+} from "../contracts.ts";
+import { runIdSchema, urlSchema } from "./schema-primitives.ts";
 import { hashFingerprint } from "./prune-interventions.ts";
-import { loadConfig } from "../config.ts";
-import packageJson from "../../package.json" with { type: "json" };
 import { parseOptionalWorkId } from "./feedback-audit.ts";
-import { runIdSchema } from "./schema-primitives.ts";
 
 const MAX_TITLE_LENGTH = 300;
 const MAX_NOTE_LENGTH = 4000;
@@ -17,7 +21,7 @@ const MAX_REASON_LENGTH = 1000;
 const FLAG_STEP = 2;
 const ISSUE_URL_RE = /^https:\/\/[^\s/]+\/[^\s]+\/issues\/[1-9][0-9]*$/u;
 
-const FEEDBACK_USAGE = `Usage: cockpit-tick feedback create --target <cockpit|harness|current_repo> --title <text> [--note <text>] [--fingerprint <fp>] [--repo <owner/name>] [--motif <motif>] [--reason <text>] [--run-id <run_id>] [--work-id <work_id>] [--count <n>]
+const FEEDBACK_USAGE = `Usage: cockpit-tick feedback create --target <cockpit|harness|current_repo> --title <text> [--note <text>] [--fingerprint <fp>] [--repo <owner/name>] [--motif <motif>] [--reason <text>] [--run-id <run_id>] [--work-id <work_id>] [--sha <sha>] [--url <url>] [--count <n>]
        cockpit-tick feedback dismiss --fingerprint <fp> [--motif <motif>] [--repo <owner/name>] [--run-id <run_id>] [--work-id <work_id>]
 `;
 
@@ -31,6 +35,8 @@ const CREATE_FLAGS = new Set([
   "--reason",
   "--run-id",
   "--work-id",
+  "--sha",
+  "--url",
   "--count",
 ]);
 const DISMISS_FLAGS = new Set([
@@ -50,8 +56,10 @@ interface FeedbackCreateCommand {
   readonly reason: string | null;
   readonly repo: Repo | null;
   readonly runId: string | null;
+  readonly sha: Sha | null;
   readonly target: FeedbackTarget;
   readonly title: string;
+  readonly url: string | null;
   readonly workId: WorkId | null;
 }
 
@@ -154,6 +162,25 @@ function resolveFingerprint(
   ]);
 }
 
+function parseOptionalShaAndUrl(
+  parsed: ReadonlyMap<string, string>,
+): Readonly<{ sha: Sha | null; url: string | null }> | null {
+  const rawSha = parsed.get("--sha");
+  const sha = rawSha === undefined ? null : parseSha(rawSha);
+  const rawUrl = parsed.get("--url");
+  const urlParsed = rawUrl === undefined ? null : urlSchema.safeParse(rawUrl);
+  if (
+    (rawSha !== undefined && sha === null) ||
+    (urlParsed !== null && !urlParsed.success)
+  ) {
+    return null;
+  }
+  return {
+    sha,
+    url: urlParsed === null ? null : urlParsed.data,
+  };
+}
+
 function parseCreateCommand(
   flags: readonly string[],
 ): FeedbackCreateCommand | null {
@@ -166,10 +193,12 @@ function parseCreateCommand(
   const note = (parsed.get("--note") ?? "").trim();
   const reason = (parsed.get("--reason") ?? "").trim() || null;
   const meta = parseOptionalMetadata(parsed);
+  const extra = parseOptionalShaAndUrl(parsed);
   const count = parseCount(parsed.get("--count"));
   if (
     !targetParsed.success ||
     meta === null ||
+    extra === null ||
     count === null ||
     title.length === 0 ||
     title.length > MAX_TITLE_LENGTH ||
@@ -191,8 +220,10 @@ function parseCreateCommand(
         ...meta,
         note,
         reason,
+        sha: extra.sha,
         target: targetParsed.data,
         title,
+        url: extra.url,
       };
 }
 
@@ -206,32 +237,6 @@ function parseDismissCommand(
   }
   const meta = parseOptionalMetadata(parsed);
   return meta === null ? null : { fingerprint, ...meta };
-}
-
-function formatIssueBody(
-  command: FeedbackCreateCommand,
-  harnessFingerprint: string | null,
-): string {
-  const lines = [
-    "## Diagnostic context",
-    "",
-    `- **Cockpit version:** \`${packageJson.version}\``,
-    `- **Harness fingerprint:** \`${harnessFingerprint ?? "unavailable"}\``,
-    `- **Target:** \`${command.target}\``,
-    ...(command.motif === null ? [] : [`- **Motif:** \`${command.motif}\``]),
-    ...(command.count > 1
-      ? [`- **Occurrences:** \`${String(command.count)}\``]
-      : []),
-    ...(command.repo === null ? [] : [`- **Repo:** \`${command.repo}\``]),
-    ...(command.workId === null
-      ? []
-      : [`- **Work ID:** \`${command.workId}\``]),
-    ...(command.runId === null ? [] : [`- **Run ID:** \`${command.runId}\``]),
-    ...(command.reason === null ? [] : [`- **Reason:** ${command.reason}`]),
-  ];
-  return command.note.length > 0
-    ? `${command.note}\n\n${lines.join("\n")}`
-    : lines.join("\n");
 }
 
 function extractCreatedIssueUrl(stdout: string): string | null {
@@ -248,50 +253,11 @@ function extractCreatedIssueUrl(stdout: string): string | null {
   return null;
 }
 
-function resolveTargetRepo(
-  command: FeedbackCreateCommand,
-  configPath: string,
-): Readonly<
-  | { readonly ok: true; readonly repo: Repo }
-  | { readonly ok: false; readonly error: string }
-> {
-  const loaded = loadConfig(configPath);
-  if (!loaded.ok) {
-    return { error: loaded.error, ok: false };
-  }
-  if (command.target === "cockpit") {
-    return { ok: true, repo: loaded.config.feedback.cockpit_repo };
-  }
-  if (command.target === "harness") {
-    return loaded.config.feedback.harness_repo === null
-      ? {
-          error: "feedback.harness_repo is not configured in config.toml",
-          ok: false,
-        }
-      : { ok: true, repo: loaded.config.feedback.harness_repo };
-  }
-  if (command.repo === null) {
-    return {
-      error: "--repo <owner/name> is required when --target current_repo",
-      ok: false,
-    };
-  }
-  const repoConfig = loaded.config.repos.get(command.repo);
-  if (repoConfig !== undefined && repoConfig.forge !== "github") {
-    return {
-      error: `${command.repo} uses forge = "${repoConfig.forge}" and cannot open GitHub issues`,
-      ok: false,
-    };
-  }
-  return { ok: true, repo: command.repo };
-}
-
 export type { FeedbackCreateCommand, FeedbackDismissCommand };
 export {
   FEEDBACK_USAGE,
   extractCreatedIssueUrl,
-  formatIssueBody,
   parseCreateCommand,
   parseDismissCommand,
-  resolveTargetRepo,
 };
+export { formatIssueBody, resolveTargetRepo } from "./feedback-target.ts";

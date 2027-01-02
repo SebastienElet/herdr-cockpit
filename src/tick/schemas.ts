@@ -280,6 +280,7 @@ export {
   activityWorkKindSchema,
 } from "./schema-activity.ts";
 export {
+  feedbackModeSchema,
   feedbackMotifSchema,
   feedbackSuggestedTargetSchema,
   feedbackTargetSchema,

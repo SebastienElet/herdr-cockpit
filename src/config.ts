@@ -9,6 +9,9 @@ const LINEAR_TEAM_PATTERN = /^[A-Z][A-Z0-9]*$/u;
 const DEFAULT_MAX_ACTIVE = 3;
 const DEFAULT_NO_PROGRESS_MINUTES = 30;
 const DEFAULT_FEEDBACK_COCKPIT_REPO = "SebastienElet/herdr-cockpit";
+const DEFAULT_FEEDBACK_MODE = "manual" as const;
+
+type FeedbackMode = "manual" | "auto";
 
 function linearRoutingMatchesTracker(
   repo: Readonly<{ tracker: string; linear?: unknown }>,
@@ -88,6 +91,7 @@ const feedbackSchema = z
       .max(MAX_REPO_LENGTH)
       .regex(REPO_PATTERN)
       .optional(),
+    mode: z.enum(["manual", "auto"]).default(DEFAULT_FEEDBACK_MODE),
   })
   .optional();
 
@@ -121,6 +125,7 @@ type RepoConfig = Readonly<
 interface FeedbackConfig {
   readonly cockpit_repo: Repo;
   readonly harness_repo: Repo | null;
+  readonly mode: FeedbackMode;
 }
 
 const PARSED_DEFAULT_COCKPIT_REPO = parseRepo(DEFAULT_FEEDBACK_COCKPIT_REPO);
@@ -133,6 +138,7 @@ if (PARSED_DEFAULT_COCKPIT_REPO === null) {
 const DEFAULT_FEEDBACK_CONFIG: FeedbackConfig = {
   cockpit_repo: PARSED_DEFAULT_COCKPIT_REPO,
   harness_repo: null,
+  mode: DEFAULT_FEEDBACK_MODE,
 };
 
 interface Config {
@@ -161,6 +167,7 @@ function parseFeedbackConfig(
   return {
     cockpit_repo: cockpitRepo,
     harness_repo: harnessRepo,
+    mode: raw?.mode ?? DEFAULT_FEEDBACK_MODE,
   };
 }
 
@@ -203,6 +210,7 @@ export type {
   Config,
   ConfigResult,
   FeedbackConfig,
+  FeedbackMode,
   RepoConfig,
   RepoPromptsConfig,
 };

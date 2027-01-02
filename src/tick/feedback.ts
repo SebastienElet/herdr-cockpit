@@ -4,8 +4,12 @@ import {
   aggregateSamples,
   buildPruneCandidate,
   collectRunAnomalySamples,
-  isNewerThanRecord,
 } from "./feedback-candidates.ts";
+import {
+  FEEDBACK_WINDOW_MS,
+  buildUrlResolver,
+  isSuppressedByRecord,
+} from "./feedback-target.ts";
 import type {
   FeedbackMotif,
   FeedbackRecordRow,
@@ -33,7 +37,6 @@ import type { Snapshot } from "./collect.ts";
 import { hashFingerprint } from "./prune-interventions.ts";
 import packageJson from "../../package.json" with { type: "json" };
 
-const FEEDBACK_WINDOW_MS = 604_800_000;
 const RECURRING_MIN_COUNT = 2;
 const SOURCE_REPO_RE = /^(?:forge|tracker|triage):(?<repo>[^/]+\/[^/]+)$/u;
 const AUDIT_STATUS_MOTIF: Readonly<Record<string, FeedbackMotif>> = {
@@ -73,13 +76,13 @@ function buildAuditCandidates(
       reason: `${MOTIF_LABELS[motif]} (${event.event})`,
       repo: event.repo,
       runId: event.runId,
+      sha: null,
       workId: event.workId,
     };
   });
   return aggregateSamples(samples, {
-    cockpitVersion: context.cockpitVersion,
+    ...context,
     minCount: RECURRING_MIN_COUNT,
-    records: context.records,
   });
 }
 
@@ -99,13 +102,16 @@ function summarizeFixGroup(
   ]);
   const record = context.records.get(fingerprint);
   const fresh = list
-    .filter((run) => isNewerThanRecord(record, run.updated_at))
+    .filter(
+      (run) => !isSuppressedByRecord(record, run.updated_at, context.nowMs),
+    )
     .toSorted((left, right) => right.updated_at.localeCompare(left.updated_at));
   const [latest] = fresh;
   if (latest === undefined) {
     return null;
   }
   const label = workLabelFor(latest.work_id, latest.work_id);
+  const url = context.resolveUrl(latest.work_id, latest.repo);
   return {
     cockpit_version: context.cockpitVersion,
     count: fresh.length,
@@ -119,11 +125,13 @@ function summarizeFixGroup(
     ),
     repo: latest.repo,
     run_id: latest.run_id,
+    ...(latest.sha === null ? {} : { sha: latest.sha }),
     suggested_target: "harness",
     title: truncateText(
       `Post-PR fix cycle on ${label} (${shortRepoName(latest.repo)})`,
       MAX_TITLE_LENGTH,
     ),
+    ...(url === null ? {} : { url }),
     work_id: latest.work_id,
   };
 }
@@ -140,9 +148,7 @@ function buildFixCycleCandidates(
       Date.parse(run.updated_at) >= context.cutoffMs
     ) {
       const key = `${run.repo}|${run.work_id}`;
-      const list = grouped.get(key) ?? [];
-      list.push(run);
-      grouped.set(key, list);
+      grouped.set(key, [...(grouped.get(key) ?? []), run]);
     }
   }
   return [...grouped.values()]
@@ -150,15 +156,17 @@ function buildFixCycleCandidates(
     .filter((item): item is StateFeedbackCandidate => item !== null);
 }
 
+interface SourceErrorContext {
+  readonly context: SharedFeedbackContext;
+  readonly generatedAt: Timestamp;
+  readonly nowMs: number;
+  readonly previousCounts: ReadonlyMap<string, number>;
+  readonly previousKeys: ReadonlySet<string>;
+}
+
 function sourceErrorCandidate(
   error: SourceError,
-  input: Readonly<{
-    context: SharedFeedbackContext;
-    generatedAt: Timestamp;
-    nowMs: number;
-    previousCounts: ReadonlyMap<string, number>;
-    previousKeys: ReadonlySet<string>;
-  }>,
+  input: SourceErrorContext,
 ): StateFeedbackCandidate | null {
   if (!input.previousKeys.has(`${error.source}\u0000${error.code}`)) {
     return null;
@@ -182,6 +190,7 @@ function sourceErrorCandidate(
     RECURRING_MIN_COUNT,
     (input.previousCounts.get(fingerprint) ?? 1) + 1,
   );
+  const url = input.context.resolveUrl(null, repo);
   return {
     cockpit_version: input.context.cockpitVersion,
     count,
@@ -197,6 +206,7 @@ function sourceErrorCandidate(
       `Repeated source error: ${error.source} (${error.code})`,
       MAX_TITLE_LENGTH,
     ),
+    ...(url === null ? {} : { url }),
     work_id: null,
   };
 }
@@ -230,14 +240,23 @@ function buildRepeatedSourceErrorCandidates(
     .filter((item): item is StateFeedbackCandidate => item !== null);
 }
 
+function buildFeedbackContext(
+  snapshot: Snapshot,
+  nowMs: number,
+): SharedFeedbackContext {
+  return {
+    cockpitVersion: packageJson.version,
+    cutoffMs: nowMs - FEEDBACK_WINDOW_MS,
+    harnessFingerprint: snapshot.harnessFingerprint ?? null,
+    nowMs,
+    records: snapshot.feedbackRecords ?? new Map<string, FeedbackRecordRow>(),
+    resolveUrl: buildUrlResolver(snapshot),
+  };
+}
+
 function projectFeedback(input: ProjectFeedbackInput): StateFeedback {
   const { snapshot } = input;
-  const context: SharedFeedbackContext = {
-    cockpitVersion: packageJson.version,
-    cutoffMs: input.now.getTime() - FEEDBACK_WINDOW_MS,
-    harnessFingerprint: snapshot.harnessFingerprint ?? null,
-    records: snapshot.feedbackRecords ?? new Map<string, FeedbackRecordRow>(),
-  };
+  const context = buildFeedbackContext(snapshot, input.now.getTime());
   const targets = snapshot.config.feedback ?? DEFAULT_FEEDBACK_CONFIG;
   const prune = (snapshot.pruneFailures ?? [])
     .map((failure) => buildPruneCandidate(failure, context))
@@ -249,11 +268,7 @@ function projectFeedback(input: ProjectFeedbackInput): StateFeedback {
       interventions: input.interventions,
       runs: snapshot.runs,
     }),
-    {
-      cockpitVersion: context.cockpitVersion,
-      minCount: 1,
-      records: context.records,
-    },
+    { ...context, minCount: 1 },
   );
   const candidates = [
     ...prune,
@@ -273,6 +288,7 @@ function projectFeedback(input: ProjectFeedbackInput): StateFeedback {
     candidates,
     cockpit_version: context.cockpitVersion,
     harness_fingerprint: context.harnessFingerprint,
+    mode: targets.mode,
     targets: {
       cockpit_repo: targets.cockpit_repo,
       harness_repo: targets.harness_repo,

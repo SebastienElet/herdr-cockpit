@@ -129,6 +129,8 @@ const MESSAGES = {
     "empty.unsupportedVersionBody":
       "This state file was created by an incompatible version. Click Refresh to update it.",
     "feedback.autoAttached": "Auto-attached: {fields}",
+    "feedback.chooseTargetPrompt":
+      "Choose a repository for feedback issues (remembered for next time):",
     "feedback.create": "Create",
     "feedback.created": "Issue created in {repo}",
     "feedback.creating": "Creating…",
@@ -136,6 +138,12 @@ const MESSAGES = {
     "feedback.dismissTip":
       "Dismiss this feedback candidate without opening an issue",
     "feedback.dismissing": "Dismissing…",
+    "feedback.modeAuto": "Automatic",
+    "feedback.modeAutoTip":
+      "Automatically create one deduplicated issue per cause",
+    "feedback.modeLabel": "Issue creation",
+    "feedback.modeManual": "Manual",
+    "feedback.modeManualTip": "Only create an issue when clicking Note",
     "feedback.motif.fix_no_push": "Fix run without push",
     "feedback.motif.intervention_recurring": "Recurring intervention",
     "feedback.motif.launch_uncertain": "Uncertain launch",
@@ -153,8 +161,10 @@ const MESSAGES = {
     "feedback.motif.terminal_not_found": "Lost terminal",
     "feedback.motif.terminal_status": "Terminal attention required",
     "feedback.motif.terminal_trust": "Terminal trust prompt",
+    "feedback.noteAction": "Note",
     "feedback.noteLabel": "Note",
     "feedback.notePlaceholder": "Optional short note…",
+    "feedback.noting": "Noting…",
     "feedback.openIssue": "Open issue…",
     "feedback.openLink": "Open issue",
     "feedback.reportIssue": "Report issue…",
@@ -552,12 +562,20 @@ const MESSAGES = {
     "empty.unsupportedVersionBody":
       "Ce fichier d'état provient d'une version incompatible. Cliquez sur Actualiser pour le mettre à jour.",
     "feedback.autoAttached": "Joint automatiquement : {fields}",
+    "feedback.chooseTargetPrompt":
+      "Choisir la cible pour les retours (mémorisée pour la suite) :",
     "feedback.create": "Créer",
     "feedback.created": "Issue créée dans {repo}",
     "feedback.creating": "Création…",
     "feedback.dismiss": "Ignorer",
     "feedback.dismissTip": "Ignorer ce retour sans ouvrir d'issue",
     "feedback.dismissing": "Masquage…",
+    "feedback.modeAuto": "Automatique",
+    "feedback.modeAutoTip":
+      "Crée automatiquement une issue dédupliquée par cause",
+    "feedback.modeLabel": "Création d’issues",
+    "feedback.modeManual": "Manuel",
+    "feedback.modeManualTip": "Crée une issue uniquement au clic sur Noter",
     "feedback.motif.fix_no_push": "Correctif sans push",
     "feedback.motif.intervention_recurring": "Intervention récurrente",
     "feedback.motif.launch_uncertain": "Lancement incertain",
@@ -575,8 +593,10 @@ const MESSAGES = {
     "feedback.motif.terminal_not_found": "Terminal disparu",
     "feedback.motif.terminal_status": "Attention terminal requise",
     "feedback.motif.terminal_trust": "Validation confiance requise",
+    "feedback.noteAction": "Noter",
     "feedback.noteLabel": "Note",
     "feedback.notePlaceholder": "Note courte optionnelle…",
+    "feedback.noting": "Notation…",
     "feedback.openIssue": "Ouvrir une issue…",
     "feedback.openLink": "Ouvrir l'issue",
     "feedback.reportIssue": "Signaler…",
@@ -1664,5 +1684,181 @@ export function formatActionError(action, result, locale = DEFAULT_LOCALE) {
     detail,
     level: "error",
     message: entry.error,
+  };
+}
+
+const FEEDBACK_SENTENCE_CLAUSES = {
+  en: {
+    fix_no_push: {
+      bare: "A fix finished without pushing",
+      tail: "a fix finished without pushing",
+    },
+    intervention_recurring: {
+      bare: "The agent needed an intervention",
+      tail: "the agent needed an intervention",
+    },
+    launch_uncertain: {
+      bare: "Launching the agent stayed uncertain",
+      tail: "launching the agent stayed uncertain",
+    },
+    post_pr_fix_cycle: {
+      bare: "The agent had to rerun CI fixes",
+      prLead: "After PR ",
+      tail: "the agent had to rerun CI fixes",
+    },
+    prune_failed: {
+      bare: "Removing the worktree failed",
+      tail: "removing the worktree failed",
+    },
+    review_no_verdict: {
+      bare: "A review finished without a verdict",
+      tail: "a review finished without a verdict",
+    },
+    run_blocked: {
+      bare: "The agent got blocked",
+      tail: "the agent got blocked",
+    },
+    run_no_change: {
+      bare: "The agent stopped with no changes",
+      tail: "the agent stopped with no changes",
+    },
+    run_no_pr: {
+      bare: "The agent finished without opening a PR",
+      tail: "the agent finished without opening a PR",
+    },
+    source_error: {
+      bare: "Syncing failed",
+      tail: "syncing failed",
+    },
+    terminal_auth: {
+      bare: "The terminal asked for authentication",
+      tail: "the terminal asked for authentication",
+    },
+    terminal_blocked: {
+      bare: "The terminal got stuck waiting for input",
+      tail: "the terminal got stuck waiting for input",
+    },
+    terminal_close_failed: {
+      bare: "Closing the terminal failed",
+      tail: "closing the terminal failed",
+    },
+    terminal_error: {
+      bare: "The terminal hit an error",
+      tail: "the terminal hit an error",
+    },
+    terminal_not_found: {
+      bare: "The agent terminal disappeared",
+      tail: "the agent terminal disappeared",
+    },
+    terminal_status: {
+      bare: "The terminal needed attention",
+      tail: "the terminal needed attention",
+    },
+    terminal_trust: {
+      bare: "The terminal asked for trust confirmation",
+      tail: "the terminal asked for trust confirmation",
+    },
+  },
+  fr: {
+    fix_no_push: {
+      bare: "Une correction s’est terminée sans push",
+      tail: "une correction s’est terminée sans push",
+    },
+    intervention_recurring: {
+      bare: "L’agent a eu besoin d’une intervention",
+      tail: "l’agent a eu besoin d’une intervention",
+    },
+    launch_uncertain: {
+      bare: "Le lancement de l’agent est resté incertain",
+      tail: "le lancement de l’agent est resté incertain",
+    },
+    post_pr_fix_cycle: {
+      bare: "L’agent a dû relancer des corrections de CI",
+      prLead: "Après la PR ",
+      tail: "l’agent a dû relancer des corrections de CI",
+    },
+    prune_failed: {
+      bare: "La suppression du worktree a échoué",
+      tail: "la suppression du worktree a échoué",
+    },
+    review_no_verdict: {
+      bare: "Une revue s’est terminée sans verdict",
+      tail: "une revue s’est terminée sans verdict",
+    },
+    run_blocked: {
+      bare: "L’agent s’est retrouvé bloqué",
+      tail: "l’agent s’est retrouvé bloqué",
+    },
+    run_no_change: {
+      bare: "L’agent s’est arrêté sans modification",
+      tail: "l’agent s’est arrêté sans modification",
+    },
+    run_no_pr: {
+      bare: "L’agent a terminé sans ouvrir de PR",
+      tail: "l’agent a terminé sans ouvrir de PR",
+    },
+    source_error: {
+      bare: "La synchronisation a échoué",
+      tail: "la synchronisation a échoué",
+    },
+    terminal_auth: {
+      bare: "Le terminal a demandé une authentification",
+      tail: "le terminal a demandé une authentification",
+    },
+    terminal_blocked: {
+      bare: "Le terminal s’est bloqué en attendant une action",
+      tail: "le terminal s’est bloqué en attendant une action",
+    },
+    terminal_close_failed: {
+      bare: "La fermeture du terminal a échoué",
+      tail: "la fermeture du terminal a échoué",
+    },
+    terminal_error: {
+      bare: "Le terminal a rencontré une erreur",
+      tail: "le terminal a rencontré une erreur",
+    },
+    terminal_not_found: {
+      bare: "Le terminal de l’agent a disparu",
+      tail: "le terminal de l’agent a disparu",
+    },
+    terminal_status: {
+      bare: "Le terminal a demandé votre attention",
+      tail: "le terminal a demandé votre attention",
+    },
+    terminal_trust: {
+      bare: "Le terminal a demandé de confirmer la confiance",
+      tail: "le terminal a demandé de confirmer la confiance",
+    },
+  },
+};
+
+export function formatFeedbackSentenceParts(
+  motif,
+  { count = 1, isPr = false, ref = "" } = {},
+  locale = DEFAULT_LOCALE,
+) {
+  const lang = normalizeLocale(locale);
+  const table = FEEDBACK_SENTENCE_CLAUSES[lang] ?? FEEDBACK_SENTENCE_CLAUSES.en;
+  const clause = table[motif] ?? table.intervention_recurring;
+  const timesSuffix =
+    count > 1 ? (lang === "fr" ? ` ${count} fois.` : ` ${count} times.`) : ".";
+  const cleanRef = collapse(ref);
+  if (cleanRef.length === 0) {
+    const fullText = `${clause.bare}${timesSuffix}`;
+    return {
+      fullText,
+      linkLabel: "",
+      prefix: fullText,
+      suffix: "",
+    };
+  }
+  const prefix =
+    isPr && clause.prLead ? clause.prLead : lang === "fr" ? "Sur " : "On ";
+  const suffix = `, ${clause.tail}${timesSuffix}`;
+  return {
+    fullText: `${prefix}${cleanRef}${suffix}`,
+    linkLabel: cleanRef,
+    prefix,
+    suffix,
   };
 }

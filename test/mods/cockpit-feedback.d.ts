@@ -12,12 +12,15 @@ declare module "*/mods/cockpit/feedback-model.js" {
     readonly fingerprint: string;
     readonly harness_fingerprint: string | null;
     readonly last_observed_at: string;
+    readonly mergedFingerprints?: readonly string[];
     readonly motif: string;
     readonly reason: string;
     readonly repo: string | null;
     readonly run_id: string | null;
+    readonly sha?: string | null;
     readonly suggested_target: "cockpit" | "harness";
     readonly title: string;
+    readonly url?: string | null;
     readonly work_id: string | null;
   }
 
@@ -25,7 +28,21 @@ declare module "*/mods/cockpit/feedback-model.js" {
     readonly candidates: readonly FeedbackCandidate[];
     readonly cockpit_version: string | null;
     readonly harness_fingerprint: string | null;
+    readonly mode: "manual" | "auto";
     readonly targets: FeedbackTargets;
+  }
+
+  interface FeedbackSentence {
+    readonly fullText: string;
+    readonly linkLabel: string;
+    readonly linkUrl: string | null;
+    readonly prefix: string;
+    readonly suffix: string;
+  }
+
+  interface ConfiguredFeedbackTarget {
+    readonly repo: string;
+    readonly target: "cockpit" | "harness";
   }
 
   interface FeedbackTargetOption {
@@ -110,16 +127,42 @@ declare module "*/mods/cockpit/feedback-model.js" {
     draft: FeedbackDraft | null | undefined,
   ): string;
 
+  function formatFeedbackCandidateSentence(
+    candidate: FeedbackCandidate | null | undefined,
+    state: RecordLike | null | undefined,
+    locale?: string,
+  ): FeedbackSentence;
+
+  function resolveConfiguredFeedbackTarget(
+    candidate: FeedbackCandidate | null | undefined,
+    feedbackVm: FeedbackViewModel | null | undefined,
+  ): ConfiguredFeedbackTarget | null;
+
+  function availableFeedbackTargetRepos(
+    candidate: FeedbackCandidate | null | undefined,
+    feedbackVm: FeedbackViewModel | null | undefined,
+    state: RecordLike | null | undefined,
+  ): readonly string[];
+
+  function buildDirectFeedbackCreateArgs(
+    candidate: FeedbackCandidate | null | undefined,
+    target: "cockpit" | "harness" | "current_repo",
+  ): readonly string[] | null;
+
   export type {
+    ConfiguredFeedbackTarget,
     CreatedFeedbackReceipt,
     FeedbackCandidate,
     FeedbackDraft,
+    FeedbackSentence,
     FeedbackTargetOption,
     FeedbackTargets,
     FeedbackViewModel,
   };
   export {
     DEFAULT_COCKPIT_FEEDBACK_REPO,
+    availableFeedbackTargetRepos,
+    buildDirectFeedbackCreateArgs,
     buildFeedbackCreateArgs,
     buildFeedbackDismissArgs,
     buildFeedbackViewModel,
@@ -127,7 +170,9 @@ declare module "*/mods/cockpit/feedback-model.js" {
     createFeedbackDraftFromIntervention,
     feedbackTargetsForDraft,
     formatFeedbackAutoAttachedSummary,
+    formatFeedbackCandidateSentence,
     parseFeedbackCreateOutput,
+    resolveConfiguredFeedbackTarget,
     resolveInitialFeedbackTarget,
     shortHarnessFingerprint,
   };

@@ -6,12 +6,19 @@ import { parseRepo } from "../contracts.ts";
 import { z } from "zod";
 
 const MAX_PINNED = 20;
+const MAX_REPO_LENGTH = 100;
 const PROTECTED_KEYS = new Set(["public", "trusted"]);
 const REPO_KEY_PATTERN = /^repo\.(?<repo>[^/]+\/.+)\.(?<field>[a-z_]+)$/u;
+const REPO_VALUE_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 
 const countSchema = z.int().min(0);
 const flagSchema = z.boolean();
 const pinnedSchema = z.array(z.string().min(1)).max(MAX_PINNED);
+const feedbackModeSchema = z.enum(["manual", "auto"]);
+const feedbackRepoSchema = z
+  .string()
+  .max(MAX_REPO_LENGTH)
+  .regex(REPO_VALUE_PATTERN);
 
 const lockedOffSchema = z.literal(false, {
   error: "auto_review stays off on public or untrusted repos",
@@ -26,6 +33,8 @@ const lockedMergeOffSchema = z.literal(false, {
 });
 
 const GLOBAL_KEYS = new Map<string, z.ZodType>([
+  ["feedback.harness_repo", feedbackRepoSchema],
+  ["feedback.mode", feedbackModeSchema],
   ["max_active", countSchema],
   ["paused", flagSchema],
   ["pinned_ids", pinnedSchema],
@@ -162,12 +171,33 @@ function effectiveRepo(
   };
 }
 
+function effectiveFeedback(
+  base: FeedbackConfig,
+  overrides: ReadonlyMap<string, unknown>,
+): FeedbackConfig {
+  const rawHarness = overrides.get("feedback.harness_repo");
+  const parsedHarness = feedbackRepoSchema.safeParse(rawHarness);
+  const harnessRepo = parsedHarness.success
+    ? (parseRepo(parsedHarness.data) ?? base.harness_repo)
+    : base.harness_repo;
+  const mode = pick(
+    overrides.get("feedback.mode"),
+    feedbackModeSchema,
+    base.mode,
+  );
+  return {
+    cockpit_repo: base.cockpit_repo,
+    harness_repo: harnessRepo,
+    mode,
+  };
+}
+
 function effectiveConfig(
   config: Config,
   overrides: ReadonlyMap<string, unknown>,
 ): EffectiveConfig {
   return {
-    feedback: config.feedback,
+    feedback: effectiveFeedback(config.feedback, overrides),
     max_active: pick(
       overrides.get("max_active"),
       countSchema,

@@ -24,11 +24,14 @@ import {
 import { reserveRun, updateRun } from "../../src/tick/run-store.ts";
 import { AUDIT_FILE } from "../../src/arbitrate/store.ts";
 import { Database } from "bun:sqlite";
+import { autoFeedback } from "../../src/tick/auto-feedback.ts";
 import { captureIo } from "../support.ts";
+import { main as configMain } from "../../src/overrides/main.ts";
 import { join } from "node:path";
 import { openRegistry } from "../../src/registry.ts";
 import packageJson from "../../package.json" with { type: "json" };
 import { recordPruneFailure } from "../../src/wt/prune-store.ts";
+import { runWatch } from "../../src/tick/watch.ts";
 import { stateSchema } from "../../src/tick/schemas.ts";
 import { tick } from "../../src/tick/main.ts";
 import { tmpdir } from "node:os";
@@ -398,6 +401,51 @@ function expectGhIssueBody(ghArgs: readonly string[], fixWork: WorkId): void {
   expect(body).toContain("sha256:");
   expect(body).toContain("fixrun5501");
   expect(body).toContain(fixWork);
+}
+
+function seedFixRuns(
+  dbPath: string,
+  work: WorkId,
+  entries: readonly (readonly [string, Timestamp, string])[],
+): void {
+  const db = openRegistry(dbPath);
+  try {
+    for (const [runId, now, term] of entries) {
+      reserveRun(db, {
+        kind: "fix",
+        now,
+        repo: REPO,
+        runId,
+        sha: SHA_A,
+        workId: work,
+      });
+      updateRun(db, { now, runId, state: "closed", terminalId: term });
+    }
+  } finally {
+    db.close();
+  }
+}
+
+function runSingleWatchCycle(
+  fixture: Fixture,
+  at: string,
+  runTool: RunTool,
+): Promise<number> {
+  const watchIo = captureIo({
+    env: fixture.env,
+    now: () => new Date(at),
+    runTool,
+  });
+  return runWatch(
+    {
+      checkCore: () => true,
+      intervalMs: 1000,
+      maxCycles: 1,
+      sleep: () => Promise.resolve(),
+    },
+    emptySources(),
+    watchIo,
+  );
 }
 
 describe("feedback projection and explicit CLI actions", () => {
@@ -792,5 +840,174 @@ describe("feedback projection and explicit CLI actions", () => {
     } finally {
       upgraded.close();
     }
+  });
+
+  test("projects url, sha, mode, honors memorized feedback.harness_repo override, and includes commit SHA in issue body", async () => {
+    const fixture = makeFixture({ harnessContent: "# Harness rules v3\n" });
+    const fixWork = workId.githubPullRequest(REPO, 1131);
+    seedFixRuns(fixture.dbPath, fixWork, [
+      ["fixrun1131a", TS_1, "ta"],
+      ["fixrun1131b", TS_2, "tb"],
+      ["fixrun1131c", "2026-12-31T21:30:00.000Z" as Timestamp, "tc"],
+    ]);
+
+    const tickIo = captureIo({
+      env: fixture.env,
+      now: () => new Date(TS_3),
+      runTool: hcOkTool,
+    });
+    expect(await tick(emptySources())(["once", "--read-only"], tickIo)).toBe(
+      EXIT.ok,
+    );
+    const initialState = readState(fixture.statePath);
+    const candidate = initialState.feedback?.candidates.find(
+      (item) => item.motif === "post_pr_fix_cycle",
+    );
+    expect({
+      candidate,
+      harnessRepo: initialState.feedback?.targets.harness_repo,
+      mode: initialState.feedback?.mode,
+    }).toMatchObject({
+      candidate: {
+        count: 3,
+        sha: SHA_A,
+        url: `https://github.com/${REPO}/pull/1131`,
+        work_id: fixWork,
+      },
+      harnessRepo: null,
+      mode: "manual",
+    });
+    if (candidate === undefined) {
+      throw new Error("expected candidate");
+    }
+
+    expect(
+      await configMain(
+        [
+          "set",
+          "feedback.harness_repo",
+          JSON.stringify("SebastienElet/dotfiles"),
+        ],
+        captureIo({ env: fixture.env, now: () => new Date(TS_3) }),
+      ),
+    ).toBe(EXIT.ok);
+    expect(readState(fixture.statePath).feedback?.targets.harness_repo).toBe(
+      parseRepo("SebastienElet/dotfiles"),
+    );
+
+    const createdCalls: string[][] = [];
+    const createIo = captureIo({
+      env: fixture.env,
+      now: () => new Date("2026-12-31T22:10:00.000Z"),
+      runTool: (argv) => {
+        createdCalls.push([...argv]);
+        return Promise.resolve({
+          kind: "ok",
+          stderr: "",
+          stdout: "https://github.com/SebastienElet/dotfiles/issues/404\n",
+        });
+      },
+    });
+    const createArgs = [
+      "feedback",
+      "create",
+      "--target",
+      "harness",
+      "--fingerprint",
+      candidate.fingerprint,
+      "--title",
+      candidate.title,
+      "--repo",
+      REPO,
+      "--motif",
+      candidate.motif,
+      "--reason",
+      candidate.reason,
+      "--run-id",
+      candidate.run_id ?? "",
+      "--work-id",
+      fixWork,
+      "--sha",
+      SHA_A,
+      "--url",
+      `https://github.com/${REPO}/pull/1131`,
+      "--count",
+      "3",
+    ];
+    expect(await tick(emptySources())(createArgs, createIo)).toBe(EXIT.ok);
+    const [call = []] = createdCalls;
+    const body = call[call.indexOf("--body") + 1] ?? "";
+    expect(call.slice(0, 5)).toEqual([
+      "gh",
+      "issue",
+      "create",
+      "-R",
+      "SebastienElet/dotfiles",
+    ]);
+    expect([
+      body.includes(SHA_A),
+      body.includes("fixrun1131c"),
+      body.includes("`3`"),
+      body.includes(`https://github.com/${REPO}/pull/1131`),
+    ]).toEqual([true, true, true, true]);
+  });
+
+  test("manual mode (default) never auto-creates issues; auto mode creates exactly one deduplicated issue across repeated occurrences", async () => {
+    const fixture = makeFixture({
+      cockpitRepo: "SebastienElet/herdr-cockpit",
+      harnessRepo: "SebastienElet/dotfiles",
+    });
+    const fixWork = workId.githubPullRequest(REPO, 88);
+    seedFixRuns(fixture.dbPath, fixWork, [
+      ["autofix001", TS_1, "ta1"],
+      ["autofix002", TS_2, "ta2"],
+    ]);
+
+    const ghCalls: string[][] = [];
+    const runTool: RunTool = (argv, options): Promise<ToolResult> => {
+      if (argv[0] === "gh") {
+        ghCalls.push([...argv]);
+        return Promise.resolve({
+          kind: "ok",
+          stderr: "",
+          stdout: `https://github.com/SebastienElet/dotfiles/issues/${100 + ghCalls.length}\n`,
+        });
+      }
+      return hcOkTool(argv, options);
+    };
+
+    expect(await runSingleWatchCycle(fixture, TS_3, runTool)).toBe(EXIT.ok);
+    expect(
+      await autoFeedback(
+        captureIo({ env: fixture.env, now: () => new Date(TS_3), runTool }),
+      ),
+    ).toBe(0);
+    expect(ghCalls).toHaveLength(0);
+
+    expect(
+      await configMain(
+        ["set", "feedback.mode", '"auto"'],
+        captureIo({
+          env: fixture.env,
+          now: () => new Date("2026-12-31T22:02:00.000Z"),
+        }),
+      ),
+    ).toBe(EXIT.ok);
+    expect(readState(fixture.statePath).feedback?.mode).toBe("auto");
+
+    expect(
+      await runSingleWatchCycle(fixture, "2026-12-31T22:05:00.000Z", runTool),
+    ).toBe(EXIT.ok);
+    expect(ghCalls).toHaveLength(1);
+    expect(readState(fixture.statePath).feedback?.candidates).toHaveLength(0);
+
+    seedFixRuns(fixture.dbPath, fixWork, [
+      ["autofix003", "2026-12-31T22:15:00.000Z" as Timestamp, "ta3"],
+    ]);
+    expect(
+      await runSingleWatchCycle(fixture, "2026-12-31T22:20:00.000Z", runTool),
+    ).toBe(EXIT.ok);
+    expect(ghCalls).toHaveLength(1);
+    expect(readState(fixture.statePath).feedback?.candidates).toHaveLength(0);
   });
 });

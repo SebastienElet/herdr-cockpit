@@ -265,6 +265,8 @@ export function buildSettingsModel(vm, ui = {}) {
   const feedbackVm = vm?.feedback ?? buildFeedbackViewModel(vm?.state);
   const cockpitRepo = feedbackVm.targets.cockpit_repo;
   const harnessRepo = feedbackVm.targets.harness_repo;
+  const feedbackMode = feedbackVm.mode === "auto" ? "auto" : "manual";
+  const pendingFeedbackMode = busyConfig === "cfg:feedback.mode";
 
   return {
     busyCfg,
@@ -280,6 +282,32 @@ export function buildSettingsModel(vm, ui = {}) {
         label: msg(locale, "settings.harnessRepo"),
         tooltip: harnessRepo ?? msg(locale, "settings.feedbackConfigTip"),
         value: harnessRepo ?? msg(locale, "settings.notConfigured"),
+      },
+      mode: {
+        busy: busyCfg,
+        current: feedbackMode,
+        label: msg(locale, "feedback.modeLabel"),
+        options: [
+          {
+            active: feedbackMode === "manual",
+            id: "settings-feedback-mode-manual",
+            label: `${msg(locale, "feedback.modeManual")}${pendingFeedbackMode && feedbackMode === "manual" ? "…" : ""}`,
+            tooltip: busyCfg
+              ? busyTooltip(locale, pendingFeedbackMode)
+              : msg(locale, "feedback.modeManualTip"),
+            value: "manual",
+          },
+          {
+            active: feedbackMode === "auto",
+            id: "settings-feedback-mode-auto",
+            label: `${msg(locale, "feedback.modeAuto")}${pendingFeedbackMode && feedbackMode === "auto" ? "…" : ""}`,
+            tooltip: busyCfg
+              ? busyTooltip(locale, pendingFeedbackMode)
+              : msg(locale, "feedback.modeAutoTip"),
+            value: "auto",
+          },
+        ],
+        pending: pendingFeedbackMode,
       },
     },
     general: {
@@ -590,7 +618,66 @@ function renderFeedbackRow(t, id, row) {
     );
 }
 
-function renderFeedbackReposSection(t, model) {
+function renderFeedbackModeOption(t, option, busy, handlers) {
+  let el = div()
+    .id(option.id)
+    .role("button")
+    .px(7)
+    .py(2)
+    .rounded(5)
+    .flex_none()
+    .text_size(11)
+    .tooltip(option.tooltip)
+    .text_color(option.active ? t.foreground : t.dim);
+  if (option.active) {
+    el = el.bg(t.raised).font_medium();
+  }
+  if (busy) {
+    el = el.opacity(0.55);
+  } else if (!option.active) {
+    el = el
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        handlers.setConfig("feedback.mode", option.value, cx);
+      });
+  }
+  return el.child(option.label);
+}
+
+function renderFeedbackModeRow(t, mode, handlers) {
+  return h_flex()
+    .id("settings-feedback-mode")
+    .px(12)
+    .py(8)
+    .gap(8)
+    .items_center()
+    .justify_between()
+    .child(
+      div()
+        .flex_1()
+        .min_w(0)
+        .truncate()
+        .text_size(12)
+        .font_medium()
+        .text_color(t.foreground)
+        .child(mode.label),
+    )
+    .child(
+      h_flex()
+        .gap(4)
+        .flex_none()
+        .items_center()
+        .children(
+          mode.options.map((option) =>
+            renderFeedbackModeOption(t, option, mode.busy, handlers),
+          ),
+        ),
+    );
+}
+
+function renderFeedbackReposSection(t, model, handlers) {
   return v_flex()
     .child(
       sectionHeader(
@@ -601,6 +688,7 @@ function renderFeedbackReposSection(t, model) {
     )
     .child(
       groupCard(t, [
+        renderFeedbackModeRow(t, model.feedback.mode, handlers),
         renderFeedbackRow(
           t,
           "settings-feedback-cockpit",
@@ -629,5 +717,5 @@ export function renderSettingsView(t, vm, ui, handlers) {
     )
     .child(renderGeneralSection(t, model, handlers))
     .child(renderReposSection(t, model, ui, handlers))
-    .child(renderFeedbackReposSection(t, model));
+    .child(renderFeedbackReposSection(t, model, handlers));
 }

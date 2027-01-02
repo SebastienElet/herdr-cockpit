@@ -896,4 +896,60 @@ trusted = true
       false,
     );
   });
+
+  test("Feedback section in Settings offers Manual (default) and Automatic mode toggle and optimistic config updates (#122)", () => {
+    const calls: { key: string; value: unknown }[] = [];
+    const defaultTree = renderSettingsView(
+      TEST_THEME,
+      makeVm({}, "fr"),
+      { busyConfig: null, locale: "fr" },
+      {
+        closeSecondary: noop,
+        setConfig: (key: string, value: unknown): void => {
+          calls.push({ key, value });
+        },
+      },
+    );
+
+    expect(nodeText(findById(defaultTree, "settings-feedback-mode"))).toContain(
+      "Manuel",
+    );
+    expect(nodeText(findById(defaultTree, "settings-feedback-mode"))).toContain(
+      "Automatique",
+    );
+    expect(clickNode(defaultTree, "settings-feedback-mode-manual")).toBe(false);
+    expect(clickNode(defaultTree, "settings-feedback-mode-auto")).toBe(true);
+    expect(calls).toEqual([{ key: "feedback.mode", value: "auto" }]);
+
+    const optimisticAuto = applyOptimisticConfig(makeState(), {
+      key: "feedback.mode",
+      value: "auto",
+    });
+    const optimisticHarness = applyOptimisticConfig(optimisticAuto, {
+      key: "feedback.harness_repo",
+      value: "acme/harness",
+    });
+    const optimisticFeedback = (optimisticHarness?.feedback ??
+      null) as ReadonlyDict | null;
+    expect(optimisticFeedback?.mode).toBe("auto");
+    expect(
+      (optimisticFeedback?.targets as ReadonlyDict | undefined)?.harness_repo,
+    ).toBe("acme/harness");
+
+    const autoCalls: { key: string; value: unknown }[] = [];
+    const autoTree = renderSettingsView(
+      TEST_THEME,
+      makeVm(optimisticHarness ?? {}, "en"),
+      { busyConfig: null, locale: "en" },
+      {
+        closeSecondary: noop,
+        setConfig: (key: string, value: unknown): void => {
+          autoCalls.push({ key, value });
+        },
+      },
+    );
+    expect(clickNode(autoTree, "settings-feedback-mode-auto")).toBe(false);
+    expect(clickNode(autoTree, "settings-feedback-mode-manual")).toBe(true);
+    expect(autoCalls).toEqual([{ key: "feedback.mode", value: "manual" }]);
+  });
 });

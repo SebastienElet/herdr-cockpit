@@ -1,11 +1,12 @@
 import { div } from "gpui-kit";
 import { Input, Textarea, h_flex, v_flex } from "gpui-base";
 import { DEFAULT_LOCALE, msg } from "./i18n.js";
-import { cleanText, shortRepo } from "./model.js";
+import { shortRepo } from "./model.js";
 import {
+  availableFeedbackTargetRepos,
   feedbackTargetsForDraft,
   formatFeedbackAutoAttachedSummary,
-  shortHarnessFingerprint,
+  formatFeedbackCandidateSentence,
 } from "./feedback-model.js";
 
 function fbButton(
@@ -300,131 +301,224 @@ export function renderCreatedFeedbackBanner(t, created, locale, handlers) {
     );
 }
 
-function candidateTitle(candidate, locale) {
-  const countPrefix = candidate.count > 1 ? `${candidate.count}× ` : "";
-  if (candidate.motif === "prune_failed") {
-    return cleanText(candidate.title);
+function renderFeedbackSentence(t, candidate, sentence, handlers) {
+  if (sentence.linkLabel.length === 0) {
+    return div()
+      .id(`fb-sentence-${candidate.fingerprint}`)
+      .flex_1()
+      .min_w(0)
+      .text_size(12)
+      .line_height(1.4)
+      .text_color(t.foreground)
+      .child(sentence.fullText);
   }
-  const motifKey = `feedback.motif.${candidate.motif}`;
-  const translated = msg(locale, motifKey);
-  const label =
-    translated === motifKey ? cleanText(candidate.title) : translated;
-  return `${countPrefix}${label}`;
+  const hasLeadingComma = sentence.suffix.startsWith(", ");
+  const trailingPunct = hasLeadingComma ? "," : "";
+  const restSuffix = hasLeadingComma
+    ? sentence.suffix.slice(2)
+    : sentence.suffix;
+
+  const linkNode = sentence.linkUrl
+    ? div()
+        .id(`fb-link-${candidate.fingerprint}`)
+        .role("link")
+        .flex_none()
+        .font_medium()
+        .text_color(t.foreground)
+        .underline()
+        .cursor_pointer()
+        .tooltip(sentence.linkUrl)
+        .hover((s) => s.text_color(t.muted))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          handlers.openUrl?.(sentence.linkUrl, cx);
+        })
+        .child(sentence.linkLabel)
+    : div().flex_none().font_medium().child(sentence.linkLabel);
+
+  return h_flex()
+    .id(`fb-sentence-${candidate.fingerprint}`)
+    .flex_1()
+    .min_w(0)
+    .flex_wrap()
+    .items_baseline()
+    .gap_x(3)
+    .text_size(12)
+    .line_height(1.4)
+    .text_color(t.foreground)
+    .child(
+      h_flex()
+        .flex_none()
+        .items_baseline()
+        .when(sentence.prefix.length > 0, (el) =>
+          el.child(div().flex_none().child(sentence.prefix)),
+        )
+        .child(linkNode)
+        .when(trailingPunct.length > 0, (el) =>
+          el.child(div().flex_none().child(trailingPunct)),
+        ),
+    )
+    .when(restSuffix.length > 0, (el) =>
+      el.child(div().min_w(0).child(restSuffix)),
+    );
 }
 
-function candidateMetaLine(candidate) {
-  const shortHarness = shortHarnessFingerprint(candidate.harness_fingerprint);
-  const parts = [
-    candidate.repo ? shortRepo(candidate.repo) : null,
-    candidate.suggested_target === "cockpit"
-      ? candidate.cockpit_version
-        ? `v${candidate.cockpit_version}`
-        : null
-      : shortHarness
-        ? `harness ${shortHarness}`
-        : null,
-  ].filter(Boolean);
-  return parts.join(" · ");
+function renderFeedbackTargetPicker(t, vm, candidate, ui, handlers, locale) {
+  const repos = availableFeedbackTargetRepos(
+    candidate,
+    vm?.feedback,
+    vm?.state,
+  );
+  const anyBusy = Boolean(ui.busyAction || ui.busyConfig);
+  const busyReason = anyBusy ? msg(locale, "block.actionInProgress") : null;
+
+  return div()
+    .px(12)
+    .pb(10)
+    .child(
+      v_flex()
+        .id(`fb-target-picker-${candidate.fingerprint}`)
+        .p(9)
+        .gap(7)
+        .rounded(7)
+        .bg(t.popover)
+        .border_1()
+        .border_color(t.input)
+        .child(
+          div()
+            .text_size(11.5)
+            .text_color(t.muted)
+            .child(msg(locale, "feedback.chooseTargetPrompt")),
+        )
+        .child(
+          h_flex()
+            .gap(6)
+            .flex_wrap()
+            .items_center()
+            .children(
+              repos.map((repo) =>
+                fbButton(
+                  t,
+                  `fb-pick-target-${repo}`,
+                  repo,
+                  anyBusy,
+                  (cx) =>
+                    handlers.chooseFeedbackTargetAndNote?.(candidate, repo, cx),
+                  false,
+                  busyReason,
+                ),
+              ),
+            )
+            .child(
+              fbButton(
+                t,
+                `fb-pick-cancel-${candidate.fingerprint}`,
+                msg(locale, "common.cancel"),
+                anyBusy,
+                (cx) => handlers.cancelFeedbackTargetPicker?.(cx),
+                false,
+                busyReason,
+              ),
+            ),
+        ),
+    );
+}
+
+function discreetDismissButton(t, id, label, disabled, onClick, tooltip) {
+  let el = div()
+    .id(id)
+    .role("button")
+    .h(22)
+    .px(6)
+    .rounded(4)
+    .flex()
+    .items_center()
+    .justify_center()
+    .flex_none()
+    .text_size(11)
+    .text_color(t.dim);
+  if (tooltip) el = el.tooltip(tooltip);
+  if (disabled) {
+    el = el.opacity(0.45);
+  } else {
+    el = el
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        onClick?.(cx);
+      });
+  }
+  return el.child(label);
 }
 
 export function renderFeedbackCandidateRow(t, vm, candidate, ui, handlers) {
   const locale = ui?.locale ?? vm?.locale ?? DEFAULT_LOCALE;
-  const anchorKey = `cand:${candidate.fingerprint}`;
-  const formOpen = ui.feedbackDraft?.key === anchorKey;
+  const rowId = `fb-cand-${candidate.fingerprint}`;
+  const hovered = ui?.hoveredRow === rowId;
+  const pickerOpen =
+    ui?.feedbackTargetPicker?.fingerprint === candidate.fingerprint;
+  const creating = ui.busyAction === `feedback:create:${candidate.fingerprint}`;
   const dismissing =
     ui.busyAction === `feedback:dismiss:${candidate.fingerprint}`;
   const anyBusy = Boolean(ui.busyAction);
   const busyReason = anyBusy ? msg(locale, "block.actionInProgress") : null;
-  const suggestedLabel =
-    candidate.suggested_target === "cockpit"
-      ? msg(locale, "feedback.suggestedCockpit")
-      : msg(locale, "feedback.suggestedHarness");
-  const metaLine = candidateMetaLine(candidate);
-
-  let dismissBtn = fbButton(
-    t,
-    `fb-dismiss-${candidate.fingerprint}`,
-    dismissing
-      ? msg(locale, "feedback.dismissing")
-      : msg(locale, "feedback.dismiss"),
-    anyBusy,
-    (cx) => handlers.dismissFeedbackCandidate(candidate, cx),
-    false,
-    busyReason,
+  const sentence = formatFeedbackCandidateSentence(
+    candidate,
+    vm?.state,
+    locale,
   );
-  if (!anyBusy) {
-    dismissBtn = dismissBtn.tooltip(msg(locale, "feedback.dismissTip"));
-  }
+  const showDismiss = hovered || dismissing;
 
   return v_flex()
-    .id(`fb-cand-${candidate.fingerprint}`)
-    .bg(formOpen || dismissing ? t.selected : t.surface)
+    .id(rowId)
+    .bg(pickerOpen || dismissing || creating ? t.selected : t.surface)
+    .on_hover((on, cx) => handlers.setHoveredRow?.(rowId, on, cx))
     .child(
       h_flex()
         .px(12)
-        .pt(9)
-        .pb(6)
+        .py(8)
         .gap(8)
-        .items_start()
+        .items_center()
+        .child(renderFeedbackSentence(t, candidate, sentence, handlers))
         .child(
-          v_flex()
-            .flex_1()
-            .min_w(0)
-            .gap(2)
-            .child(
-              div()
-                .text_size(12)
-                .font_medium()
-                .text_color(t.foreground)
-                .truncate()
-                .child(candidateTitle(candidate, locale)),
+          h_flex()
+            .gap(6)
+            .items_center()
+            .flex_none()
+            .when(showDismiss, (actions) =>
+              actions.child(
+                discreetDismissButton(
+                  t,
+                  `fb-dismiss-${candidate.fingerprint}`,
+                  dismissing
+                    ? msg(locale, "feedback.dismissing")
+                    : msg(locale, "feedback.dismiss"),
+                  anyBusy,
+                  (cx) => handlers.dismissFeedbackCandidate?.(candidate, cx),
+                  anyBusy ? busyReason : msg(locale, "feedback.dismissTip"),
+                ),
+              ),
             )
-            .when(metaLine.length > 0, (col) =>
-              col.child(
-                div()
-                  .text_size(11)
-                  .text_color(t.dim)
-                  .truncate()
-                  .child(metaLine),
+            .child(
+              fbButton(
+                t,
+                `fb-note-${candidate.fingerprint}`,
+                creating
+                  ? msg(locale, "feedback.noting")
+                  : msg(locale, "feedback.noteAction"),
+                anyBusy,
+                (cx) => handlers.noteFeedbackCandidate?.(candidate, cx),
+                false,
+                busyReason,
               ),
             ),
-        )
-        .child(
-          div()
-            .px(6)
-            .py(1)
-            .rounded(4)
-            .flex_none()
-            .text_size(10.5)
-            .font_medium()
-            .bg(t.raised)
-            .text_color(t.muted)
-            .child(suggestedLabel),
         ),
     )
-    .when(!formOpen, (el) =>
+    .when(pickerOpen, (el) =>
       el.child(
-        h_flex()
-          .px(12)
-          .pb(9)
-          .gap(6)
-          .items_center()
-          .child(
-            fbButton(
-              t,
-              `fb-open-${candidate.fingerprint}`,
-              msg(locale, "feedback.openIssue"),
-              anyBusy,
-              (cx) => handlers.openFeedbackForCandidate(candidate, cx),
-              false,
-              busyReason,
-            ),
-          )
-          .child(dismissBtn),
+        renderFeedbackTargetPicker(t, vm, candidate, ui, handlers, locale),
       ),
-    )
-    .when(formOpen, (el) =>
-      el.child(renderFeedbackInlineForm(t, vm, ui, handlers, anchorKey)),
     );
 }
 
