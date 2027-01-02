@@ -275,12 +275,61 @@ export function parseState(text, locale = DEFAULT_LOCALE) {
 
 const OPTIMISTIC_REPO_KEY_RE =
   /^repo\.([^/]+\/.+)\.(max_active|auto_tickets|auto_review|auto_rebase|auto_merge)$/;
+const FEEDBACK_REPO_VALUE_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 export function applyOptimisticConfig(state, pendingConfig) {
   if (!state || !pendingConfig) return state;
   const { key, value } = pendingConfig;
   if (key === "paused") {
     return { ...state, paused: Boolean(value) };
+  }
+  if (key === "feedback.mode") {
+    if (value !== "manual" && value !== "auto") return state;
+    const prevFeedback = state.feedback ?? {
+      candidates: [],
+      cockpit_version: null,
+      harness_fingerprint: null,
+      targets: {
+        cockpit_repo: "SebastienElet/herdr-cockpit",
+        harness_repo: null,
+      },
+    };
+    return {
+      ...state,
+      feedback: {
+        ...prevFeedback,
+        mode: value,
+      },
+    };
+  }
+  if (key === "feedback.harness_repo") {
+    if (
+      typeof value !== "string" ||
+      value.length > 100 ||
+      !FEEDBACK_REPO_VALUE_RE.test(value)
+    ) {
+      return state;
+    }
+    const prevFeedback = state.feedback ?? {
+      candidates: [],
+      cockpit_version: null,
+      harness_fingerprint: null,
+      mode: "manual",
+      targets: {
+        cockpit_repo: "SebastienElet/herdr-cockpit",
+        harness_repo: null,
+      },
+    };
+    return {
+      ...state,
+      feedback: {
+        ...prevFeedback,
+        targets: {
+          ...prevFeedback.targets,
+          harness_repo: value,
+        },
+      },
+    };
   }
   if (key === "max_active") {
     if (

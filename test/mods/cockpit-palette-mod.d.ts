@@ -37,14 +37,27 @@ declare module "*/mods/cockpit/main.js" {
   export default class Cockpit {
     public activityEventFilter: string;
     public activityRepoFilter: string;
+    public busyAction: string | null;
     public busyConfig: string | null;
+    public closed: boolean;
     public drawer: Readonly<Record<string, unknown>> | null;
     public expandedActivityKey: string | null;
     public feedbackDraft: Readonly<Record<string, unknown>> | null;
     public feedbackNoteInput: InputStateLike;
+    public feedbackTargetPicker: Readonly<{
+      readonly candidate?: unknown;
+      readonly fingerprint: string;
+    }> | null;
     public feedbackTitleInput: InputStateLike;
+    public finalizingStops: unknown[];
     public handle: Readonly<{ readonly focus: () => void }>;
+    public lastCreatedFeedback: Readonly<{
+      readonly issueUrl: string;
+      readonly targetRepo: string;
+      readonly title: string;
+    }> | null;
     public lastDraftByFp: Record<string, string>;
+    public localDeliveries: Record<string, unknown>;
     public locale: string;
     public nav: Readonly<{
       readonly activeTab: string;
@@ -55,6 +68,8 @@ declare module "*/mods/cockpit/main.js" {
       readonly state: unknown;
       readonly error: string | null;
     }>;
+    public pendingConfig: Readonly<Record<string, unknown>> | null;
+    public pendingUndo: Readonly<Record<string, unknown>> | null;
     public productConfirm: Readonly<{
       readonly action: string;
       readonly fp: string;
@@ -74,13 +89,24 @@ declare module "*/mods/cockpit/main.js" {
     public refreshing: boolean;
     public replyInput: InputStateLike;
     public replyingFp: string | null;
+    public resolvedTriage: Record<string, unknown>;
+    public stateFile: string;
+    public triageErrors: Record<string, unknown>;
     public width: number;
+    public cancelFeedbackTargetPicker(cx: unknown): void;
+    public chooseFeedbackTargetAndNote(
+      candidate: unknown,
+      targetRepo: string,
+      cx: unknown,
+    ): void;
     public closeSecondaryView(cx: unknown): void;
     public currentQuickLaunchProjects(): readonly Readonly<{
       readonly id: string;
     }>[];
+    public dismissFeedbackCandidate(candidate: unknown, cx: unknown): void;
     public hasLayoutNode(node: unknown, id: string): boolean;
     public init(initialProps: unknown, cx: unknown): void;
+    public noteFeedbackCandidate(candidate: unknown, cx: unknown): void;
     public onKeyDown(event: unknown, cx: unknown): void;
     public openQuickLaunch(target?: unknown): void;
     public openSecondaryView(viewId: string, cx: unknown): void;

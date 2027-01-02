@@ -1,4 +1,11 @@
+import { DEFAULT_LOCALE, formatFeedbackSentenceParts } from "./i18n.js";
+
 export const DEFAULT_COCKPIT_FEEDBACK_REPO = "SebastienElet/herdr-cockpit";
+
+const GITHUB_WORK_RE = /^github:([^/]+\/[^/]+)\/(issues|pull)\/([1-9][0-9]*)$/;
+const BITBUCKET_WORK_RE =
+  /^bitbucket:([^/]+\/[^/]+)\/pull-requests\/([1-9][0-9]*)$/;
+const UNIQUE_FINGERPRINT_MOTIFS = new Set(["prune_failed", "source_error"]);
 
 const COCKPIT_MOTIFS = new Set([
   "prune_failed",
@@ -41,6 +48,49 @@ export function shortHarnessFingerprint(fingerprint) {
   return trimmed.length > 0 ? trimmed.slice(0, 6) : null;
 }
 
+function shortRepoLabel(repo) {
+  if (typeof repo !== "string" || repo.length === 0) return "";
+  const slash = repo.indexOf("/");
+  return slash === -1 ? repo : repo.slice(slash + 1);
+}
+
+function feedbackCauseKey(candidate) {
+  if (UNIQUE_FINGERPRINT_MOTIFS.has(candidate.motif)) {
+    return `fp:${candidate.fingerprint}`;
+  }
+  return `${candidate.motif ?? "intervention_recurring"}|${candidate.repo ?? ""}|${candidate.work_id ?? ""}`;
+}
+
+function deduplicateFeedbackCandidates(rawCandidates) {
+  const byCause = new Map();
+  for (const item of rawCandidates) {
+    const key = feedbackCauseKey(item);
+    const count =
+      typeof item.count === "number" && item.count >= 1 ? item.count : 1;
+    const prev = byCause.get(key);
+    if (!prev) {
+      byCause.set(key, {
+        ...item,
+        count,
+        mergedFingerprints: [item.fingerprint],
+      });
+      continue;
+    }
+    const isNewer =
+      String(item.last_observed_at ?? "") > String(prev.last_observed_at ?? "");
+    const base = isNewer ? item : prev;
+    const fingerprints = prev.mergedFingerprints.includes(item.fingerprint)
+      ? prev.mergedFingerprints
+      : [...prev.mergedFingerprints, item.fingerprint];
+    byCause.set(key, {
+      ...base,
+      count: prev.count + count,
+      mergedFingerprints: fingerprints,
+    });
+  }
+  return [...byCause.values()];
+}
+
 export function buildFeedbackViewModel(state) {
   const raw = state?.feedback;
   const targets = {
@@ -55,7 +105,7 @@ export function buildFeedbackViewModel(state) {
         ? raw.targets.harness_repo
         : null,
   };
-  const candidates = Array.isArray(raw?.candidates)
+  const validCandidates = Array.isArray(raw?.candidates)
     ? raw.candidates.filter(
         (item) =>
           item &&
@@ -64,6 +114,7 @@ export function buildFeedbackViewModel(state) {
           typeof item.title === "string",
       )
     : [];
+  const candidates = deduplicateFeedbackCandidates(validCandidates);
   return {
     candidates,
     cockpit_version:
@@ -75,8 +126,164 @@ export function buildFeedbackViewModel(state) {
       raw.harness_fingerprint.length > 0
         ? raw.harness_fingerprint
         : null,
+    mode: raw?.mode === "auto" ? "auto" : "manual",
     targets,
   };
+}
+
+function lookupStateWorkUrl(state, workId) {
+  if (!state || typeof workId !== "string" || workId.length === 0) return null;
+  for (const list of [state.tickets, state.reviews, state.my_pull_requests]) {
+    if (!Array.isArray(list)) continue;
+    const match = list.find(
+      (entry) =>
+        entry &&
+        entry.work_id === workId &&
+        typeof entry.url === "string" &&
+        entry.url.startsWith("https://"),
+    );
+    if (match) return match.url;
+  }
+  return null;
+}
+
+export function candidateLinkInfo(candidate, state) {
+  const workId =
+    typeof candidate?.work_id === "string" ? candidate.work_id : "";
+  const repo = typeof candidate?.repo === "string" ? candidate.repo : "";
+  const explicitUrl =
+    typeof candidate?.url === "string" && candidate.url.startsWith("https://")
+      ? candidate.url
+      : null;
+
+  const gh = GITHUB_WORK_RE.exec(workId);
+  if (gh) {
+    const [, workRepo, kind, num] = gh;
+    return {
+      isPr: kind === "pull",
+      label: `${shortRepoLabel(workRepo)}#${num}`,
+      url: explicitUrl ?? `https://github.com/${workRepo}/${kind}/${num}`,
+    };
+  }
+  const bb = BITBUCKET_WORK_RE.exec(workId);
+  if (bb) {
+    const [, workRepo, num] = bb;
+    return {
+      isPr: true,
+      label: `${shortRepoLabel(workRepo)}#${num}`,
+      url:
+        explicitUrl ?? `https://bitbucket.org/${workRepo}/pull-requests/${num}`,
+    };
+  }
+  if (workId.startsWith("linear:")) {
+    const key = workId.slice("linear:".length);
+    return {
+      isPr: false,
+      label: key,
+      url: explicitUrl ?? lookupStateWorkUrl(state, workId),
+    };
+  }
+  if (repo.length > 0) {
+    const forge = repoForgeFor(state, repo);
+    const host = forge === "bitbucket" ? "bitbucket.org" : "github.com";
+    return {
+      isPr: false,
+      label: shortRepoLabel(repo),
+      url: explicitUrl ?? `https://${host}/${repo}`,
+    };
+  }
+  return {
+    isPr: false,
+    label: "",
+    url: explicitUrl,
+  };
+}
+
+export function formatFeedbackCandidateSentence(
+  candidate,
+  state,
+  locale = DEFAULT_LOCALE,
+) {
+  const link = candidateLinkInfo(candidate, state);
+  const count =
+    typeof candidate?.count === "number" && candidate.count >= 1
+      ? candidate.count
+      : 1;
+  const parts = formatFeedbackSentenceParts(
+    candidate?.motif,
+    { count, isPr: link.isPr, ref: link.label },
+    locale,
+  );
+  return {
+    ...parts,
+    linkUrl: link.url,
+  };
+}
+
+export function resolveConfiguredFeedbackTarget(candidate, feedbackVm) {
+  const targets = feedbackVm?.targets ?? {
+    cockpit_repo: DEFAULT_COCKPIT_FEEDBACK_REPO,
+    harness_repo: null,
+  };
+  const suggested =
+    candidate?.suggested_target === "cockpit" ? "cockpit" : "harness";
+  if (suggested === "cockpit") {
+    if (
+      typeof targets.cockpit_repo === "string" &&
+      targets.cockpit_repo.length > 0
+    ) {
+      return { repo: targets.cockpit_repo, target: "cockpit" };
+    }
+    return null;
+  }
+  if (
+    typeof targets.harness_repo === "string" &&
+    targets.harness_repo.length > 0
+  ) {
+    return { repo: targets.harness_repo, target: "harness" };
+  }
+  return null;
+}
+
+export function availableFeedbackTargetRepos(candidate, feedbackVm, state) {
+  const repos = [];
+  const addIfGithub = (repo, forge = null) => {
+    if (typeof repo !== "string" || repo.length === 0) return;
+    if (forge === "bitbucket") return;
+    if (!repos.includes(repo)) repos.push(repo);
+  };
+  if (candidate?.repo) {
+    addIfGithub(candidate.repo, repoForgeFor(state, candidate.repo));
+  }
+  for (const [repo, cap] of Object.entries(state?.capacity?.repos ?? {})) {
+    addIfGithub(repo, typeof cap?.forge === "string" ? cap.forge : null);
+  }
+  const cockpitRepo =
+    feedbackVm?.targets?.cockpit_repo ?? DEFAULT_COCKPIT_FEEDBACK_REPO;
+  addIfGithub(cockpitRepo, "github");
+  return repos;
+}
+
+export function buildDirectFeedbackCreateArgs(candidate, target) {
+  if (!candidate || !target) return null;
+  const title = cleanOneLine(candidate.title);
+  if (title.length === 0) return null;
+  const draft = {
+    count:
+      typeof candidate.count === "number" && candidate.count >= 1
+        ? candidate.count
+        : 1,
+    fingerprint: candidate.fingerprint,
+    motif: candidate.motif ?? null,
+    reason: cleanOneLine(candidate.reason) || null,
+    repo: candidate.repo ?? null,
+    runId: candidate.run_id ?? null,
+    sha: candidate.sha ?? null,
+    target,
+    url: candidate.url ?? null,
+    workId: candidate.work_id ?? null,
+  };
+  return buildFeedbackCreateArgs(draft, title, "");
 }
 
 function repoForgeFor(state, repo) {
@@ -165,8 +372,10 @@ export function createFeedbackDraftFromCandidate(candidate, vm) {
     reason: cleanOneLine(candidate?.reason) || null,
     repo,
     runId: candidate?.run_id ?? null,
+    sha: candidate?.sha ?? null,
     suggestedTarget,
     target,
+    url: candidate?.url ?? null,
     workId: candidate?.work_id ?? null,
   };
 }
@@ -282,6 +491,12 @@ export function buildFeedbackCreateArgs(draft, title, note = "") {
   }
   if (draft.workId) {
     args.push("--work-id", draft.workId);
+  }
+  if (draft.sha) {
+    args.push("--sha", draft.sha);
+  }
+  if (draft.url) {
+    args.push("--url", draft.url);
   }
   if (typeof draft.count === "number" && draft.count > 1) {
     args.push("--count", String(draft.count));

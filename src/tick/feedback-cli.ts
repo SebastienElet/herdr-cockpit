@@ -75,20 +75,18 @@ async function publishGithubIssue(
   | { readonly ok: false; readonly code: number }
 > {
   const body = formatIssueBody(command, readHarnessFingerprint(io.env));
-  const result = await io.runTool(
-    [
-      "gh",
-      "issue",
-      "create",
-      "-R",
-      targetRepo,
-      "--title",
-      command.title,
-      "--body",
-      body,
-    ],
-    { timeoutMs: GH_CREATE_TIMEOUT_MS },
-  );
+  const args = [
+    "gh",
+    "issue",
+    "create",
+    "-R",
+    targetRepo,
+    "--title",
+    command.title,
+    "--body",
+    body,
+  ];
+  const result = await io.runTool(args, { timeoutMs: GH_CREATE_TIMEOUT_MS });
   if (result.kind === "timeout") {
     io.err("cockpit-tick feedback: gh issue create timed out\n");
     return { code: EXIT.uncertain, ok: false };
@@ -113,7 +111,7 @@ async function publishGithubIssue(
   return { issueUrl, ok: true };
 }
 
-async function persistReported(
+function persistReported(
   paths: Paths,
   input: Readonly<{
     command: FeedbackCreateCommand;
@@ -124,56 +122,61 @@ async function persistReported(
   io: Io,
 ): Promise<ReturnType<typeof timestamp>> {
   const recordedAt = timestamp(input.now);
-  await withLock(paths.lock, LOCK_TIMEOUT_SECONDS, () => {
+  return withLock(paths.lock, LOCK_TIMEOUT_SECONDS, () => {
     const database = openRegistry(paths.registry);
     try {
       recordFeedbackReported(database, {
-        fingerprint: input.command.fingerprint,
+        ...input.command,
         issueUrl: input.issueUrl,
         recordedAt,
-        target: input.command.target,
         targetRepo: input.targetRepo,
-        title: input.command.title,
       });
     } finally {
       database.close();
     }
+  }).then(() => {
+    appendFeedbackAudit(
+      {
+        environment: io.env,
+        now: input.now,
+        stateDirectory: paths.stateDirectory,
+      },
+      {
+        ...input.command,
+        event: "feedback_reported",
+        issueUrl: input.issueUrl,
+        targetRepo: input.targetRepo,
+      },
+    );
+    return recordedAt;
   });
-  appendFeedbackAudit(
-    {
-      environment: io.env,
-      now: input.now,
-      stateDirectory: paths.stateDirectory,
-    },
-    {
-      event: "feedback_reported",
-      fingerprint: input.command.fingerprint,
-      issueUrl: input.issueUrl,
-      motif: input.command.motif,
-      repo: input.command.repo,
-      runId: input.command.runId,
-      target: input.command.target,
-      targetRepo: input.targetRepo,
-      title: input.command.title,
-      workId: input.command.workId,
-    },
-  );
-  return recordedAt;
 }
 
-async function runFeedbackCreate(
+interface FeedbackCreateReceipt {
+  readonly fingerprint: string;
+  readonly issueUrl: string;
+  readonly recordedAt: ReturnType<typeof timestamp>;
+  readonly target: FeedbackCreateCommand["target"];
+  readonly targetRepo: Repo;
+  readonly title: string;
+}
+
+async function createFeedbackIssue(
   command: FeedbackCreateCommand,
+  paths: Paths,
   io: Io,
-): Promise<number> {
-  const paths = resolvePaths(io.env);
-  const resolved = resolveTargetRepo(command, paths.config);
+): Promise<
+  | { readonly ok: true; readonly receipt: FeedbackCreateReceipt }
+  | { readonly ok: false; readonly code: number }
+> {
+  const resolved = resolveTargetRepo(command, paths.config, paths.registry);
   if (!resolved.ok) {
     io.err(`cockpit-tick feedback: ${resolved.error}\n`);
-    return EXIT.usage;
+    return { code: EXIT.usage, ok: false };
   }
   const published = await publishGithubIssue(resolved.repo, command, io);
   if (!published.ok) {
-    return published.code;
+    return published;
   }
   const recordedAt = await persistReported(
     paths,
@@ -191,17 +194,39 @@ async function runFeedbackCreate(
     io,
   );
   if (stateCode !== EXIT.ok) {
-    return stateCode;
+    return { code: stateCode, ok: false };
   }
+  return {
+    ok: true,
+    receipt: {
+      fingerprint: command.fingerprint,
+      issueUrl: published.issueUrl,
+      recordedAt,
+      target: command.target,
+      targetRepo: resolved.repo,
+      title: command.title,
+    },
+  };
+}
+
+async function runFeedbackCreate(
+  command: FeedbackCreateCommand,
+  io: Io,
+): Promise<number> {
+  const created = await createFeedbackIssue(command, resolvePaths(io.env), io);
+  if (!created.ok) {
+    return created.code;
+  }
+  const { receipt } = created;
   io.out(
     `${JSON.stringify({
       created: true,
-      fingerprint: command.fingerprint,
-      issue_url: published.issueUrl,
-      recorded_at: recordedAt,
-      target: command.target,
-      target_repo: resolved.repo,
-      title: command.title,
+      fingerprint: receipt.fingerprint,
+      issue_url: receipt.issueUrl,
+      recorded_at: receipt.recordedAt,
+      target: receipt.target,
+      target_repo: receipt.targetRepo,
+      title: receipt.title,
       v: 1,
     })}\n`,
   );
@@ -226,14 +251,7 @@ async function runFeedbackDismiss(
   if (!outcome.alreadyDismissed) {
     appendFeedbackAudit(
       { environment: io.env, now, stateDirectory: paths.stateDirectory },
-      {
-        event: "feedback_dismissed",
-        fingerprint: command.fingerprint,
-        motif: command.motif,
-        repo: command.repo,
-        runId: command.runId,
-        workId: command.workId,
-      },
+      { ...command, event: "feedback_dismissed" },
     );
   }
   const stateCode = await removeCandidateFromState(
@@ -269,4 +287,10 @@ function dispatchFeedback(flags: readonly string[], io: Io): Promise<number> {
   return usage(io);
 }
 
-export { dispatchFeedback, runFeedbackCreate, runFeedbackDismiss };
+export type { FeedbackCreateReceipt };
+export {
+  createFeedbackIssue,
+  dispatchFeedback,
+  runFeedbackCreate,
+  runFeedbackDismiss,
+};

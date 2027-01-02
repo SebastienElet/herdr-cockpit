@@ -7,11 +7,12 @@ import {
   v_flex,
 } from "gpui-base";
 import {
+  buildDirectFeedbackCreateArgs,
   buildFeedbackCreateArgs,
   buildFeedbackDismissArgs,
-  createFeedbackDraftFromCandidate,
   createFeedbackDraftFromIntervention,
   parseFeedbackCreateOutput,
+  resolveConfiguredFeedbackTarget,
 } from "./feedback-model.js";
 import {
   agents,
@@ -228,6 +229,7 @@ export default class Cockpit extends View {
     this.replyingFp = null;
     this.productConfirm = null;
     this.feedbackDraft = null;
+    this.feedbackTargetPicker = null;
     this.lastCreatedFeedback = null;
     this.arbitrateDrawerOpen = false;
     this.arbitrateRepo = null;
@@ -1044,10 +1046,12 @@ export default class Cockpit extends View {
       this.localDeliveries,
       this.locale,
     );
+    this.feedbackTargetPicker = null;
     this.openFeedbackDraft(createFeedbackDraftFromIntervention(item, vm), cx);
   }
 
-  openFeedbackForCandidate(candidate, cx) {
+  noteFeedbackCandidate(candidate, cx) {
+    if (this.closed || checking() || this.busyAction || !candidate) return;
     const vm = buildViewModel(
       this.effectiveState(),
       terminals(),
@@ -1055,7 +1059,127 @@ export default class Cockpit extends View {
       this.localDeliveries,
       this.locale,
     );
-    this.openFeedbackDraft(createFeedbackDraftFromCandidate(candidate, vm), cx);
+    const configured = resolveConfiguredFeedbackTarget(candidate, vm?.feedback);
+    if (!configured) {
+      this.feedbackTargetPicker = {
+        candidate,
+        fingerprint: candidate.fingerprint,
+      };
+      cx.notify();
+      return;
+    }
+    this.feedbackTargetPicker = null;
+    this.createFeedbackForCandidate(candidate, configured.target, cx);
+  }
+
+  cancelFeedbackTargetPicker(cx) {
+    this.feedbackTargetPicker = null;
+    cx.notify();
+  }
+
+  chooseFeedbackTargetAndNote(candidate, targetRepo, cx) {
+    if (
+      this.closed ||
+      checking() ||
+      this.busyAction ||
+      this.busyConfig ||
+      !candidate ||
+      !targetRepo
+    ) {
+      return;
+    }
+    const args = buildDirectFeedbackCreateArgs(candidate, "harness");
+    if (!args) return;
+    this.busyAction = `feedback:create:${candidate.fingerprint}`;
+    this.actionNotice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const cfgRes = await exec(
+          "cockpit-config",
+          ["set", "feedback.harness_repo", JSON.stringify(targetRepo)],
+          { timeout: ACTION_TIMEOUT_MS },
+        );
+        if (cfgRes.code !== 0) {
+          this.setActionError("config", cfgRes);
+          return;
+        }
+        this.feedbackTargetPicker = null;
+        const res = await exec("cockpit-tick", args, {
+          timeout: ACTION_TIMEOUT_MS,
+        });
+        if (res.code !== 0) {
+          this.setActionError("feedback", res);
+          return;
+        }
+        await this.dismissMergedFeedbackDuplicates(candidate);
+        const receipt = parseFeedbackCreateOutput(res.stdout);
+        if (receipt) {
+          this.lastCreatedFeedback = {
+            issueUrl: receipt.issueUrl,
+            targetRepo: receipt.targetRepo,
+            title: receipt.title,
+          };
+        }
+      } catch (err) {
+        this.setActionError("feedback", { error: err });
+      } finally {
+        this.busyAction = null;
+        await this.readStateOnce();
+        if (!this.closed) cx.notify();
+      }
+    });
+  }
+
+  createFeedbackForCandidate(candidate, target, cx) {
+    const args = buildDirectFeedbackCreateArgs(candidate, target);
+    if (this.closed || checking() || this.busyAction || !args) return;
+    this.busyAction = `feedback:create:${candidate.fingerprint}`;
+    this.actionNotice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const res = await exec("cockpit-tick", args, {
+          timeout: ACTION_TIMEOUT_MS,
+        });
+        if (res.code !== 0) {
+          this.setActionError("feedback", res);
+          return;
+        }
+        await this.dismissMergedFeedbackDuplicates(candidate);
+        const receipt = parseFeedbackCreateOutput(res.stdout);
+        if (receipt) {
+          this.lastCreatedFeedback = {
+            issueUrl: receipt.issueUrl,
+            targetRepo: receipt.targetRepo,
+            title: receipt.title,
+          };
+        }
+      } catch (err) {
+        this.setActionError("feedback", { error: err });
+      } finally {
+        this.busyAction = null;
+        await this.readStateOnce();
+        if (!this.closed) cx.notify();
+      }
+    });
+  }
+
+  async dismissMergedFeedbackDuplicates(candidate) {
+    const extras = (candidate?.mergedFingerprints ?? []).filter(
+      (fp) => fp && fp !== candidate.fingerprint,
+    );
+    for (const fp of extras) {
+      const dismissArgs = buildFeedbackDismissArgs({
+        ...candidate,
+        fingerprint: fp,
+      });
+      if (dismissArgs) {
+        await exec("cockpit-tick", dismissArgs, {
+          timeout: ACTION_TIMEOUT_MS,
+        }).catch(() => null);
+      }
+    }
   }
 
   setFeedbackTarget(targetId, cx) {
@@ -1123,6 +1247,9 @@ export default class Cockpit extends View {
     if (this.feedbackDraft?.fingerprint === candidate.fingerprint) {
       this.feedbackDraft = null;
     }
+    if (this.feedbackTargetPicker?.fingerprint === candidate.fingerprint) {
+      this.feedbackTargetPicker = null;
+    }
     cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -1131,6 +1258,8 @@ export default class Cockpit extends View {
         });
         if (res.code !== 0) {
           this.setActionError("feedback", res);
+        } else {
+          await this.dismissMergedFeedbackDuplicates(candidate);
         }
       } catch (err) {
         this.setActionError("feedback", { error: err });
@@ -2285,6 +2414,11 @@ export default class Cockpit extends View {
       }
       return;
     }
+    if (this.feedbackTargetPicker && key === "escape") {
+      this.cancelFeedbackTargetPicker(cx);
+      cx.stop_propagation();
+      return;
+    }
     if (this.replyingFp || this.productConfirm || this.feedbackDraft) return;
     if (key === "right" || key === "l") {
       this.stepTab(1, cx);
@@ -2566,8 +2700,12 @@ export default class Cockpit extends View {
         this.dismissPruneFailure(item, nextCx),
       openFeedbackForIntervention: (item, nextCx) =>
         this.openFeedbackForIntervention(item, nextCx),
-      openFeedbackForCandidate: (candidate, nextCx) =>
-        this.openFeedbackForCandidate(candidate, nextCx),
+      noteFeedbackCandidate: (candidate, nextCx) =>
+        this.noteFeedbackCandidate(candidate, nextCx),
+      chooseFeedbackTargetAndNote: (candidate, targetRepo, nextCx) =>
+        this.chooseFeedbackTargetAndNote(candidate, targetRepo, nextCx),
+      cancelFeedbackTargetPicker: (nextCx) =>
+        this.cancelFeedbackTargetPicker(nextCx),
       setFeedbackTarget: (targetId, nextCx) =>
         this.setFeedbackTarget(targetId, nextCx),
       cancelFeedback: (nextCx) => this.cancelFeedback(nextCx),
@@ -2788,6 +2926,7 @@ export default class Cockpit extends View {
       replyingFp: this.replyingFp,
       productConfirm: this.productConfirm,
       feedbackDraft: this.feedbackDraft,
+      feedbackTargetPicker: this.feedbackTargetPicker,
       lastCreatedFeedback: this.lastCreatedFeedback,
       feedbackTitleInput: this.feedbackTitleInput,
       feedbackNoteInput: this.feedbackNoteInput,

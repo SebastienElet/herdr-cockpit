@@ -1,12 +1,12 @@
+import { type PruneScheduler, createPruneScheduler } from "./watch-prune.ts";
 import { EXIT } from "../contracts.ts";
 import type { Io } from "../tool.ts";
-import type { PruneScheduler } from "./watch-prune.ts";
 import type { Sources } from "./types.ts";
 import { autoDispatch } from "./auto-dispatch.ts";
+import { autoFeedback } from "./auto-feedback.ts";
 import { autoMerge } from "./auto-merge.ts";
 import { autoSyncInstalledLayout } from "../install/auto-sync.ts";
 import { corePidAlive } from "./core-socket.ts";
-import { createPruneScheduler } from "./watch-prune.ts";
 import { runOnce } from "./once.ts";
 
 const DEFAULT_INTERVAL_MS = 60_000;
@@ -52,6 +52,7 @@ async function runWatchCycle(
   await runOnce({ json: false, readOnly: false }, sources, io);
   await autoDispatch(sources, io);
   const merged = await autoMerge(sources, io);
+  await autoFeedback(io);
   if (merged > 0) {
     await runOnce({ json: false, readOnly: false }, sources, io);
   }

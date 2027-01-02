@@ -13,7 +13,7 @@ import { resolvePaths } from "../paths.ts";
 const USAGE = `Usage: cockpit-config set <key> <json>
        cockpit-config unset <key>
        cockpit-config pin|unpin <work_id>
-Keys: paused, max_active, pinned_ids, repo.<owner/name>.{max_active,auto_tickets,auto_review,auto_rebase,auto_merge}
+Keys: paused, max_active, pinned_ids, feedback.mode, feedback.harness_repo, repo.<owner/name>.{max_active,auto_tickets,auto_review,auto_rebase,auto_merge}
 `;
 
 interface Context {

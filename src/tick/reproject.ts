@@ -142,6 +142,17 @@ function reprojectOverrides(
     pinned_ids: effective.pinned_ids,
     repos: repoCapacities,
   });
+  const feedback =
+    previous.feedback === undefined || effective.feedback === undefined
+      ? previous.feedback
+      : {
+          ...previous.feedback,
+          mode: effective.feedback.mode,
+          targets: {
+            cockpit_repo: effective.feedback.cockpit_repo,
+            harness_repo: effective.feedback.harness_repo,
+          },
+        };
   return {
     ...previous,
     capacity: {
@@ -149,6 +160,7 @@ function reprojectOverrides(
       max_active: effective.max_active,
       repos: Object.fromEntries(repoCapacities),
     },
+    ...(feedback === undefined ? {} : { feedback }),
     paused: effective.paused,
     queue,
   };

@@ -1,5 +1,7 @@
 import {
   DEFAULT_COCKPIT_FEEDBACK_REPO,
+  availableFeedbackTargetRepos,
+  buildDirectFeedbackCreateArgs,
   buildFeedbackCreateArgs,
   buildFeedbackDismissArgs,
   buildFeedbackViewModel,
@@ -7,7 +9,9 @@ import {
   createFeedbackDraftFromIntervention,
   feedbackTargetsForDraft,
   formatFeedbackAutoAttachedSummary,
+  formatFeedbackCandidateSentence,
   parseFeedbackCreateOutput,
+  resolveConfiguredFeedbackTarget,
   shortHarnessFingerprint,
 } from "../../mods/cockpit/feedback-model.js";
 import { describe, expect, test } from "bun:test";
@@ -131,6 +135,7 @@ describe("cockpit UI feedback model", () => {
       candidates: [],
       cockpit_version: null,
       harness_fingerprint: null,
+      mode: "manual",
       targets: {
         cockpit_repo: DEFAULT_COCKPIT_FEEDBACK_REPO,
         harness_repo: null,
@@ -353,5 +358,157 @@ describe("cockpit UI feedback model", () => {
         }),
       ),
     ).toBeNull();
+  });
+
+  test("deduplicates same-cause candidates, formats plain sentences with clickable link and zero technical IDs, and resolves configured vs unconfigured target", () => {
+    const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const state = makeState({
+      capacity: {
+        active: 0,
+        max_active: 3,
+        repos: {
+          "SebastienElet/dotfiles": {
+            active: 0,
+            auto_review: false,
+            auto_tickets: false,
+            forge: "github",
+            max_active: 1,
+            public: false,
+          },
+          "acme/legacy": {
+            active: 0,
+            auto_review: false,
+            auto_tickets: false,
+            forge: "bitbucket",
+            max_active: 1,
+            public: false,
+          },
+          "acme/webapp": {
+            active: 0,
+            auto_review: false,
+            auto_tickets: false,
+            forge: "github",
+            max_active: 1,
+            public: false,
+          },
+        },
+      },
+      feedback: {
+        candidates: [
+          {
+            cockpit_version: "0.4.0",
+            count: 1,
+            fingerprint: "aaaa1111aaaa1111aaaa1111",
+            harness_fingerprint: "sha256:fcf3950011223344",
+            last_observed_at: "2026-12-31T22:10:00Z",
+            motif: "post_pr_fix_cycle",
+            reason: "1 post-PR fix cycle(s) on #1131",
+            repo: "SebastienElet/dotfiles",
+            run_id: "run113101",
+            sha,
+            suggested_target: "harness",
+            title: "Post-PR fix cycle on #1131 (dotfiles)",
+            url: "https://github.com/SebastienElet/dotfiles/pull/1131",
+            work_id: "github:SebastienElet/dotfiles/pull/1131",
+          },
+          {
+            cockpit_version: "0.4.0",
+            count: 1,
+            fingerprint: "aaaa1111aaaa1111aaaa1112",
+            harness_fingerprint: "sha256:fcf3950011223344",
+            last_observed_at: "2026-12-31T22:20:00Z",
+            motif: "post_pr_fix_cycle",
+            reason: "1 post-PR fix cycle(s) on #1131",
+            repo: "SebastienElet/dotfiles",
+            run_id: "run113102",
+            sha,
+            suggested_target: "harness",
+            title: "Post-PR fix cycle on #1131 (dotfiles)",
+            url: "https://github.com/SebastienElet/dotfiles/pull/1131",
+            work_id: "github:SebastienElet/dotfiles/pull/1131",
+          },
+          {
+            cockpit_version: "0.4.0",
+            count: 1,
+            fingerprint: "aaaa1111aaaa1111aaaa1113",
+            harness_fingerprint: "sha256:fcf3950011223344",
+            last_observed_at: "2026-12-31T22:25:00Z",
+            motif: "post_pr_fix_cycle",
+            reason: "1 post-PR fix cycle(s) on #1131",
+            repo: "SebastienElet/dotfiles",
+            run_id: "run113103",
+            sha,
+            suggested_target: "harness",
+            title: "Post-PR fix cycle on #1131 (dotfiles)",
+            url: "https://github.com/SebastienElet/dotfiles/pull/1131",
+            work_id: "github:SebastienElet/dotfiles/pull/1131",
+          },
+        ],
+        cockpit_version: "0.4.0",
+        harness_fingerprint: "sha256:fcf3950011223344",
+        mode: "manual",
+        targets: {
+          cockpit_repo: "SebastienElet/herdr-cockpit",
+          harness_repo: null,
+        },
+      },
+    });
+
+    const feedback = buildFeedbackViewModel(state);
+    const [deduped] = feedback.candidates;
+    const frSentence = formatFeedbackCandidateSentence(deduped, state, "fr");
+    const enSentence = formatFeedbackCandidateSentence(deduped, state, "en");
+    expect({
+      candidatesCount: feedback.candidates.length,
+      count: deduped?.count,
+      enFull: enSentence.fullText,
+      frFull: frSentence.fullText,
+      linkLabel: frSentence.linkLabel,
+      linkUrl: frSentence.linkUrl,
+      mode: feedback.mode,
+    }).toEqual({
+      candidatesCount: 1,
+      count: 3,
+      enFull:
+        "After PR dotfiles#1131, the agent had to rerun CI fixes 3 times.",
+      frFull:
+        "Après la PR dotfiles#1131, l’agent a dû relancer des corrections de CI 3 fois.",
+      linkLabel: "dotfiles#1131",
+      linkUrl: "https://github.com/SebastienElet/dotfiles/pull/1131",
+      mode: "manual",
+    });
+    expect([
+      frSentence.fullText.includes("fcf395"),
+      frSentence.fullText.includes("run113103"),
+      frSentence.fullText.includes(sha),
+    ]).toEqual([false, false, false]);
+
+    expect(resolveConfiguredFeedbackTarget(deduped, feedback)).toBeNull();
+    expect(availableFeedbackTargetRepos(deduped, feedback, state)).toEqual([
+      "SebastienElet/dotfiles",
+      "acme/webapp",
+      "SebastienElet/herdr-cockpit",
+    ]);
+
+    const configuredFeedback = {
+      ...feedback,
+      targets: { ...feedback.targets, harness_repo: "SebastienElet/dotfiles" },
+    };
+    expect(
+      resolveConfiguredFeedbackTarget(deduped, configuredFeedback),
+    ).toEqual({
+      repo: "SebastienElet/dotfiles",
+      target: "harness",
+    });
+
+    const args = buildDirectFeedbackCreateArgs(deduped, "harness") ?? [];
+    expect([
+      args.includes("--sha"),
+      args.includes(sha),
+      args.includes("--url"),
+      args.includes("https://github.com/SebastienElet/dotfiles/pull/1131"),
+      args.includes("--count"),
+      args.includes("3"),
+    ]).toEqual([true, true, true, true, true, true]);
   });
 });

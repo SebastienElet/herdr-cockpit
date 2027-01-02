@@ -554,6 +554,7 @@ function makeUi(overrides: ReadonlyDict = {}): ReadonlyDict {
     expandedDecisions: new Set<string>(),
     feedbackDraft: null,
     feedbackNoteInput: makeFakeInputState(),
+    feedbackTargetPicker: null,
     feedbackTitleDraft: "",
     feedbackTitleInput: makeFakeInputState(),
     foldedSections: new Set(DEFAULT_FOLDED_SECTIONS),
@@ -585,9 +586,11 @@ interface RecordedCalls {
   readonly submitSavedDraft: readonly (readonly [unknown, string, boolean])[];
   readonly submitReplyOption: readonly (readonly [unknown, unknown, boolean])[];
   readonly openFolder: string[];
+  readonly openUrl: string[];
   readonly dismissPruneFailure: unknown[];
   readonly openFeedbackForIntervention: unknown[];
-  readonly openFeedbackForCandidate: unknown[];
+  readonly noteFeedbackCandidate: unknown[];
+  readonly chooseFeedbackTargetAndNote: readonly (readonly [unknown, string])[];
   readonly dismissFeedbackCandidate: unknown[];
   readonly triageIssue: readonly (readonly [string, unknown])[];
   readonly toggleSection: string[];
@@ -608,9 +611,11 @@ function makeHandlers(): {
   const submitSavedDraft: (readonly [unknown, string, boolean])[] = [];
   const submitReplyOption: (readonly [unknown, unknown, boolean])[] = [];
   const openFolder: string[] = [];
+  const openUrl: string[] = [];
   const dismissPruneFailure: unknown[] = [];
   const openFeedbackForIntervention: unknown[] = [];
-  const openFeedbackForCandidate: unknown[] = [];
+  const noteFeedbackCandidate: unknown[] = [];
+  const chooseFeedbackTargetAndNote: (readonly [unknown, string])[] = [];
   const dismissFeedbackCandidate: unknown[] = [];
   const triageIssue: (readonly [string, unknown])[] = [];
   const toggleSection: string[] = [];
@@ -619,14 +624,16 @@ function makeHandlers(): {
 
   return {
     calls: {
+      chooseFeedbackTargetAndNote,
       closeRun,
       dismissFeedbackCandidate,
       dismissPruneFailure,
-      openFeedbackForCandidate,
+      noteFeedbackCandidate,
       openFeedbackForIntervention,
       openFolder,
       openProductConfirm,
       openReply,
+      openUrl,
       selectProductOption,
       submitProductDecision,
       submitReply,
@@ -639,8 +646,12 @@ function makeHandlers(): {
     },
     handlers: {
       cancelFeedback: noop,
+      cancelFeedbackTargetPicker: noop,
       cancelProductConfirm: noop,
       cancelReply: noop,
+      chooseFeedbackTargetAndNote: (candidate: unknown, repo: string): void => {
+        chooseFeedbackTargetAndNote.push([candidate, repo]);
+      },
       clearLastCreatedFeedback: noop,
       closeRun: (...args: readonly unknown[]): void => {
         const [terminalId, fp, , state = "abandoned"] = args;
@@ -654,8 +665,8 @@ function makeHandlers(): {
       },
       focusTerminal: noop,
       interruptTerminal: noop,
-      openFeedbackForCandidate: (candidate: unknown): void => {
-        openFeedbackForCandidate.push(candidate);
+      noteFeedbackCandidate: (candidate: unknown): void => {
+        noteFeedbackCandidate.push(candidate);
       },
       openFeedbackForIntervention: (item: unknown): void => {
         openFeedbackForIntervention.push(item);
@@ -674,7 +685,9 @@ function makeHandlers(): {
         const [fp, , prefill] = args;
         openReply.push([String(fp), prefill]);
       },
-      openUrl: noop,
+      openUrl: (url: string): void => {
+        openUrl.push(url);
+      },
       peekTerminal: noop,
       runArbitrate: noop,
       selectProductOption: (item: unknown, optionKey: string): void => {
@@ -1205,9 +1218,21 @@ describe("cockpit 'For you' / 'À toi' tab (#81, absorbing #69)", () => {
       "close",
     ]);
 
-    findById(expandedTree, "fb-open-fb-cand-1")?.onClick?.({}, makeFakeCx());
-    findById(expandedTree, "fb-dismiss-fb-cand-1")?.onClick?.({}, makeFakeCx());
-    expect(calls.openFeedbackForCandidate).toHaveLength(1);
+    findById(expandedTree, "fb-note-fb-cand-1")?.onClick?.({}, makeFakeCx());
+    expect(findById(expandedTree, "fb-dismiss-fb-cand-1")).toBeNull();
+    expect(calls.noteFeedbackCandidate).toHaveLength(1);
+
+    const hoveredTree = renderYoursTab(
+      TEST_THEME,
+      vm,
+      makeUi({
+        foldedSections: new Set<string>(),
+        hoveredRow: "fb-cand-fb-cand-1",
+        locale: "en",
+      }),
+      handlers,
+    );
+    findById(hoveredTree, "fb-dismiss-fb-cand-1")?.onClick?.({}, makeFakeCx());
     expect(calls.dismissFeedbackCandidate).toHaveLength(1);
 
     findById(expandedTree, "yours-hdr-triage")?.onClick?.({}, makeFakeCx());
@@ -1217,5 +1242,102 @@ describe("cockpit 'For you' / 'À toi' tab (#81, absorbing #69)", () => {
       YOURS_FEEDBACK_SECTION_ID,
     ]);
     assertSoberPalette(expandedTree);
+  });
+
+  test("renders readable deduplicated French feedback row with clickable link, hover-only Ignorer, zero technical IDs, and one-time target picker (#122)", () => {
+    const commitSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const state = makeV21State({
+      capacity: {
+        active: 0,
+        max_active: 3,
+        repos: {
+          "SebastienElet/dotfiles": {
+            active: 0,
+            auto_review: false,
+            auto_tickets: false,
+            forge: "github",
+            max_active: 1,
+            public: false,
+          },
+        },
+      },
+      feedback: {
+        candidates: [
+          {
+            cockpit_version: "0.4.0",
+            count: 3,
+            fingerprint: "cand1131",
+            harness_fingerprint: "sha256:fcf395999999",
+            last_observed_at: "2026-12-31T22:25:00Z",
+            motif: "post_pr_fix_cycle",
+            reason: "3 post-PR fix cycle(s) on #1131",
+            repo: "SebastienElet/dotfiles",
+            run_id: "fixrun11319",
+            sha: commitSha,
+            suggested_target: "harness",
+            title: "Post-PR fix cycle on #1131 (dotfiles)",
+            url: "https://github.com/SebastienElet/dotfiles/pull/1131",
+            work_id: "github:SebastienElet/dotfiles/pull/1131",
+          },
+        ],
+        cockpit_version: "0.4.0",
+        harness_fingerprint: "sha256:fcf395999999",
+        mode: "manual",
+        targets: {
+          cockpit_repo: "SebastienElet/herdr-cockpit",
+          harness_repo: null,
+        },
+      },
+    });
+    const vm = buildViewModel(state, [], NOW_MS, {}, "fr");
+    const { calls, handlers } = makeHandlers();
+    const tree = renderYoursTab(
+      TEST_THEME,
+      vm,
+      makeUi({ foldedSections: new Set<string>(), locale: "fr" }),
+      handlers,
+    );
+
+    const feedbackSec = findById(tree, "yours-sec-feedback");
+    const sectionText = collectText(feedbackSec);
+    expect([
+      sectionText.includes("dotfiles#1131"),
+      sectionText.includes("3 fois"),
+      sectionText.includes("Noter"),
+      sectionText.includes("fcf395"),
+      sectionText.includes("fixrun11319"),
+      sectionText.includes(commitSha),
+      sectionText.includes("0.4.0"),
+      sectionText.includes("Post-PR"),
+      sectionText.includes("Automatique"),
+    ]).toEqual([true, true, true, false, false, false, false, false, false]);
+    expect(findById(tree, "settings-feedback-mode")).toBeNull();
+    expect(findById(tree, "fb-dismiss-cand1131")).toBeNull();
+
+    findById(tree, "fb-link-cand1131")?.onClick?.({}, makeFakeCx());
+    expect(calls.openUrl).toEqual([
+      "https://github.com/SebastienElet/dotfiles/pull/1131",
+    ]);
+
+    const pickerTree = renderYoursTab(
+      TEST_THEME,
+      vm,
+      makeUi({
+        feedbackTargetPicker: { fingerprint: "cand1131" },
+        foldedSections: new Set<string>(),
+        locale: "fr",
+      }),
+      handlers,
+    );
+    expect(findById(pickerTree, "fb-target-picker-cand1131")).not.toBeNull();
+    expect(findById(pickerTree, "fb-form-cand1131")).toBeNull();
+    findById(pickerTree, "fb-pick-target-SebastienElet/dotfiles")?.onClick?.(
+      {},
+      makeFakeCx(),
+    );
+    expect(calls.chooseFeedbackTargetAndNote[0]?.[1]).toBe(
+      "SebastienElet/dotfiles",
+    );
+    assertSoberPalette(pickerTree);
   });
 });

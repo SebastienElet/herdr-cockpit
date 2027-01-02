@@ -17,11 +17,12 @@ import type {
   StateFeedbackCandidate,
   StateIntervention,
 } from "./types.ts";
-import type { Repo, Timestamp, WorkId } from "../contracts.ts";
+import type { Repo, Sha, Timestamp, WorkId } from "../contracts.ts";
 import { MAX_FEEDBACK_REASON_LENGTH } from "./schema-feedback.ts";
 import type { PruneFailureRow } from "../wt/prune-store.ts";
 import { basename } from "node:path";
 import { hashFingerprint } from "./prune-interventions.ts";
+import { isSuppressedByRecord } from "./feedback-target.ts";
 
 interface AnomalySample {
   readonly dedupKey: string;
@@ -31,6 +32,7 @@ interface AnomalySample {
   readonly reason: string;
   readonly repo: Repo | null;
   readonly runId: string | null;
+  readonly sha: Sha | null;
   readonly workId: WorkId | null;
 }
 
@@ -38,18 +40,16 @@ interface SharedFeedbackContext {
   readonly cockpitVersion: string;
   readonly cutoffMs: number;
   readonly harnessFingerprint: string | null;
+  readonly nowMs: number;
   readonly records: ReadonlyMap<string, FeedbackRecordRow>;
+  readonly resolveUrl: (
+    work: WorkId | null,
+    repo: Repo | null,
+  ) => string | null;
 }
 
 function suggestedTargetFor(motif: FeedbackMotif): FeedbackSuggestedTarget {
   return COCKPIT_MOTIFS.has(motif) ? "cockpit" : "harness";
-}
-
-function isNewerThanRecord(
-  record: FeedbackRecordRow | undefined,
-  observedAt: Timestamp,
-): boolean {
-  return record === undefined || observedAt > record.recorded_at;
 }
 
 function buildPruneCandidate(
@@ -64,7 +64,8 @@ function buildPruneCandidate(
     failure.canonical_path,
     cleanReason,
   ]);
-  if (!isNewerThanRecord(context.records.get(fingerprint), failure.failed_at)) {
+  const record = context.records.get(fingerprint);
+  if (isSuppressedByRecord(record, failure.failed_at, context.nowMs)) {
     return null;
   }
   const parsedWork = parseOptionalWorkId(failure.work_key);
@@ -72,6 +73,7 @@ function buildPruneCandidate(
     parsedWork,
     basename(failure.canonical_path) || failure.canonical_path,
   );
+  const url = context.resolveUrl(parsedWork, failure.repo);
   return {
     cockpit_version: context.cockpitVersion,
     count: 1,
@@ -87,17 +89,13 @@ function buildPruneCandidate(
       `prune_failed on ${label} (v${context.cockpitVersion})`,
       MAX_TITLE_LENGTH,
     ),
+    ...(url === null ? {} : { url }),
     work_id: parsedWork,
   };
 }
 
 function asRunAnomalyMotif(code: string | undefined): FeedbackMotif | null {
-  for (const motif of RUN_ANOMALY_CODES) {
-    if (motif === code) {
-      return motif;
-    }
-  }
-  return null;
+  return [...RUN_ANOMALY_CODES].find((motif) => motif === code) ?? null;
 }
 
 function findMatchingRun(
@@ -133,6 +131,7 @@ function sampleFromIntervention(
     reason: truncateText(item.body || item.title, MAX_FEEDBACK_REASON_LENGTH),
     repo: matchedRun?.repo ?? item.repo,
     runId: matchedRun?.run_id ?? null,
+    sha: matchedRun?.sha ?? null,
     workId: matchedRun?.work_id ?? null,
   };
 }
@@ -167,6 +166,7 @@ function sampleFromRun(
         : `Run ${run.run_id} launch state is uncertain`,
     repo: run.repo,
     runId: run.run_id,
+    sha: run.sha,
     workId: run.work_id,
   };
 }
@@ -207,10 +207,11 @@ function collectRunAnomalySamples(
 function dedupFreshSamples(
   list: readonly AnomalySample[],
   record: FeedbackRecordRow | undefined,
+  nowMs: number,
 ): AnomalySample[] {
   const distinct = new Map<string, AnomalySample>();
   for (const sample of list) {
-    if (isNewerThanRecord(record, sample.observedAt)) {
+    if (!isSuppressedByRecord(record, sample.observedAt, nowMs)) {
       const prev = distinct.get(sample.dedupKey);
       if (prev === undefined || sample.observedAt > prev.observedAt) {
         distinct.set(sample.dedupKey, sample);
@@ -222,13 +223,20 @@ function dedupFreshSamples(
   );
 }
 
+interface AggregateOptions {
+  readonly cockpitVersion: string;
+  readonly minCount: number;
+  readonly nowMs: number;
+  readonly records: ReadonlyMap<string, FeedbackRecordRow>;
+  readonly resolveUrl: (
+    work: WorkId | null,
+    repo: Repo | null,
+  ) => string | null;
+}
+
 function summarizeGroup(
   list: readonly AnomalySample[],
-  options: Readonly<{
-    cockpitVersion: string;
-    minCount: number;
-    records: ReadonlyMap<string, FeedbackRecordRow>;
-  }>,
+  options: AggregateOptions,
 ): StateFeedbackCandidate | null {
   const [first] = list;
   if (first === undefined) {
@@ -239,12 +247,17 @@ function summarizeGroup(
     first.motif,
     first.repo ?? "global",
   ]);
-  const items = dedupFreshSamples(list, options.records.get(fingerprint));
+  const items = dedupFreshSamples(
+    list,
+    options.records.get(fingerprint),
+    options.nowMs,
+  );
   const [latest] = items;
   if (latest === undefined || items.length < options.minCount) {
     return null;
   }
   const suffix = latest.repo === null ? "" : ` (${shortRepoName(latest.repo)})`;
+  const url = options.resolveUrl(latest.workId, latest.repo);
   return {
     cockpit_version: options.cockpitVersion,
     count: items.length,
@@ -255,29 +268,25 @@ function summarizeGroup(
     reason: latest.reason,
     repo: latest.repo,
     run_id: latest.runId,
+    ...(latest.sha === null ? {} : { sha: latest.sha }),
     suggested_target: suggestedTargetFor(latest.motif),
     title: truncateText(
       `${MOTIF_LABELS[latest.motif]}${suffix}`,
       MAX_TITLE_LENGTH,
     ),
+    ...(url === null ? {} : { url }),
     work_id: latest.workId,
   };
 }
 
 function aggregateSamples(
   samples: readonly AnomalySample[],
-  options: Readonly<{
-    cockpitVersion: string;
-    minCount: number;
-    records: ReadonlyMap<string, FeedbackRecordRow>;
-  }>,
+  options: AggregateOptions,
 ): StateFeedbackCandidate[] {
   const groups = new Map<string, AnomalySample[]>();
   for (const sample of samples) {
     const key = `${sample.motif}|${sample.repo ?? "global"}`;
-    const list = groups.get(key) ?? [];
-    list.push(sample);
-    groups.set(key, list);
+    groups.set(key, [...(groups.get(key) ?? []), sample]);
   }
   return [...groups.values()]
     .map((list) => summarizeGroup(list, options))
@@ -285,9 +294,4 @@ function aggregateSamples(
 }
 
 export type { AnomalySample, SharedFeedbackContext };
-export {
-  aggregateSamples,
-  buildPruneCandidate,
-  collectRunAnomalySamples,
-  isNewerThanRecord,
-};
+export { aggregateSamples, buildPruneCandidate, collectRunAnomalySamples };

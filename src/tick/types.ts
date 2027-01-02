@@ -12,6 +12,7 @@ import type {
   activityReasonCodeSchema,
   activityWorkKindSchema,
   arbitratorStatusSchema,
+  feedbackModeSchema,
   feedbackMotifSchema,
   feedbackSuggestedTargetSchema,
   feedbackTargetSchema,
@@ -84,6 +85,7 @@ type StateProductInfo = z.infer<typeof stateProductInfoSchema>;
 type StateAgentOption = z.infer<typeof stateAgentOptionSchema>;
 type StatePruneFailureInfo = z.infer<typeof statePruneFailureInfoSchema>;
 type StateIntervention = z.infer<typeof stateInterventionSchema>;
+type FeedbackMode = z.infer<typeof feedbackModeSchema>;
 type FeedbackTarget = z.infer<typeof feedbackTargetSchema>;
 type FeedbackSuggestedTarget = z.infer<typeof feedbackSuggestedTargetSchema>;
 type FeedbackMotif = z.infer<typeof feedbackMotifSchema>;
@@ -142,6 +144,7 @@ export type {
   ActivityWorkKind,
   ArbitratorStatus,
   ClosedTicketPullRequest,
+  FeedbackMode,
   FeedbackMotif,
   FeedbackRecordRow,
   FeedbackSuggestedTarget,

@@ -68,6 +68,7 @@ describe("config.toml", () => {
     expect(defaults.config.feedback).toEqual({
       cockpit_repo: parseRepo("SebastienElet/herdr-cockpit") ?? fail(),
       harness_repo: null,
+      mode: "manual",
     });
 
     const configured = parseConfig(
@@ -75,6 +76,7 @@ describe("config.toml", () => {
 [feedback]
 cockpit_repo = "acme/cockpit"
 harness_repo = "acme/dotfiles"
+mode = "auto"
 `,
     );
     if (!configured.ok) {
@@ -83,6 +85,7 @@ harness_repo = "acme/dotfiles"
     expect(configured.config.feedback).toEqual({
       cockpit_repo: parseRepo("acme/cockpit") ?? fail(),
       harness_repo: parseRepo("acme/dotfiles") ?? fail(),
+      mode: "auto",
     });
 
     expect(
@@ -91,6 +94,9 @@ harness_repo = "acme/dotfiles"
     expect(
       parseConfig(`${REPO}\n[feedback]\nharness_repo = "bad/repo/extra"\n`).ok,
     ).toBe(false);
+    expect(parseConfig(`${REPO}\n[feedback]\nmode = "always"\n`).ok).toBe(
+      false,
+    );
     expect(parseConfig(`${REPO}\n[feedback]\nunknown = "acme/x"\n`).ok).toBe(
       false,
     );
