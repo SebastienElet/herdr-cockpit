@@ -104,6 +104,7 @@ import {
   createNavigationState,
   isCockpitPanelVisible,
   isSharedRefreshingActive,
+  isStandaloneMode,
   isTabsMode,
   openSecondaryView,
   readSharedNav,
@@ -131,7 +132,11 @@ import {
 } from "./quick-launch-model.js";
 import { launchItemMeta } from "./launch-model.js";
 import { renderActivityView } from "./views-activity.js";
-import { renderFooter, renderTabButtons } from "./views-chrome.js";
+import {
+  renderFooter,
+  renderStandaloneTabBar,
+  renderTabButtons,
+} from "./views-chrome.js";
 import { renderLaunchTab } from "./views-launch.js";
 import { renderQuickLaunchView } from "./views-quick-launch.js";
 import { renderSettingsView } from "./views-settings.js";
@@ -167,7 +172,7 @@ export default class Cockpit extends View {
     this.sidebarMode = isSidebarMode(modProps);
     this.quickLaunchMode = isQuickLaunchMode(modProps);
     this.tabsMode = isTabsMode(modProps);
-    this.isOverlay = Boolean(modProps?.overlay);
+    this.standaloneMode = isStandaloneMode(modProps);
     this.locale = this.sidebarMode
       ? resolveSpacesLocale(this.explicitLocale)
       : (this.explicitLocale ?? detectRuntimeLocale());
@@ -218,7 +223,7 @@ export default class Cockpit extends View {
     const hasExplicitTab =
       typeof modProps?.tab === "string" && modProps.tab.length > 0;
     const initialSharedNav =
-      isMainCockpit && !this.isOverlay && !hasExplicitTab
+      isMainCockpit && !this.standaloneMode && !hasExplicitTab
         ? readSharedNav(shared(SHARED_NAV_KEY), TABS, SECONDARY_VIEW_RENDERERS)
         : null;
     this.nav = initialSharedNav ?? createNavigationState(modProps?.tab, TABS);
@@ -2431,7 +2436,7 @@ export default class Cockpit extends View {
   }
 
   publishSharedNav(nav) {
-    if (this.isOverlay || typeof setShared !== "function") return;
+    if (this.standaloneMode || typeof setShared !== "function") return;
     const next = {
       activeTab: nav.activeTab,
       secondaryView: nav.secondaryView ?? null,
@@ -2441,7 +2446,7 @@ export default class Cockpit extends View {
   }
 
   syncNavFromShared() {
-    if (this.isOverlay) return;
+    if (this.standaloneMode) return;
     const sharedNav = readSharedNav(
       shared(SHARED_NAV_KEY),
       TABS,
@@ -2602,6 +2607,24 @@ export default class Cockpit extends View {
       this.triggerReadOnlyRefresh(cx);
       cx.stop_propagation();
     }
+  }
+
+  renderStandaloneTabs(t, vm, compact) {
+    const model = buildTabButtonsModel({
+      currentNav: this.nav,
+      locale: this.locale,
+      panelVisible: true,
+      refreshing: false,
+      vm,
+    });
+    return renderStandaloneTabBar(
+      t,
+      model,
+      {
+        selectTab: (tabId, nextCx) => this.selectTab(tabId, nextCx),
+      },
+      compact,
+    );
   }
 
   renderFooter(t, vm, nowMs = Date.now()) {
@@ -3015,6 +3038,9 @@ export default class Cockpit extends View {
       replyDraft: this.replyInput.value(),
     };
 
+    const standaloneTabs = this.standaloneMode
+      ? this.renderStandaloneTabs(t, vm, compact)
+      : null;
     const footer = this.renderFooter(t, vm, nowMs);
     return v_flex()
       .id("cockpit-root")
@@ -3033,6 +3059,7 @@ export default class Cockpit extends View {
           nextCx.notify();
         }
       })
+      .when(Boolean(standaloneTabs), (root) => root.child(standaloneTabs))
       .child(
         v_flex()
           .id("cockpit-panel")

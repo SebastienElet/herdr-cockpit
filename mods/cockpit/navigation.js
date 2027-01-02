@@ -19,6 +19,10 @@ export function isTabsMode(modProps) {
   return modProps?.mode === "tabs";
 }
 
+export function isStandaloneMode(modProps) {
+  return Boolean(modProps?.overlay || modProps?.standalone);
+}
+
 export function findLayoutNode(node, id) {
   if (!node || typeof node !== "object") return null;
   if (node.id === id) return node;

@@ -8,6 +8,7 @@ import { msg } from "../../mods/cockpit/i18n.js";
 
 interface FakeNode {
   accessibilityLabel: string | null;
+  ariaSelected: boolean | null;
   bg: string | null;
   borderColor: string | null;
   children: unknown[];
@@ -110,6 +111,7 @@ function unwrapNode(value: unknown): ReadonlyFakeNode | null {
 function makeFakeNode(kind: string, initialText?: string): FakeNode {
   return {
     accessibilityLabel: null,
+    ariaSelected: null,
     bg: null,
     borderColor: null,
     children: initialText === undefined ? [] : [initialText],
@@ -165,6 +167,13 @@ function createFakeElement(kind: string, initialText?: string): unknown {
       },
     ],
     ["accessibility_label", stringField("accessibilityLabel")],
+    [
+      "aria_selected",
+      (value: unknown): unknown => {
+        node.ariaSelected = typeof value === "boolean" ? value : null;
+        return proxy;
+      },
+    ],
     ["bg", stringField("bg")],
     ["border_color", stringField("borderColor")],
     [
@@ -648,6 +657,100 @@ describe("cockpit native on-demand right panel (#119)", () => {
     expect(findById(tree, "footer-refresh-loader")).toBeNull();
   });
 
+  test("standalone overlay window renders a local tab bar and switches tabs without touching shared panel nav", () => {
+    resetHostState(true);
+    mockSharedStore.set("cockpit.nav", {
+      activeTab: "yours",
+      secondaryView: null,
+    });
+    const { cockpit: overlayCockpit, cx } = makeCockpit(
+      { locale: "fr", overlay: "overlay-cockpit-1" },
+      makeSampleWorkState(),
+    );
+
+    const initialTree = overlayCockpit.render(cx);
+    expect(findById(initialTree, "cockpit-tablist")).toMatchObject({
+      bg: TEST_THEME.chrome,
+      role: "tab_list",
+    });
+    expect(findById(initialTree, "cockpit-tab-btn-yours")).toMatchObject({
+      ariaSelected: true,
+      bg: TEST_THEME.selected,
+      height: 28,
+      role: "tab",
+      rounded: 7,
+      textColor: TEST_THEME.foreground,
+    });
+    expect(findById(initialTree, "cockpit-tab-btn-launch")).toMatchObject({
+      ariaSelected: false,
+      bg: null,
+      height: 28,
+      role: "tab",
+      rounded: 7,
+      textColor: TEST_THEME.muted,
+    });
+    expect(collectText(findById(initialTree, "cockpit-tablist"))).toContain(
+      "À toi 1 À lancer 1",
+    );
+    expect(findById(initialTree, "yours-tab")).not.toBeNull();
+    expect(findById(initialTree, "launch-tab")).toBeNull();
+
+    findById(initialTree, "cockpit-tab-btn-launch")?.onClick?.({}, cx);
+    const afterLaunchClick = overlayCockpit.render(cx);
+    expect(findById(afterLaunchClick, "launch-tab")).not.toBeNull();
+    expect(findById(afterLaunchClick, "yours-tab")).toBeNull();
+    expect(findById(afterLaunchClick, "cockpit-tab-btn-launch")).toMatchObject({
+      ariaSelected: true,
+      bg: TEST_THEME.selected,
+    });
+    expect(mockSharedStore.get("cockpit.nav")).toEqual({
+      activeTab: "yours",
+      secondaryView: null,
+    });
+    expect(mockRunCalls).toEqual([]);
+  });
+
+  test("standalone tab bar keeps window open on active click, exits secondary views, and isolates standalone tabs", () => {
+    resetHostState(true);
+    const state = makeSampleWorkState();
+    const { cockpit: overlayCockpit, cx } = makeCockpit(
+      { locale: "fr", overlay: "overlay-cockpit-1" },
+      state,
+    );
+
+    findById(overlayCockpit.render(cx), "cockpit-tab-btn-yours")?.onClick?.(
+      {},
+      cx,
+    );
+    expect(findById(overlayCockpit.render(cx), "yours-tab")).not.toBeNull();
+    expect(mockRunCalls).toEqual([]);
+
+    overlayCockpit.openSecondaryView("history", cx);
+    const historyTree = overlayCockpit.render(cx);
+    expect(findById(historyTree, "cockpit-tab-btn-yours")?.ariaSelected).toBe(
+      false,
+    );
+    expect(findById(historyTree, "cockpit-tab-btn-launch")?.ariaSelected).toBe(
+      false,
+    );
+    findById(historyTree, "cockpit-tab-btn-launch")?.onClick?.({}, cx);
+    expect(findById(overlayCockpit.render(cx), "launch-tab")).not.toBeNull();
+
+    const { cockpit: tabCockpit } = makeCockpit(
+      { locale: "fr", standalone: true },
+      state,
+    );
+    const tabTree = tabCockpit.render(cx);
+    expect(findById(tabTree, "cockpit-tablist")).not.toBeNull();
+    findById(tabTree, "cockpit-tab-btn-launch")?.onClick?.({}, cx);
+    mockSharedStore.set("cockpit.nav", {
+      activeTab: "yours",
+      secondaryView: null,
+    });
+    expect(findById(tabCockpit.render(cx), "launch-tab")).not.toBeNull();
+    expect(mockRunCalls).toEqual([]);
+  });
+
   test("tab bar buttons match native sheet-tabs style and open panel on click", () => {
     resetHostState(true);
     const state = makeSampleWorkState();
@@ -822,6 +925,15 @@ describe("cockpit native on-demand right panel (#119)", () => {
       group: "Cockpit",
       title: "Cockpit: Toggle panel",
       words: "panel panneau sidebar",
+    });
+
+    const openTab = manifest.palette.find(
+      (entry) => entry.title === "Cockpit: Open in new tab",
+    );
+    expect(openTab?.args).toEqual({
+      mod: "cockpit",
+      name: "Cockpit",
+      props: { standalone: true },
     });
 
     const historyIcon = SOURCE_ICONS.history ?? "";

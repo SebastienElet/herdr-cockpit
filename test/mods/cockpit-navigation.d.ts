@@ -98,6 +98,8 @@ declare module "*/mods/cockpit/navigation.js" {
 
   function isTabsMode(modProps: unknown): boolean;
 
+  function isStandaloneMode(modProps: unknown): boolean;
+
   function findLayoutNode(
     node: unknown,
     id: string,
@@ -212,6 +214,7 @@ declare module "*/mods/cockpit/navigation.js" {
     isCockpitPanelVisible,
     isSecondaryViewRegistered,
     isSharedRefreshingActive,
+    isStandaloneMode,
     isTabsMode,
     openSecondaryView,
     readSharedNav,

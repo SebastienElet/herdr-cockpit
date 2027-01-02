@@ -26,6 +26,39 @@ function renderRefreshLoader(t, id, tooltip) {
     .tooltip(tooltip);
 }
 
+function renderTabButton(t, tab, onPress, isTab = false) {
+  return h_flex()
+    .id(`cockpit-tab-btn-${tab.id}`)
+    .role(isTab ? "tab" : "button")
+    .when(isTab, (el) => el.aria_selected(tab.active))
+    .h(28)
+    .px(9)
+    .gap(6)
+    .flex_none()
+    .items_center()
+    .rounded(7)
+    .cursor_pointer()
+    .accessibility_label(
+      tab.count > 0 ? `${tab.label} ${tab.count}` : tab.label,
+    )
+    .text_size(12.5)
+    .when(tab.active, (el) => el.bg(t.selected))
+    .text_color(tab.active ? t.foreground : t.muted)
+    .hover((s) => s.bg(t.hover))
+    .on_mouse_down("left", stopPropagation)
+    .on_click((_e, cx) => onPress(tab.id, cx))
+    .child(div().child(tab.label))
+    .when(tab.count > 0, (el) =>
+      el.child(
+        div()
+          .id(`cockpit-tab-count-${tab.id}`)
+          .text_size(11.5)
+          .text_color(tab.active ? t.muted : t.dim)
+          .child(String(tab.count)),
+      ),
+    );
+}
+
 export function renderTabButtons(t, model, handlers) {
   return h_flex()
     .id("cockpit-tab-buttons-row")
@@ -59,37 +92,29 @@ export function renderTabButtons(t, model, handlers) {
         )
         .children(
           model.buttons.map((tab) =>
-            h_flex()
-              .id(`cockpit-tab-btn-${tab.id}`)
-              .role("button")
-              .h(28)
-              .px(9)
-              .gap(6)
-              .flex_none()
-              .items_center()
-              .rounded(7)
-              .cursor_pointer()
-              .accessibility_label(
-                tab.count > 0 ? `${tab.label} ${tab.count}` : tab.label,
-              )
-              .text_size(12.5)
-              .when(tab.active, (el) => el.bg(t.selected))
-              .text_color(tab.active ? t.foreground : t.muted)
-              .hover((s) => s.bg(t.hover))
-              .on_mouse_down("left", stopPropagation)
-              .on_click((_e, cx) => handlers.toggleTab(tab.id, cx))
-              .child(div().child(tab.label))
-              .when(tab.count > 0, (el) =>
-                el.child(
-                  div()
-                    .id(`cockpit-tab-count-${tab.id}`)
-                    .text_size(11.5)
-                    .text_color(tab.active ? t.muted : t.dim)
-                    .child(String(tab.count)),
-                ),
-              ),
+            renderTabButton(t, tab, handlers.toggleTab),
           ),
         ),
+    );
+}
+
+export function renderStandaloneTabBar(t, model, handlers, compact = false) {
+  return h_flex()
+    .id("cockpit-tablist")
+    .role("tab_list")
+    .w_full()
+    .flex_none()
+    .items_center()
+    .gap(4)
+    .px(compact ? 8 : 12)
+    .py(6)
+    .bg(t.chrome)
+    .border_b_1()
+    .border_color(t.border)
+    .children(
+      model.buttons.map((tab) =>
+        renderTabButton(t, tab, handlers.selectTab, true),
+      ),
     );
 }
 
