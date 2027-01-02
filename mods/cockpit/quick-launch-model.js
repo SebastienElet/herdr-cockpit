@@ -324,7 +324,7 @@ export function parseQuickLaunchOutput(stdout) {
   }
 }
 
-export function quickLaunchOverlaySpec(target = null) {
+export function quickLaunchOverlaySpec(target = null, options = null) {
   const props = { mode: "quick-launch" };
   if (target && typeof target === "object" && !isRemoteTarget(target)) {
     const repo = nonEmpty(target.repo);
@@ -335,6 +335,11 @@ export function quickLaunchOverlaySpec(target = null) {
     if (folder) props.folder = folder;
     if (name) props.name = name;
     if (spaceId) props.spaceId = spaceId;
+  }
+  const rawStateDir = nonEmpty(options?.stateDir);
+  if (rawStateDir) {
+    props.stateDir =
+      rawStateDir.length > 1 ? rawStateDir.replace(/\/+$/, "") : rawStateDir;
   }
   return {
     height: 430,

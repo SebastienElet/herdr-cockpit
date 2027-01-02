@@ -82,8 +82,13 @@ declare module "*/mods/cockpit/quick-launch-model.js" {
     stdout: string | null | undefined,
   ): Readonly<Record<string, unknown>> | null;
 
+  interface QuickLaunchOverlayOptions {
+    readonly stateDir?: string | null | undefined;
+  }
+
   function quickLaunchOverlaySpec(
     target?: QuickLaunchTarget | null,
+    options?: QuickLaunchOverlayOptions | null,
   ): QuickLaunchOverlaySpec;
 
   export {

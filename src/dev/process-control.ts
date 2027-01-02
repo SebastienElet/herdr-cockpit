@@ -1,5 +1,6 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve as resolvePath } from "node:path";
+import type { CancelSignal } from "./signals.ts";
 import type { Environment } from "../paths.ts";
 import { homedir } from "node:os";
 
@@ -16,6 +17,7 @@ const VERSION_RE = /\b(?<version>\d+\.\d+\.\d+(?:[-+][^\s]+)?)\b/u;
 const MACOS_HERDR_BIN = "/Applications/Herdr.app/Contents/MacOS/Herdr";
 
 interface SubprocessOutput {
+  readonly aborted: boolean;
   readonly code: number;
   readonly stderr: string;
   readonly stdout: string;
@@ -27,6 +29,30 @@ interface ProcessHandle {
   readonly kill: (signal: "SIGTERM" | "SIGKILL") => void;
   readonly waitForExit: (timeoutMs: number) => Promise<boolean>;
   readonly waitUntilExited: () => Promise<number>;
+}
+
+async function raceExitWithTimeout(
+  exited: Readonly<Promise<number>>,
+  timeoutMs: number,
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      (async (): Promise<boolean> => {
+        await exited;
+        return true;
+      })(),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => {
+          resolve(false);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  }
 }
 
 function spawnIsolatedProcess(
@@ -48,17 +74,10 @@ function spawnIsolatedProcess(
         // Process already exited.
       }
     },
-    waitForExit: async (timeoutMs): Promise<boolean> => {
-      let exited = false;
-      await Promise.race([
-        proc.exited.then(() => {
-          exited = true;
-          return true;
-        }),
-        Bun.sleep(timeoutMs),
-      ]);
-      return exited;
-    },
+    waitForExit: (timeoutMs): Promise<boolean> =>
+      proc.exitCode === null
+        ? raceExitWithTimeout(proc.exited, timeoutMs)
+        : Promise.resolve(true),
     waitUntilExited: (): Promise<number> => proc.exited,
   };
 }
@@ -68,11 +87,11 @@ function resolveHerdrAppExecutable(
   env: Environment,
 ): string | null {
   if (explicit !== undefined && explicit.length > 0) {
-    return existsSync(explicit) ? resolve(explicit) : null;
+    return existsSync(explicit) ? resolvePath(explicit) : null;
   }
   const envBin = env.HERDR_APP_BIN;
   if (envBin !== undefined && envBin.length > 0 && existsSync(envBin)) {
-    return resolve(envBin);
+    return resolvePath(envBin);
   }
   if (existsSync(MACOS_HERDR_BIN)) {
     return MACOS_HERDR_BIN;
@@ -88,14 +107,22 @@ function resolveRunnerCommand(): readonly string[] {
   if (Bun.main.startsWith("/$bunfs/")) {
     return [process.execPath];
   }
-  return [process.execPath, resolve(Bun.main)];
+  return [process.execPath, resolvePath(Bun.main)];
+}
+
+interface BoundedSubprocessOptions {
+  readonly signal?: CancelSignal | undefined;
+  readonly timeoutMs: number;
 }
 
 async function runBoundedSubprocess(
   command: readonly string[],
   env: Readonly<Record<string, string>>,
-  timeoutMs: number,
+  options: BoundedSubprocessOptions,
 ): Promise<SubprocessOutput> {
+  if (options.signal?.isAborted() === true) {
+    return { aborted: true, code: -1, stderr: "", stdout: "", timedOut: false };
+  }
   const proc = Bun.spawn([...command], {
     env: { ...env },
     stderr: "pipe",
@@ -103,23 +130,32 @@ async function runBoundedSubprocess(
     stdout: "pipe",
   });
   let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
+  let aborted = false;
+  const forceKill = (): void => {
     try {
       proc.kill("SIGKILL");
     } catch {
       // Process already exited.
     }
-  }, timeoutMs);
+  };
+  const unsubscribe = options.signal?.onAbort(() => {
+    aborted = true;
+    forceKill();
+  });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    forceKill();
+  }, options.timeoutMs);
   try {
     const [stdout, stderr, code] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
       proc.exited,
     ]);
-    return { code, stderr, stdout, timedOut };
+    return { aborted, code, stderr, stdout, timedOut };
   } finally {
     clearTimeout(timer);
+    unsubscribe?.();
   }
 }
 
@@ -133,11 +169,9 @@ async function detectHerdrAppVersion(
       cleanEnv[key] = value;
     }
   }
-  const res = await runBoundedSubprocess(
-    [herdrAppBin, "--version"],
-    cleanEnv,
-    VERSION_TIMEOUT_MS,
-  );
+  const res = await runBoundedSubprocess([herdrAppBin, "--version"], cleanEnv, {
+    timeoutMs: VERSION_TIMEOUT_MS,
+  });
   if (res.timedOut || res.code !== 0) {
     return null;
   }
@@ -175,23 +209,29 @@ async function stopIsolatedApp(
     proc: ProcessHandle;
     socketPath: string;
   }>,
+  escalateSignal?: CancelSignal,
 ): Promise<void> {
   if (target.proc.getExitCode() !== null) {
     return;
   }
-  if (existsSync(target.socketPath)) {
+  if (escalateSignal?.isAborted() !== true && existsSync(target.socketPath)) {
     await runBoundedSubprocess(
       [target.herdrAppBin, "do", "app.quit"],
       target.env,
-      QUIT_TIMEOUT_MS,
+      {
+        signal: escalateSignal,
+        timeoutMs: QUIT_TIMEOUT_MS,
+      },
     ).catch(() => null);
     if (await target.proc.waitForExit(QUIT_TIMEOUT_MS)) {
       return;
     }
   }
-  target.proc.kill("SIGTERM");
-  if (await target.proc.waitForExit(TERM_WAIT_MS)) {
-    return;
+  if (escalateSignal?.isAborted() !== true) {
+    target.proc.kill("SIGTERM");
+    if (await target.proc.waitForExit(TERM_WAIT_MS)) {
+      return;
+    }
   }
   target.proc.kill("SIGKILL");
   await target.proc.waitForExit(KILL_WAIT_MS);

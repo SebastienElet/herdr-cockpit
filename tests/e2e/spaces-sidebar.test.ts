@@ -313,6 +313,7 @@ describe("E2E Spaces sidebar (#116 acceptance criteria)", () => {
         name: "dotfiles",
         repo: "SebastienElet/dotfiles",
         spaceId: INCIDENT_PROJECT_SPACE_ID,
+        stateDir: sidebar.stateDir,
       },
       width: 460,
     });

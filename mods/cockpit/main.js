@@ -241,6 +241,7 @@ export default class Cockpit extends View {
     this.hoveredRow = null;
     this.localDeliveries = {};
     this.parsed = { kind: "loading", state: null, error: null };
+    this.overrideStateDir = this.resolveExplicitStateDir(modProps);
     this.stateDir = this.resolveStateDir(modProps);
     this.stateFile = `${this.stateDir}/state.json`;
 
@@ -445,14 +446,28 @@ export default class Cockpit extends View {
     });
   }
 
-  resolveStateDir(modProps) {
-    if (
-      typeof modProps?.stateDir === "string" &&
-      modProps.stateDir.length > 0
-    ) {
-      return modProps.stateDir.replace(/\/+$/, "");
+  resolveExplicitStateDir(modProps) {
+    const propDir =
+      typeof modProps?.stateDir === "string" ? modProps.stateDir.trim() : "";
+    if (propDir.length > 0) {
+      return propDir.length > 1 ? propDir.replace(/\/+$/, "") : propDir;
     }
-    return `${home()}/.local/state/herdr-cockpit`;
+    const sharedDir =
+      typeof shared === "function" ? shared("cockpit.stateDir") : null;
+    const trimmedShared = typeof sharedDir === "string" ? sharedDir.trim() : "";
+    if (trimmedShared.length > 0) {
+      return trimmedShared.length > 1
+        ? trimmedShared.replace(/\/+$/, "")
+        : trimmedShared;
+    }
+    return null;
+  }
+
+  resolveStateDir(modProps) {
+    return (
+      this.resolveExplicitStateDir(modProps) ??
+      `${home()}/.local/state/herdr-cockpit`
+    );
   }
 
   async close() {
@@ -1878,19 +1893,28 @@ export default class Cockpit extends View {
   }
 
   openSidebarPreview() {
+    const overlayProps = { mode: "sidebar", preview: true };
+    if (this.overrideStateDir) {
+      overlayProps.stateDir = this.overrideStateDir;
+    }
     openOverlay({
       height: 640,
       keep: false,
       key: "cockpit-sidebar-preview",
       kind: "window",
       mod: "cockpit",
-      props: { mode: "sidebar", preview: true },
+      props: overlayProps,
       width: 280,
     });
   }
 
   openQuickLaunch(target = null) {
-    openOverlay(quickLaunchOverlaySpec(target));
+    openOverlay(
+      quickLaunchOverlaySpec(
+        target,
+        this.overrideStateDir ? { stateDir: this.overrideStateDir } : null,
+      ),
+    );
   }
 
   currentQuickLaunchProjects() {

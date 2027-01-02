@@ -102,6 +102,7 @@ function writeProfileConfigFiles(
     appVersion: string | null;
     fakeCoreBin: string;
     layout: Readonly<Record<string, unknown>>;
+    stateDir: string;
   }>,
 ): void {
   writeJsonFile(join(config.appHome, "settings.json"), {
@@ -111,6 +112,7 @@ function writeProfileConfigFiles(
     updates: "off",
   });
   writeJsonFile(join(config.appHome, "shared.json"), {
+    "cockpit.stateDir": config.stateDir,
     "frame.welcomed": true,
     layout: LAYOUT_NAME,
   });
@@ -207,6 +209,7 @@ function createDevProfile(input: CreateDevProfileInput): DevProfile {
       appVersion: input.appVersion,
       fakeCoreBin,
       layout,
+      stateDir: dirs.stateDir,
     });
 
     return {

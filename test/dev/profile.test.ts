@@ -91,6 +91,11 @@ describe("dev layout and isolated profile", () => {
       expect(settings.updates).toBe("off");
       expect(settings.telemetry).toBe(false);
 
+      const shared = JSON.parse(
+        readFileSync(join(profile.appHome, "shared.json"), "utf8"),
+      ) as Record<string, unknown>;
+      expect(shared["cockpit.stateDir"]).toBe(profile.stateDir);
+
       const publishedState = JSON.parse(
         readFileSync(join(profile.stateDir, "state.json"), "utf8"),
       ) as { generated_at: string };

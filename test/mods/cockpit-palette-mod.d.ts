@@ -90,6 +90,7 @@ declare module "*/mods/cockpit/main.js" {
     public replyInput: InputStateLike;
     public replyingFp: string | null;
     public resolvedTriage: Record<string, unknown>;
+    public stateDir: string;
     public stateFile: string;
     public triageErrors: Record<string, unknown>;
     public width: number;
@@ -123,5 +124,6 @@ declare module "*/mods/cockpit/main.js" {
     public selectTab(tabId: string, cx: unknown): void;
     public submitQuickLaunch(cx: unknown): void;
     public toggleSecondaryView(viewId: string, cx: unknown): void;
+    public openSidebarPreview(): void;
   }
 }

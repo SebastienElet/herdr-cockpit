@@ -8,12 +8,180 @@ import {
   writeFileSync,
 } from "node:fs";
 import { describe, expect, test } from "bun:test";
+import { join, resolve } from "node:path";
 import { captureIo } from "../support.ts";
-import { join } from "node:path";
 import { run } from "../../src/cli.ts";
 import { tmpdir } from "node:os";
 
-function writeMockHerdrApp(mockPath: string, envDumpPath: string): void {
+interface MockHerdrAppOptions {
+  readonly hangBeforeSocket?: boolean;
+  readonly hangOnShot?: boolean;
+  readonly ignoreSigterm?: boolean;
+  readonly pidFilePath?: string;
+  readonly shotPidFilePath?: string;
+}
+
+async function waitForFileExists(
+  path: string,
+  timeoutMs: number,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (existsSync(path)) {
+      return true;
+    }
+    await Bun.sleep(20);
+  }
+  return existsSync(path);
+}
+
+function isPidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function killIfAlive(pid: number): boolean {
+  if (pid <= 0 || !isPidAlive(pid)) {
+    return false;
+  }
+  try {
+    process.kill(pid, "SIGKILL");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readObservedAppHome(envDumpPath: string): string {
+  const observed = JSON.parse(readFileSync(envDumpPath, "utf8")) as Record<
+    string,
+    string | undefined
+  >;
+  return observed.HERDR_APP_HOME ?? "";
+}
+
+function spawnDevCli(
+  mockApp: string,
+  extraArgs: readonly string[] = [],
+): ReturnType<typeof Bun.spawn> {
+  return Bun.spawn(
+    [
+      process.execPath,
+      resolve(process.cwd(), "src", "main.ts"),
+      "dev",
+      "--scenario",
+      "nominal",
+      ...extraArgs,
+      "--herdr-app",
+      mockApp,
+      "--source",
+      process.cwd(),
+    ],
+    {
+      stderr: "pipe",
+      stdin: "ignore",
+      stdout: "pipe",
+    },
+  );
+}
+
+interface SignaledRunResult {
+  readonly appHome: string;
+  readonly appPid: number;
+  readonly exitCode: number;
+  readonly outPng: string;
+  readonly shotPid: number;
+  readonly stdout: string;
+}
+
+function readPidOrZero(path: string): number {
+  return existsSync(path) ? Number(readFileSync(path, "utf8").trim()) : 0;
+}
+
+async function terminateCliAndCollect(
+  cli: Readonly<{
+    readonly exited: Readonly<Promise<number>>;
+    readonly kill: (signal: "SIGTERM") => void;
+    readonly stdout: Readonly<ReadableStream<Uint8Array>> | number | undefined;
+  }>,
+  secondSigtermDelayMs: number | undefined,
+): Promise<{ readonly exitCode: number; readonly stdout: string }> {
+  cli.kill("SIGTERM");
+  if (secondSigtermDelayMs !== undefined) {
+    await Bun.sleep(secondSigtermDelayMs);
+    cli.kill("SIGTERM");
+  }
+  const stdoutText =
+    cli.stdout !== undefined && typeof cli.stdout !== "number"
+      ? new Response(cli.stdout as ReadableStream<Uint8Array>).text()
+      : Promise.resolve("");
+  const [stdout, exitCode] = await Promise.all([stdoutText, cli.exited]);
+  return { exitCode, stdout };
+}
+
+async function runSignaledDevCli(
+  options: Readonly<{
+    extraArgs?: readonly string[];
+    mockOptions: MockHerdrAppOptions;
+    secondSigtermDelayMs?: number;
+    waitPathKey: "pidFilePath" | "shotPidFilePath";
+  }>,
+): Promise<SignaledRunResult> {
+  const dir = mkdtempSync(join(tmpdir(), "cockpit-dev-sigterm-"));
+  const paths = {
+    envDumpPath: join(dir, "observed-env.json"),
+    mockApp: join(dir, "mock-herdr-app"),
+    outPng: join(dir, "out.png"),
+    pidFilePath: join(dir, "app.pid"),
+    shotPidFilePath: join(dir, "shot.pid"),
+  };
+  let appPid = 0;
+  let shotPid = 0;
+  try {
+    writeMockHerdrApp(paths.mockApp, paths.envDumpPath, {
+      ...options.mockOptions,
+      pidFilePath: paths.pidFilePath,
+      shotPidFilePath: paths.shotPidFilePath,
+    });
+    const args = (options.extraArgs ?? []).map((arg) =>
+      arg === "__OUT_PNG__" ? paths.outPng : arg,
+    );
+    const cli = spawnDevCli(paths.mockApp, args);
+    expect(await waitForFileExists(paths[options.waitPathKey], 5000)).toBe(
+      true,
+    );
+    appPid = readPidOrZero(paths.pidFilePath);
+    shotPid = readPidOrZero(paths.shotPidFilePath);
+    const appHome = readObservedAppHome(paths.envDumpPath);
+    expect(existsSync(appHome)).toBe(true);
+    const collected = await terminateCliAndCollect(
+      cli,
+      options.secondSigtermDelayMs,
+    );
+    return {
+      appHome,
+      appPid,
+      exitCode: collected.exitCode,
+      outPng: paths.outPng,
+      shotPid,
+      stdout: collected.stdout,
+    };
+  } finally {
+    killIfAlive(appPid);
+    killIfAlive(shotPid);
+    rmSync(dir, { force: true, recursive: true });
+  }
+}
+
+function writeMockHerdrApp(
+  mockPath: string,
+  envDumpPath: string,
+  options: MockHerdrAppOptions = {},
+): void {
   const mockScript = `#!/usr/bin/env bun
 import { writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -21,6 +189,12 @@ import { join } from "node:path";
 
 const args = process.argv.slice(2);
 const appHome = process.env.HERDR_APP_HOME ?? "";
+const hangBeforeSocket = ${JSON.stringify(Boolean(options.hangBeforeSocket))};
+const hangOnShot = ${JSON.stringify(Boolean(options.hangOnShot))};
+const ignoreSigterm = ${JSON.stringify(Boolean(options.ignoreSigterm))};
+const pidFilePath = ${JSON.stringify(options.pidFilePath ?? "")};
+const shotPidFilePath = ${JSON.stringify(options.shotPidFilePath ?? "")};
+
 if (args[0] === "--version") {
   process.stdout.write("herdr-app 0.1.21\\n");
   process.exit(0);
@@ -30,12 +204,23 @@ if (args[0] === "status") {
   process.exit(0);
 }
 if (args[0] === "shot") {
+  if (shotPidFilePath) {
+    writeFileSync(shotPidFilePath, String(process.pid));
+  }
+  if (hangOnShot) {
+    setInterval(() => {}, 1000);
+    await new Promise(() => {});
+  }
   const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
   writeFileSync(args[1], pngHeader);
   process.stdout.write(args[1] + "\\n");
   process.exit(0);
 }
 if (args[0] === "do" && args[1] === "app.quit") {
+  if (ignoreSigterm) {
+    setInterval(() => {}, 1000);
+    await new Promise(() => {});
+  }
   process.exit(0);
 }
 writeFileSync(${JSON.stringify(envDumpPath)}, JSON.stringify({
@@ -49,12 +234,23 @@ writeFileSync(${JSON.stringify(envDumpPath)}, JSON.stringify({
   XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
   XDG_STATE_HOME: process.env.XDG_STATE_HOME,
 }));
-const server = createServer();
-server.listen(join(appHome, "herdr-app.sock"));
-process.on("SIGTERM", () => {
-  server.close();
-  process.exit(0);
-});
+if (pidFilePath) {
+  writeFileSync(pidFilePath, String(process.pid));
+}
+if (!hangBeforeSocket) {
+  const server = createServer();
+  server.listen(join(appHome, "herdr-app.sock"));
+  process.on("SIGTERM", () => {
+    if (ignoreSigterm) return;
+    server.close();
+    process.exit(0);
+  });
+} else {
+  process.on("SIGTERM", () => {
+    if (ignoreSigterm) return;
+    process.exit(0);
+  });
+}
 setInterval(() => {}, 1000);
 `;
   writeFileSync(mockPath, mockScript, "utf8");
@@ -217,5 +413,41 @@ describe("herdr-cockpit dev CLI", () => {
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
+  });
+
+  test("stops spawned app and cleans temporary profile on SIGTERM during window startup", async () => {
+    const res = await runSignaledDevCli({
+      mockOptions: { hangBeforeSocket: true },
+      waitPathKey: "pidFilePath",
+    });
+    expect(res.exitCode).toBe(143);
+    expect(res.stdout).toBe("");
+    expect(isPidAlive(res.appPid)).toBe(false);
+    expect(existsSync(res.appHome)).toBe(false);
+  });
+
+  test("stops spawned app, shot helper, and cleans profile on SIGTERM during screenshot capture", async () => {
+    const res = await runSignaledDevCli({
+      extraArgs: ["--screenshot", "__OUT_PNG__"],
+      mockOptions: { hangOnShot: true },
+      waitPathKey: "shotPidFilePath",
+    });
+    expect(res.exitCode).toBe(143);
+    expect(res.stdout).toBe("");
+    expect(existsSync(res.outPng)).toBe(false);
+    expect(isPidAlive(res.appPid)).toBe(false);
+    expect(isPidAlive(res.shotPid)).toBe(false);
+    expect(existsSync(res.appHome)).toBe(false);
+  });
+
+  test("escalates to SIGKILL and still cleans profile when a second SIGTERM hits a resistant child", async () => {
+    const res = await runSignaledDevCli({
+      mockOptions: { hangBeforeSocket: true, ignoreSigterm: true },
+      secondSigtermDelayMs: 100,
+      waitPathKey: "pidFilePath",
+    });
+    expect(res.exitCode).toBe(143);
+    expect(isPidAlive(res.appPid)).toBe(false);
+    expect(existsSync(res.appHome)).toBe(false);
   });
 });

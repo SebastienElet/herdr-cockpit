@@ -1,3 +1,10 @@
+import type { CancelSignal, SessionSignals } from "./signals.ts";
+import {
+  SIGNAL_EXIT_CODE,
+  installSessionSignalHandlers,
+  raceWithAbort,
+  sleepOrAbort,
+} from "./signals.ts";
 import { dirname, resolve } from "node:path";
 import { existsSync, mkdirSync } from "node:fs";
 import {
@@ -30,6 +37,13 @@ interface RunDevSessionInput {
   readonly screenshotPath: string | undefined;
 }
 
+interface IsolatedAppTarget {
+  readonly env: Readonly<Record<string, string>>;
+  readonly herdrAppBin: string;
+  readonly proc: ProcessHandle;
+  readonly socketPath: string;
+}
+
 const statusPayloadSchema = z
   .object({
     error: z.string().optional(),
@@ -58,18 +72,28 @@ function parseStatusJson(raw: string): StatusProbeResult | null {
   }
 }
 
+async function probeWindowStatus(
+  target: IsolatedAppTarget,
+  signal: CancelSignal,
+): Promise<StatusProbeResult | null> {
+  const probe = await runBoundedSubprocess(
+    [target.herdrAppBin, "status"],
+    target.env,
+    { signal, timeoutMs: STATUS_TIMEOUT_MS },
+  );
+  return !probe.timedOut && !probe.aborted && probe.code === 0
+    ? parseStatusJson(probe.stdout)
+    : null;
+}
+
 async function waitForWindowReady(
-  target: Readonly<{
-    env: Readonly<Record<string, string>>;
-    herdrAppBin: string;
-    proc: ProcessHandle;
-    socketPath: string;
-  }>,
+  target: IsolatedAppTarget,
+  signal: CancelSignal,
 ): Promise<
   { readonly ok: true } | { readonly ok: false; readonly error: string }
 > {
   const deadline = Date.now() + READY_TIMEOUT_MS;
-  while (Date.now() < deadline) {
+  while (Date.now() < deadline && !signal.isAborted()) {
     const exitCode = target.proc.getExitCode();
     if (exitCode !== null) {
       return {
@@ -78,15 +102,7 @@ async function waitForWindowReady(
       };
     }
     if (existsSync(target.socketPath)) {
-      const probe = await runBoundedSubprocess(
-        [target.herdrAppBin, "status"],
-        target.env,
-        STATUS_TIMEOUT_MS,
-      );
-      const status =
-        !probe.timedOut && probe.code === 0
-          ? parseStatusJson(probe.stdout)
-          : null;
+      const status = await probeWindowStatus(target, signal);
       if (status !== null && status.layout === LAYOUT_NAME) {
         return status.errors.length > 0
           ? {
@@ -96,30 +112,41 @@ async function waitForWindowReady(
           : { ok: true };
       }
     }
-    await Bun.sleep(READY_POLL_MS);
+    await sleepOrAbort(READY_POLL_MS, signal);
   }
   return {
-    error: `timed out after ${String(READY_TIMEOUT_MS)}ms waiting for isolated Herdr App window`,
+    error: signal.isAborted()
+      ? "interrupted"
+      : `timed out after ${String(READY_TIMEOUT_MS)}ms waiting for isolated Herdr App window`,
     ok: false,
   };
 }
 
 async function captureScreenshot(
-  herdrAppBin: string,
-  env: Readonly<Record<string, string>>,
+  target: IsolatedAppTarget,
   screenshotPath: string,
+  signal: CancelSignal,
 ): Promise<
   | { readonly ok: true; readonly outputPath: string }
   | { readonly ok: false; readonly error: string }
 > {
+  if (signal.isAborted()) {
+    return { error: "interrupted", ok: false };
+  }
   const resolvedOut = resolve(screenshotPath);
   mkdirSync(dirname(resolvedOut), { recursive: true });
-  await Bun.sleep(SETTLE_BEFORE_SHOT_MS);
+  await sleepOrAbort(SETTLE_BEFORE_SHOT_MS, signal);
+  if (signal.isAborted()) {
+    return { error: "interrupted", ok: false };
+  }
   const res = await runBoundedSubprocess(
-    [herdrAppBin, "shot", resolvedOut],
-    env,
-    SHOT_TIMEOUT_MS,
+    [target.herdrAppBin, "shot", resolvedOut],
+    target.env,
+    { signal, timeoutMs: SHOT_TIMEOUT_MS },
   );
+  if (signal.isAborted() || res.aborted) {
+    return { error: "interrupted", ok: false };
+  }
   if (res.timedOut || res.code !== 0) {
     const detail = res.timedOut
       ? "timed out"
@@ -159,65 +186,106 @@ function startInteractiveWatcher(input: RunDevSessionInput): () => void {
 async function runInteractiveWait(
   proc: ProcessHandle,
   input: RunDevSessionInput,
-): Promise<number> {
+  signal: CancelSignal,
+): Promise<void> {
+  if (signal.isAborted()) {
+    return;
+  }
   const closeWatcher = startInteractiveWatcher(input);
   input.io.out(
     `herdr-cockpit dev: running scenario "${input.scenarioName}" (watching ${input.modSourceDir}; press Ctrl+C or close window to stop)\n`,
   );
-
-  let stopping = false;
-  const handleSignal = (): void => {
-    if (stopping) {
-      return;
-    }
-    stopping = true;
-    proc.kill("SIGTERM");
-  };
-  process.on("SIGINT", handleSignal);
-  process.on("SIGTERM", handleSignal);
   try {
-    await proc.waitUntilExited();
-    return EXIT.ok;
+    if (proc.getExitCode() === null) {
+      await raceWithAbort(proc.waitUntilExited(), signal);
+    }
   } finally {
-    process.off("SIGINT", handleSignal);
-    process.off("SIGTERM", handleSignal);
     closeWatcher();
   }
 }
 
+function interruptedCode(io: Io, signals: SessionSignals): number | null {
+  const signal = signals.getSignal();
+  if (signal === null) {
+    return null;
+  }
+  io.err(`herdr-cockpit dev: interrupted by ${signal}\n`);
+  return SIGNAL_EXIT_CODE[signal];
+}
+
+async function runScreenshotStep(
+  input: RunDevSessionInput,
+  target: IsolatedAppTarget,
+  signals: SessionSignals,
+): Promise<number> {
+  const shot = await captureScreenshot(
+    target,
+    input.screenshotPath ?? "",
+    signals.sessionSignal,
+  );
+  const interrupted = interruptedCode(input.io, signals);
+  if (interrupted !== null) {
+    return interrupted;
+  }
+  if (!shot.ok) {
+    input.io.err(`herdr-cockpit dev: ${shot.error}\n`);
+    return EXIT.source;
+  }
+  input.io.out(`${shot.outputPath}\n`);
+  return EXIT.ok;
+}
+
+async function executeSessionBody(
+  input: RunDevSessionInput,
+  target: IsolatedAppTarget,
+  signals: SessionSignals,
+): Promise<number> {
+  const ready = await waitForWindowReady(target, signals.sessionSignal);
+  const interrupted = interruptedCode(input.io, signals);
+  if (interrupted !== null) {
+    return interrupted;
+  }
+  if (!ready.ok) {
+    input.io.err(`herdr-cockpit dev: ${ready.error}\n`);
+    return EXIT.source;
+  }
+  if (input.screenshotPath !== undefined) {
+    return runScreenshotStep(input, target, signals);
+  }
+  await runInteractiveWait(target.proc, input, signals.sessionSignal);
+  return signals.getSignal() === "SIGTERM" ? SIGNAL_EXIT_CODE.SIGTERM : EXIT.ok;
+}
+
 async function runDevSession(input: RunDevSessionInput): Promise<number> {
   const isolatedEnv = buildIsolatedEnv(input.io.env, input.profile);
-  const proc = spawnIsolatedProcess(input.herdrAppBin, isolatedEnv);
-  const target = {
-    env: isolatedEnv,
-    herdrAppBin: input.herdrAppBin,
-    proc,
-    socketPath: input.profile.socketPath,
-  };
+  const signals = installSessionSignalHandlers();
+  let target: IsolatedAppTarget | null = null;
 
   try {
-    const ready = await waitForWindowReady(target);
-    if (!ready.ok) {
-      input.io.err(`herdr-cockpit dev: ${ready.error}\n`);
-      return EXIT.source;
+    const earlySignal = signals.getSignal();
+    if (earlySignal !== null) {
+      return SIGNAL_EXIT_CODE[earlySignal];
     }
-    if (input.screenshotPath !== undefined) {
-      const shot = await captureScreenshot(
-        input.herdrAppBin,
-        isolatedEnv,
-        input.screenshotPath,
-      );
-      if (!shot.ok) {
-        input.io.err(`herdr-cockpit dev: ${shot.error}\n`);
-        return EXIT.source;
-      }
-      input.io.out(`${shot.outputPath}\n`);
-      return EXIT.ok;
-    }
-    return await runInteractiveWait(proc, input);
+    const proc = spawnIsolatedProcess(input.herdrAppBin, isolatedEnv);
+    signals.setEscalateAction(() => {
+      proc.kill("SIGKILL");
+    });
+    target = {
+      env: isolatedEnv,
+      herdrAppBin: input.herdrAppBin,
+      proc,
+      socketPath: input.profile.socketPath,
+    };
+    return await executeSessionBody(input, target, signals);
   } finally {
-    await stopIsolatedApp(target);
-    input.profile.cleanup();
+    try {
+      if (target !== null) {
+        await stopIsolatedApp(target, signals.escalateSignal);
+      }
+    } finally {
+      input.profile.cleanup();
+      signals.detach();
+    }
   }
 }
 
