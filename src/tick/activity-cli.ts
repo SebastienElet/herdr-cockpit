@@ -31,7 +31,7 @@ function parseCliFlags(
       const next = argv[index + 1];
       if (
         next === undefined ||
-        (token !== "--answer" && next.startsWith("--"))
+        (token !== "--answer" && token !== "--prompt" && next.startsWith("--"))
       ) {
         return null;
       }

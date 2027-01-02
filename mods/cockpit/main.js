@@ -109,10 +109,19 @@ import {
   resolveExpandSidebarCommands,
   resolveSidebarRailState,
 } from "./unified-sidebar-model.js";
+import {
+  buildQuickLaunchArgs,
+  collectQuickLaunchProjects,
+  filterQuickLaunchProjects,
+  isQuickLaunchMode,
+  quickLaunchOverlaySpec,
+  resolveInitialProjectId,
+} from "./quick-launch-model.js";
 import { launchItemMeta } from "./launch-model.js";
 import { renderActivityView } from "./views-activity.js";
 import { renderHeader } from "./views-header.js";
 import { renderLaunchTab } from "./views-launch.js";
+import { renderQuickLaunchView } from "./views-quick-launch.js";
 import { renderSettingsView } from "./views-settings.js";
 import { renderUnifiedSidebar } from "./unified-sidebar.js";
 import { renderYoursTab } from "./views-yours.js";
@@ -144,18 +153,48 @@ export default class Cockpit extends View {
         : null;
     this.locale = this.explicitLocale ?? detectRuntimeLocale();
     this.sidebarMode = isSidebarMode(modProps);
+    this.quickLaunchMode = isQuickLaunchMode(modProps);
     this.sidebarPreview = Boolean(modProps?.preview || modProps?.overlay);
     this.sidebarWidth = null;
     this.otherSpacesExpanded = false;
+    this.hoveredSpaceId = null;
     this.searchFocused = false;
     this.searchInput = this.sidebarMode ? this.createSearchInput("") : null;
-    this.replyInput = this.sidebarMode ? null : this.createReplyInput("");
-    this.feedbackTitleInput = this.sidebarMode
-      ? null
-      : this.createFeedbackTitleInput("");
-    this.feedbackNoteInput = this.sidebarMode
-      ? null
-      : this.createFeedbackNoteInput("");
+    this.qlInitialTarget = this.quickLaunchMode
+      ? {
+          folder: modProps?.folder ?? null,
+          machine: modProps?.machine ?? null,
+          name: modProps?.name ?? null,
+          repo: modProps?.repo ?? null,
+          spaceId: modProps?.spaceId ?? modProps?.space ?? null,
+        }
+      : null;
+    this.qlSelectedProjectId = null;
+    this.qlUserSelectedProject = false;
+    this.qlAgent = "codex";
+    this.qlMode = "main";
+    this.qlBusy = false;
+    this.qlError = null;
+    this.qlProjectSearchFocused = false;
+    this.qlBranchFocused = false;
+    this.qlPromptFocused = false;
+    this.qlProjectSearchInput = this.quickLaunchMode
+      ? this.createQuickLaunchSearchInput("")
+      : null;
+    this.qlBranchInput = this.quickLaunchMode
+      ? this.createQuickLaunchBranchInput("")
+      : null;
+    this.qlPromptInput = this.quickLaunchMode
+      ? this.createQuickLaunchPromptInput("")
+      : null;
+    const isMainCockpit = !this.sidebarMode && !this.quickLaunchMode;
+    this.replyInput = isMainCockpit ? this.createReplyInput("") : null;
+    this.feedbackTitleInput = isMainCockpit
+      ? this.createFeedbackTitleInput("")
+      : null;
+    this.feedbackNoteInput = isMainCockpit
+      ? this.createFeedbackNoteInput("")
+      : null;
     this.nav = createNavigationState(modProps?.tab, TABS);
     this.activityRepoFilter = "all";
     this.activityEventFilter = "all";
@@ -198,6 +237,20 @@ export default class Cockpit extends View {
     this.stateFile = `${this.stateDir}/state.json`;
 
     if (checking()) return;
+    if (this.quickLaunchMode) {
+      this.handle.focus();
+      const hasPrefill =
+        !this.qlInitialTarget?.machine &&
+        Boolean(
+          this.qlInitialTarget?.repo ||
+          this.qlInitialTarget?.folder ||
+          this.qlInitialTarget?.spaceId ||
+          this.qlInitialTarget?.name,
+        );
+      if (!hasPrefill) {
+        this.qlProjectSearchInput?.focus?.();
+      }
+    }
     if (!this.explicitLocale) {
       this.detectLocale(cx);
     }
@@ -205,6 +258,81 @@ export default class Cockpit extends View {
     this.startCommands(cx);
     this.startWatcher(cx);
     this.startPolling(cx);
+  }
+
+  createQuickLaunchSearchInput(value) {
+    const input = InputState.new({
+      placeholder: msg(this.locale, "quickLaunch.projectSearchPlaceholder"),
+      value,
+    });
+    input.on("change", (_event, nextCx) => {
+      this.qlError = null;
+      const filtered = filterQuickLaunchProjects(
+        this.currentQuickLaunchProjects(),
+        input.value(),
+      );
+      if (
+        filtered.length > 0 &&
+        !filtered.some((entry) => entry.id === this.qlSelectedProjectId)
+      ) {
+        this.qlSelectedProjectId = filtered[0].id;
+        this.qlUserSelectedProject = true;
+      }
+      nextCx.notify();
+    });
+    input.on("focus", (_event, nextCx) => {
+      this.qlProjectSearchFocused = true;
+      nextCx.notify();
+    });
+    input.on("blur", (_event, nextCx) => {
+      this.qlProjectSearchFocused = false;
+      nextCx.notify();
+    });
+    input.on("submit", (_event, nextCx) => this.submitQuickLaunch(nextCx));
+    return input;
+  }
+
+  createQuickLaunchBranchInput(value) {
+    const input = InputState.new({
+      placeholder: msg(this.locale, "quickLaunch.branchPlaceholder"),
+      value,
+    });
+    input.on("change", (_event, nextCx) => {
+      this.qlError = null;
+      nextCx.notify();
+    });
+    input.on("focus", (_event, nextCx) => {
+      this.qlBranchFocused = true;
+      nextCx.notify();
+    });
+    input.on("blur", (_event, nextCx) => {
+      this.qlBranchFocused = false;
+      nextCx.notify();
+    });
+    input.on("submit", (_event, nextCx) => this.submitQuickLaunch(nextCx));
+    return input;
+  }
+
+  createQuickLaunchPromptInput(value) {
+    const input = TextareaState.new({
+      placeholder: msg(this.locale, "quickLaunch.promptPlaceholder"),
+      rows: 3,
+      value,
+    });
+    input.on("change", (_event, nextCx) => {
+      this.qlError = null;
+      nextCx.notify();
+    });
+    input.on("focus", (_event, nextCx) => {
+      this.qlPromptFocused = true;
+      nextCx.notify();
+    });
+    input.on("blur", (_event, nextCx) => {
+      this.qlPromptFocused = false;
+      nextCx.notify();
+    });
+    input.on("submit", (_event, nextCx) => this.submitQuickLaunch(nextCx));
+    return input;
   }
 
   createSearchInput(value) {
@@ -308,6 +436,28 @@ export default class Cockpit extends View {
         this.feedbackNoteInput.release?.();
         this.feedbackNoteInput = this.createFeedbackNoteInput(feedbackNote);
       }
+      if (this.qlProjectSearchInput) {
+        const searchVal = this.qlProjectSearchInput.value?.() ?? "";
+        const refocus = Boolean(this.qlProjectSearchFocused);
+        this.qlProjectSearchInput.release?.();
+        this.qlProjectSearchInput =
+          this.createQuickLaunchSearchInput(searchVal);
+        if (refocus) this.qlProjectSearchInput.focus();
+      }
+      if (this.qlBranchInput) {
+        const branchVal = this.qlBranchInput.value?.() ?? "";
+        const refocus = Boolean(this.qlBranchFocused);
+        this.qlBranchInput.release?.();
+        this.qlBranchInput = this.createQuickLaunchBranchInput(branchVal);
+        if (refocus) this.qlBranchInput.focus();
+      }
+      if (this.qlPromptInput) {
+        const promptVal = this.qlPromptInput.value?.() ?? "";
+        const refocus = Boolean(this.qlPromptFocused);
+        this.qlPromptInput.release?.();
+        this.qlPromptInput = this.createQuickLaunchPromptInput(promptVal);
+        if (refocus) this.qlPromptInput.focus();
+      }
       cx.notify();
     });
   }
@@ -329,6 +479,9 @@ export default class Cockpit extends View {
     this.replyInput?.release?.();
     this.feedbackTitleInput?.release?.();
     this.feedbackNoteInput?.release?.();
+    this.qlProjectSearchInput?.release?.();
+    this.qlBranchInput?.release?.();
+    this.qlPromptInput?.release?.();
     const pending = this.pendingUndo;
     this.pendingUndo = null;
     if (pending) {
@@ -407,8 +560,16 @@ export default class Cockpit extends View {
         if (command === "focus") this.handle.focus();
         else if (command === "refresh") this.triggerReadOnlyRefresh(cx);
         else if (command === "preview-sidebar") this.openSidebarPreview();
-        else if (command === "focus-next" && !this.sidebarMode)
+        else if (command === "quick-launch") {
+          if (this.quickLaunchMode) this.handle.focus();
+          else this.openQuickLaunch();
+        } else if (
+          command === "focus-next" &&
+          !this.sidebarMode &&
+          !this.quickLaunchMode
+        ) {
           this.focusNextUrgent(cx);
+        }
         cx.notify();
       }
     });
@@ -1618,6 +1779,197 @@ export default class Cockpit extends View {
     });
   }
 
+  openQuickLaunch(target = null) {
+    openOverlay(quickLaunchOverlaySpec(target));
+  }
+
+  currentQuickLaunchProjects() {
+    return collectQuickLaunchProjects({
+      homeDir: home(),
+      initialTarget: this.qlInitialTarget,
+      spaces: spaces(),
+      state: this.effectiveState(),
+    });
+  }
+
+  resolveSelectedQuickLaunchProject(filteredProjects) {
+    if (!Array.isArray(filteredProjects) || filteredProjects.length === 0) {
+      return null;
+    }
+    if (this.qlUserSelectedProject && this.qlSelectedProjectId) {
+      const explicit = filteredProjects.find(
+        (entry) => entry.id === this.qlSelectedProjectId,
+      );
+      if (explicit) return explicit;
+    }
+    const defaultId = resolveInitialProjectId(filteredProjects, {
+      focused: focused(),
+      homeDir: home(),
+      initialTarget: this.qlInitialTarget,
+      spaces: spaces(),
+    });
+    if (defaultId) {
+      if (!this.qlUserSelectedProject) {
+        this.qlSelectedProjectId = defaultId;
+      }
+      return (
+        filteredProjects.find((entry) => entry.id === defaultId) ??
+        filteredProjects[0] ??
+        null
+      );
+    }
+    return filteredProjects[0] ?? null;
+  }
+
+  closeQuickLaunchOverlay() {
+    const overlay = props()?.overlay ?? null;
+    if (overlay) closeOverlay(overlay);
+  }
+
+  submitQuickLaunch(cx) {
+    if (this.closed || checking() || this.qlBusy) return;
+    const projects = this.currentQuickLaunchProjects();
+    const filteredProjects = filterQuickLaunchProjects(
+      projects,
+      this.qlProjectSearchInput?.value?.() ?? "",
+    );
+    const selectedProject =
+      this.resolveSelectedQuickLaunchProject(filteredProjects);
+    const args = buildQuickLaunchArgs({
+      agent: this.qlAgent,
+      branch: this.qlBranchInput?.value?.() ?? "",
+      mode: this.qlMode,
+      project: selectedProject,
+      prompt: this.qlPromptInput?.value?.() ?? "",
+    });
+    if (!args) return;
+    this.qlBusy = true;
+    this.qlError = null;
+    cx.notify();
+    cx.spawn(async (asyncCx) => {
+      try {
+        const res = await exec("cockpit-tick", args, {
+          timeout: LAUNCH_TIMEOUT_MS,
+        });
+        if (this.closed) return;
+        if (res.code === 0) {
+          this.closeQuickLaunchOverlay();
+          return;
+        }
+        const formatted = formatActionError("launch", res, this.locale);
+        this.qlError = formatted.detail || formatted.message;
+      } catch (err) {
+        if (this.closed) return;
+        this.qlError = oneLine(err?.message ?? String(err), 180);
+      } finally {
+        this.qlBusy = false;
+        if (!this.closed) asyncCx.notify();
+      }
+    });
+  }
+
+  onQuickLaunchKeyDown(event, cx) {
+    const key = event?.key ?? event?.keystroke ?? "";
+    const stroke = event?.keystroke ?? "";
+    if (key === "escape") {
+      this.closeQuickLaunchOverlay();
+      cx.stop_propagation();
+      return;
+    }
+    if (stroke === "cmd-enter" || stroke === "ctrl-enter") {
+      this.submitQuickLaunch(cx);
+      cx.stop_propagation();
+      return;
+    }
+    if (
+      !this.qlPromptFocused &&
+      !this.qlBranchFocused &&
+      (key === "down" || key === "up")
+    ) {
+      const projects = this.currentQuickLaunchProjects();
+      const filtered = filterQuickLaunchProjects(
+        projects,
+        this.qlProjectSearchInput?.value?.() ?? "",
+      );
+      if (filtered.length > 0) {
+        const current = this.resolveSelectedQuickLaunchProject(filtered);
+        const idx = filtered.findIndex((entry) => entry.id === current?.id);
+        const nextIdx =
+          idx < 0
+            ? 0
+            : (idx + (key === "down" ? 1 : filtered.length - 1)) %
+              filtered.length;
+        this.qlSelectedProjectId = filtered[nextIdx].id;
+        this.qlUserSelectedProject = true;
+        cx.stop_propagation();
+        cx.notify();
+      }
+      return;
+    }
+    if (
+      key === "enter" &&
+      !this.qlPromptFocused &&
+      !this.qlBranchFocused &&
+      !this.qlProjectSearchFocused
+    ) {
+      this.submitQuickLaunch(cx);
+      cx.stop_propagation();
+    }
+  }
+
+  renderQuickLaunch(t) {
+    const projects = this.currentQuickLaunchProjects();
+    const filteredProjects = filterQuickLaunchProjects(
+      projects,
+      this.qlProjectSearchInput?.value?.() ?? "",
+    );
+    const selectedProject =
+      this.resolveSelectedQuickLaunchProject(filteredProjects);
+    return renderQuickLaunchView(
+      t,
+      {
+        agent: this.qlAgent,
+        filteredProjects,
+        locale: this.locale,
+        mode: this.qlMode,
+        projects,
+        selectedProject,
+      },
+      {
+        branchFocused: this.qlBranchFocused,
+        branchInput: this.qlBranchInput,
+        busy: this.qlBusy,
+        error: this.qlError,
+        handle: this.handle,
+        projectSearchFocused: this.qlProjectSearchFocused,
+        projectSearchInput: this.qlProjectSearchInput,
+        promptFocused: this.qlPromptFocused,
+        promptInput: this.qlPromptInput,
+      },
+      {
+        close: () => this.closeQuickLaunchOverlay(),
+        onKeyDown: (event, nextCx) => this.onQuickLaunchKeyDown(event, nextCx),
+        selectAgent: (agentId, nextCx) => {
+          this.qlAgent = agentId;
+          this.qlError = null;
+          nextCx.notify();
+        },
+        selectMode: (modeId, nextCx) => {
+          this.qlMode = modeId;
+          this.qlError = null;
+          nextCx.notify();
+        },
+        selectProject: (projectId, nextCx) => {
+          this.qlSelectedProjectId = projectId;
+          this.qlUserSelectedProject = true;
+          this.qlError = null;
+          nextCx.notify();
+        },
+        submit: (nextCx) => this.submitQuickLaunch(nextCx),
+      },
+    );
+  }
+
   sidebarRailState() {
     const overlay = props()?.overlay ?? null;
     return resolveSidebarRailState(layout(), {
@@ -1670,6 +2022,11 @@ export default class Cockpit extends View {
 
   onSidebarKeyDown(event, cx) {
     const key = event?.key ?? event?.keystroke ?? "";
+    if (event?.keystroke === "cmd-shift-n") {
+      this.openQuickLaunch();
+      cx.stop_propagation();
+      return;
+    }
     const { narrow } = this.sidebarRailState();
     if (key === "escape") {
       if (!narrow && (this.searchInput?.value?.() ?? "").length > 0) {
@@ -1704,6 +2061,7 @@ export default class Cockpit extends View {
       {
         canExpand: railState.canExpand,
         handle: this.handle,
+        hoveredSpaceId: this.hoveredSpaceId,
         narrow: railState.narrow,
         overlay,
         refreshing: this.refreshing,
@@ -1734,7 +2092,21 @@ export default class Cockpit extends View {
             nextCx.notify();
           }
         },
+        openQuickLaunch: () => this.openQuickLaunch(),
+        openQuickLaunchForSpace: (row) => {
+          if (!row || row.machine) return;
+          this.openQuickLaunch({
+            folder: row.folder ?? null,
+            name: row.name ?? null,
+            spaceId: row.spaceId ?? row.id ?? null,
+          });
+        },
         refresh: (nextCx) => this.triggerReadOnlyRefresh(nextCx),
+        setHoveredSpace: (spaceId, on, nextCx) => {
+          if (on) this.hoveredSpaceId = spaceId;
+          else if (this.hoveredSpaceId === spaceId) this.hoveredSpaceId = null;
+          nextCx.notify();
+        },
         toggleOtherSpaces: (nextCx) => {
           this.otherSpacesExpanded = !this.otherSpacesExpanded;
           nextCx.notify();
@@ -1826,6 +2198,11 @@ export default class Cockpit extends View {
 
   onKeyDown(event, cx) {
     const key = event?.key ?? event?.keystroke ?? "";
+    if (event?.keystroke === "cmd-shift-n") {
+      this.openQuickLaunch();
+      cx.stop_propagation();
+      return;
+    }
     if (this.nav.secondaryView) {
       if (key === "escape") {
         this.closeSecondaryView(cx);
@@ -2013,6 +2390,9 @@ export default class Cockpit extends View {
 
     const t = /** @type {Record<string, `#${string}`>} */ (theme());
     const nowMs = Date.now();
+    if (this.quickLaunchMode) {
+      return this.renderQuickLaunch(t);
+    }
     if (this.sidebarMode) {
       return this.renderSidebar(t, nowMs);
     }
@@ -2063,6 +2443,13 @@ export default class Cockpit extends View {
           nextCx.open_url(url);
       },
       openSecondary: (viewId, nextCx) => this.openSecondaryView(viewId, nextCx),
+      openQuickLaunch: () => this.openQuickLaunch(),
+      openQuickLaunchForRepo: (entry) =>
+        this.openQuickLaunch({
+          folder: entry?.checkout ?? null,
+          name: entry?.shortName ?? null,
+          repo: entry?.repo ?? null,
+        }),
       toggleSecondary: (viewId, nextCx) =>
         this.toggleSecondaryView(viewId, nextCx),
       closeSecondary: (nextCx) => this.closeSecondaryView(nextCx),

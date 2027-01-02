@@ -60,14 +60,29 @@ declare module "*/mods/cockpit/main.js" {
       readonly fp: string;
       readonly optionKey?: string | null;
     }> | null;
+    public qlAgent: string;
+    public qlBranchInput: InputStateLike;
+    public qlBusy: boolean;
+    public qlError: string | null;
+    public qlInitialTarget: Readonly<Record<string, unknown>> | null;
+    public qlMode: string;
+    public qlProjectSearchInput: InputStateLike;
+    public qlPromptInput: InputStateLike;
+    public qlSelectedProjectId: string | null;
+    public qlUserSelectedProject: boolean;
+    public quickLaunchMode: boolean;
     public refreshing: boolean;
     public replyInput: InputStateLike;
     public replyingFp: string | null;
     public width: number;
     public closeSecondaryView(cx: unknown): void;
+    public currentQuickLaunchProjects(): readonly Readonly<{
+      readonly id: string;
+    }>[];
     public hasLayoutNode(node: unknown, id: string): boolean;
     public init(initialProps: unknown, cx: unknown): void;
     public onKeyDown(event: unknown, cx: unknown): void;
+    public openQuickLaunch(target?: unknown): void;
     public openSecondaryView(viewId: string, cx: unknown): void;
     public render(cx: unknown): unknown;
     public renderEmptyState(theme: Readonly<Record<string, string>>): unknown;
@@ -75,7 +90,12 @@ declare module "*/mods/cockpit/main.js" {
       theme: Readonly<Record<string, string>>,
       viewModel: unknown,
     ): unknown;
+    public renderQuickLaunch(theme: Readonly<Record<string, string>>): unknown;
+    public resolveSelectedQuickLaunchProject(
+      filteredProjects: readonly Readonly<{ readonly id: string }>[],
+    ): Readonly<{ readonly id: string }> | null;
     public selectTab(tabId: string, cx: unknown): void;
+    public submitQuickLaunch(cx: unknown): void;
     public toggleSecondaryView(viewId: string, cx: unknown): void;
   }
 }

@@ -51,6 +51,12 @@
       "words": "next urgent yours toi launch lancer focus"
     },
     {
+      "title": "Cockpit: Quick launch agent",
+      "command": "cockpit.quick-launch",
+      "group": "Cockpit",
+      "words": "quick launch agent rapide codex agy antigravity worktree main"
+    },
+    {
       "title": "Cockpit: Preview unified work list (window)",
       "command": "cockpit.preview-sidebar",
       "group": "Cockpit",

@@ -254,6 +254,7 @@ export function buildSettingsModel(vm, ui = {}) {
     return {
       active: cap?.active ?? 0,
       badges,
+      checkout: typeof cap?.checkout === "string" ? cap.checkout : null,
       maxActive: cap?.max_active ?? 0,
       repo,
       shortName: shortRepo(repo),
@@ -434,12 +435,15 @@ function renderGeneralSection(t, model, handlers) {
     );
 }
 
-function renderRepoBlock(t, entry, busyCfg, handlers) {
+function renderRepoBlock(t, entry, model, ui, handlers) {
+  const rowId = `settings-repo-${entry.repo}`;
+  const hovered = ui?.hoveredRow === rowId;
   return v_flex()
-    .id(`settings-repo-${entry.repo}`)
+    .id(rowId)
     .px(12)
     .py(9)
     .gap(6)
+    .on_hover((on, cx) => handlers.setHoveredRow?.(rowId, on, cx))
     .child(
       h_flex()
         .gap(8)
@@ -463,12 +467,43 @@ function renderRepoBlock(t, entry, busyCfg, handlers) {
               entry.badges.map((tag) =>
                 div().flex_none().text_size(10.5).text_color(t.dim).child(tag),
               ),
+            )
+            .when(
+              hovered && typeof handlers.openQuickLaunchForRepo === "function",
+              (row) =>
+                row.child(
+                  div()
+                    .id(`settings-repo-quick-launch-${entry.repo}`)
+                    .role("button")
+                    .size(20)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(5)
+                    .flex_none()
+                    .cursor_pointer()
+                    .text_size(13)
+                    .font_medium()
+                    .text_color(t.muted)
+                    .hover((s) => s.bg(t.raised).text_color(t.foreground))
+                    .tooltip(
+                      msg(model.locale, "quickLaunch.openForProject", {
+                        project: entry.shortName,
+                      }),
+                    )
+                    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+                    .on_click((_e, cx) => {
+                      cx.stop_propagation();
+                      handlers.openQuickLaunchForRepo(entry, cx);
+                    })
+                    .child("+"),
+                ),
             ),
         )
         .child(
           capacityStepper(t, {
             active: entry.active,
-            busy: busyCfg,
+            busy: model.busyCfg,
             decId: `settings-cap-${entry.repo}-dec`,
             incId: `settings-cap-${entry.repo}-inc`,
             maxActive: entry.maxActive,
@@ -489,7 +524,7 @@ function renderRepoBlock(t, entry, busyCfg, handlers) {
     );
 }
 
-function renderReposSection(t, model, handlers) {
+function renderReposSection(t, model, ui, handlers) {
   return v_flex()
     .child(
       sectionHeader(
@@ -518,7 +553,7 @@ function renderReposSection(t, model, handlers) {
         groupCard(
           t,
           model.repos.map((entry) =>
-            renderRepoBlock(t, entry, model.busyCfg, handlers),
+            renderRepoBlock(t, entry, model, ui, handlers),
           ),
         ),
       ),
@@ -593,6 +628,6 @@ export function renderSettingsView(t, vm, ui, handlers) {
       }),
     )
     .child(renderGeneralSection(t, model, handlers))
-    .child(renderReposSection(t, model, handlers))
+    .child(renderReposSection(t, model, ui, handlers))
     .child(renderFeedbackReposSection(t, model));
 }

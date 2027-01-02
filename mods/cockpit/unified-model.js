@@ -1258,7 +1258,11 @@ export function buildUnifiedWorkModel(input = {}) {
           : interventions.some((item) => item.category === "validation")
             ? "waiting_validation"
             : "waiting";
-      } else if (effectiveStatus === "working") {
+      } else if (
+        effectiveStatus === "working" ||
+        effectiveStatus === "idle" ||
+        effectiveStatus === null
+      ) {
         group = "running";
         statusCode = "running";
       }

@@ -127,6 +127,49 @@ function renderSearchBar(t, vm, ui, handlers) {
     );
 }
 
+function renderSearchRow(t, vm, ui, handlers) {
+  return h_flex()
+    .gap(5)
+    .items_center()
+    .flex_none()
+    .child(
+      div()
+        .flex_1()
+        .min_w(0)
+        .child(renderSearchBar(t, vm, ui, handlers)),
+    )
+    .when(typeof handlers.openQuickLaunch === "function", (row) =>
+      row.child(
+        div()
+          .id("sidebar-quick-launch")
+          .role("button")
+          .size(30)
+          .flex()
+          .items_center()
+          .justify_center()
+          .rounded(7)
+          .flex_none()
+          .bg(t.background)
+          .border_1()
+          .border_color(t.border)
+          .cursor_pointer()
+          .text_size(14)
+          .font_medium()
+          .text_color(t.muted)
+          .hover((s) =>
+            s.bg(t.hover).border_color(t.input).text_color(t.foreground),
+          )
+          .tooltip(msg(vm.locale, "quickLaunch.openTip"))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            handlers.openQuickLaunch(cx);
+          })
+          .child("+"),
+      ),
+    );
+}
+
 function renderAlerts(t, vm) {
   if (vm.alerts.length === 0) return [];
   return vm.alerts.map((alert) =>
@@ -240,12 +283,15 @@ function renderWorkRow(t, row, handlers) {
     );
 }
 
-function renderOtherSpaceRow(t, row, handlers) {
+function renderOtherSpaceRow(t, row, vm, ui, handlers) {
+  const canQuickLaunch =
+    !row.machine && typeof handlers.openQuickLaunchForSpace === "function";
+  const showQuickLaunch = canQuickLaunch && ui?.hoveredSpaceId === row.id;
   let el = h_flex()
     .id(`sidebar-space-${row.id}`)
     .px(8)
     .py(5)
-    .gap(8)
+    .gap(6)
     .rounded(7)
     .flex_none()
     .items_center()
@@ -255,6 +301,7 @@ function renderOtherSpaceRow(t, row, handlers) {
     .role("button")
     .cursor_pointer()
     .hover((s) => s.bg(row.active ? t.selected : t.hover))
+    .on_hover((on, cx) => handlers.setHoveredSpace?.(row.id, on, cx))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => handlers.activateOtherSpace(row, cx));
 
@@ -273,7 +320,7 @@ function renderOtherSpaceRow(t, row, handlers) {
         .text_color(t.foreground)
         .child(row.name),
     )
-    .when(Boolean(row.detailText), (meta) =>
+    .when(!showQuickLaunch && Boolean(row.detailText), (meta) =>
       meta.child(
         div()
           .flex_none()
@@ -281,10 +328,39 @@ function renderOtherSpaceRow(t, row, handlers) {
           .text_color(t.muted)
           .child(row.detailText),
       ),
+    )
+    .when(showQuickLaunch, (meta) =>
+      meta.child(
+        div()
+          .id(`sidebar-space-quick-launch-${row.id}`)
+          .role("button")
+          .size(20)
+          .flex()
+          .items_center()
+          .justify_center()
+          .rounded(5)
+          .flex_none()
+          .cursor_pointer()
+          .text_size(13)
+          .font_medium()
+          .text_color(t.muted)
+          .hover((s) => s.bg(t.raised).text_color(t.foreground))
+          .tooltip(
+            msg(vm.locale, "quickLaunch.openForProject", {
+              project: row.name,
+            }),
+          )
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            handlers.openQuickLaunchForSpace(row, cx);
+          })
+          .child("+"),
+      ),
     );
 }
 
-function renderOtherSpacesSection(t, vm, handlers) {
+function renderOtherSpacesSection(t, vm, ui, handlers) {
   const { otherSpaces } = vm;
   let header = v_flex()
     .id("sidebar-other-spaces-toggle")
@@ -356,7 +432,9 @@ function renderOtherSpacesSection(t, vm, handlers) {
     .child(header)
     .when(otherSpaces.expanded, (sec) =>
       sec.children(
-        otherSpaces.rows.map((row) => renderOtherSpaceRow(t, row, handlers)),
+        otherSpaces.rows.map((row) =>
+          renderOtherSpaceRow(t, row, vm, ui, handlers),
+        ),
       ),
     );
 }
@@ -801,7 +879,7 @@ export function renderUnifiedSidebar(t, vm, ui, handlers) {
         .pt(8)
         .pb(4)
         .gap(6)
-        .child(renderSearchBar(t, vm, ui, handlers))
+        .child(renderSearchRow(t, vm, ui, handlers))
         .children(renderAlerts(t, vm)),
     )
     .child(
@@ -827,7 +905,7 @@ export function renderUnifiedSidebar(t, vm, ui, handlers) {
           ),
         )
         .when(vm.otherSpaces.visible, (list) =>
-          list.child(renderOtherSpacesSection(t, vm, handlers)),
+          list.child(renderOtherSpacesSection(t, vm, ui, handlers)),
         ),
     );
 }

@@ -1,6 +1,12 @@
 import { EXIT, parseRepo, parseSha, workId } from "../contracts.ts";
 import { dispatchActivity, parseCliFlags } from "./activity-cli.ts";
 import {
+  parseQuickLaunchFlags,
+  runLaunch,
+  runLaunchPreview,
+  runQuickLaunch,
+} from "./launch.ts";
+import {
   parseRestorableRunState,
   runClose,
   runDismiss,
@@ -8,7 +14,6 @@ import {
   runReply,
   runRestore,
 } from "./actions.ts";
-import { runLaunch, runLaunchPreview } from "./launch.ts";
 import type { Io } from "../tool.ts";
 import type { Sha } from "../contracts.ts";
 import type { Sources } from "./types.ts";
@@ -20,6 +25,7 @@ import { runTriage } from "./triage.ts";
 const ACTIONS_USAGE = `Usage: cockpit-tick once [--read-only] [--json]
        cockpit-tick watch [--interval-seconds <n>] [--prune-interval-seconds <n>]
        cockpit-tick launch --kind <ticket|review> --id <work_id> [--template <name>] [--if-updated-at <ts> | --if-sha <sha>] [--space <id>] [--tab <id>] [--branch <b>]
+       cockpit-tick quick-launch (--repo <owner/name> | --folder <path>) --agent <codex|agy> [--mode <main|worktree>] [--branch <b>] [--prompt <text>] [--space <id>] [--label <name>]
        cockpit-tick fix --id <pr_work_id> --if-sha <sha> [--template <name>] [--space <id>] [--tab <id>] [--branch <b>]
        cockpit-tick preview-prompt --kind <ticket|review|fix> --id <work_id> [--if-updated-at <ts> | --if-sha <sha>] [--branch <b>]
        cockpit-tick close --terminal <t> --fingerprint <fp> [--state <abandoned|to_resume>] [--defer-terminal]
@@ -226,6 +232,14 @@ function dispatchTriage(flags: readonly string[], io: Io): Promise<number> {
       );
 }
 
+function dispatchQuickLaunch(
+  flags: readonly string[],
+  io: Io,
+): Promise<number> {
+  const command = parseQuickLaunchFlags(flags);
+  return command === null ? usageError(io) : runQuickLaunch(command, io);
+}
+
 const ACTION_HANDLERS: Readonly<
   Record<string, (flags: readonly string[], io: Io) => Promise<number>>
 > = {
@@ -234,6 +248,7 @@ const ACTION_HANDLERS: Readonly<
   dismiss: dispatchDismiss,
   feedback: dispatchFeedback,
   interrupt: dispatchInterrupt,
+  "quick-launch": dispatchQuickLaunch,
   reply: dispatchReply,
   restore: dispatchRestore,
   triage: dispatchTriage,
