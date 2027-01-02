@@ -177,7 +177,8 @@
     },
     {
       "files": [
-        "test/**/*.ts"
+        "test/**/*.ts",
+        "tests/**/*.ts"
       ],
       "rules": {
         "eslint/no-magic-numbers": "off",

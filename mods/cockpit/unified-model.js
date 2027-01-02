@@ -425,11 +425,13 @@ function buildInputContext(input) {
     });
   }
 
+  const myPullRequests = [];
   const myPrByWorkId = new Map();
   for (const pr of Array.isArray(state?.my_pull_requests)
     ? state.my_pull_requests
     : []) {
     if (pr && typeof pr.work_id === "string") {
+      myPullRequests.push(pr);
       myPrByWorkId.set(pr.work_id, pr);
     }
   }
@@ -463,6 +465,7 @@ function buildInputContext(input) {
     runsByWorkId,
     suppressedTerminals,
     openInterventions,
+    myPullRequests,
     myPrByWorkId,
     queueTitleByWorkId,
   };
@@ -986,11 +989,17 @@ function assembleTrackedItem(ctx, tracker, spec) {
     folderPaths,
     tracker.consumedInterventionFps,
   );
+  const hasLiveTerminal = [...terminalIds].some((addr) => {
+    if (ctx.suppressedTerminals.has(addr)) return false;
+    const term = ctx.terminalByAddress.get(addr);
+    return Boolean(term && term.state !== "finished");
+  });
   if (
     !includeWithoutActivity &&
     runs.length === 0 &&
     interventions.length === 0 &&
-    linkedAgents.length === 0
+    linkedAgents.length === 0 &&
+    !hasLiveTerminal
   ) {
     return null;
   }
@@ -1060,8 +1069,152 @@ function assembleTrackedItem(ctx, tracker, spec) {
   });
 }
 
+const GITHUB_ISSUE_NUM_RE = /^github:[^/]+\/[^/]+\/issues\/([1-9][0-9]*)$/;
+const HASH_ISSUE_NUM_RE = /^#([1-9][0-9]*)$/;
+const LINEAR_WORK_ID_RE = /^linear:([A-Z][A-Z0-9]*-[1-9][0-9]*)$/;
+const LINEAR_KEY_RE = /^([A-Z][A-Z0-9]*-[1-9][0-9]*)$/;
+
+function ticketBranchPrefix(ticket) {
+  const key = nonEmpty(ticket?.key);
+  const workId = nonEmpty(ticket?.work_id);
+  const ghWorkMatch = workId ? GITHUB_ISSUE_NUM_RE.exec(workId) : null;
+  if (ghWorkMatch) return `issue-${ghWorkMatch[1]}`;
+  const ghKeyMatch = key ? HASH_ISSUE_NUM_RE.exec(key) : null;
+  if (ghKeyMatch) return `issue-${ghKeyMatch[1]}`;
+  const linearWorkMatch = workId ? LINEAR_WORK_ID_RE.exec(workId) : null;
+  if (linearWorkMatch) return linearWorkMatch[1].toLowerCase();
+  const linearKeyMatch = key ? LINEAR_KEY_RE.exec(key) : null;
+  if (linearKeyMatch) return linearKeyMatch[1].toLowerCase();
+  return null;
+}
+
+function branchMatchesTicketPrefix(branch, prefix) {
+  if (!branch || !prefix) return false;
+  const normalizedBranch = branch.toLowerCase();
+  const normalizedPrefix = prefix.toLowerCase();
+  return (
+    normalizedBranch === normalizedPrefix ||
+    normalizedBranch.startsWith(`${normalizedPrefix}-`)
+  );
+}
+
+function collectTicketObservedBranches(ctx, ticket) {
+  const branches = new Set();
+  const runs = collectLinkedRuns(ctx, [ticket.work_id], [ticket.run_id]);
+  const terminalIds = collectLinkedTerminalIds(ctx, [ticket.work_id], runs);
+  const addBranch = (value) => {
+    const clean = nonEmpty(value);
+    if (clean && clean !== "main" && clean !== "master") {
+      branches.add(clean);
+    }
+  };
+  for (const addr of terminalIds) {
+    const agent = ctx.agentByAddress.get(addr);
+    if (agent?.space) {
+      addBranch(ctx.spaceById.get(agent.space)?.branch);
+    }
+    const term = ctx.terminalByAddress.get(addr);
+    const spaceLabel = nonEmpty(term?.labels?.["herdr.space"]);
+    if (spaceLabel) {
+      addBranch(ctx.spaceById.get(spaceLabel)?.branch);
+    }
+    const folder = normalizePath(term?.cwd ?? term?.where);
+    if (folder) {
+      addBranch(ctx.spaceByFolder.get(folder)?.branch);
+      if (folder.includes("/worktrees/")) {
+        addBranch(pathBasename(folder));
+      }
+    }
+  }
+  return branches;
+}
+
+function pickNewestPullRequest(candidates) {
+  if (candidates.length === 0) return null;
+  const sorted = candidates.toSorted((left, right) => {
+    const diff =
+      (parseIsoMs(right.updated_at) ?? -1) -
+      (parseIsoMs(left.updated_at) ?? -1);
+    return diff !== 0
+      ? diff
+      : String(left.work_id).localeCompare(String(right.work_id));
+  });
+  return sorted[0] ?? null;
+}
+
+function collectReservedPrWorkIds(ctx, tickets) {
+  const reserved = new Set();
+  for (const ticket of tickets) {
+    if (!ticket || typeof ticket.work_id !== "string") continue;
+    const explicitPrWorkId = prWorkIdForTicket(ticket);
+    if (explicitPrWorkId) reserved.add(explicitPrWorkId);
+    if (ctx.myPrByWorkId.has(ticket.work_id)) {
+      reserved.add(ticket.work_id);
+    }
+  }
+  return reserved;
+}
+
+function findLinkedMyPullRequest(
+  ctx,
+  ticket,
+  explicitPrWorkId,
+  consumedPrWorkIds,
+  reservedPrWorkIds,
+) {
+  if (explicitPrWorkId) {
+    const explicit = ctx.myPrByWorkId.get(explicitPrWorkId) ?? null;
+    if (explicit && !consumedPrWorkIds.has(explicit.work_id)) {
+      return explicit;
+    }
+    const sameWorkId = ctx.myPrByWorkId.get(ticket.work_id) ?? null;
+    if (
+      sameWorkId &&
+      !consumedPrWorkIds.has(sameWorkId.work_id) &&
+      sameWorkId.number === ticket.pr?.number
+    ) {
+      return sameWorkId;
+    }
+    return null;
+  }
+  const sameWorkId = ctx.myPrByWorkId.get(ticket.work_id) ?? null;
+  if (sameWorkId && !consumedPrWorkIds.has(sameWorkId.work_id)) {
+    return sameWorkId;
+  }
+  const repo = nonEmpty(ticket.repo);
+  if (!repo) return null;
+  const eligible = ctx.myPullRequests.filter((pr) => {
+    if (
+      consumedPrWorkIds.has(pr.work_id) ||
+      reservedPrWorkIds.has(pr.work_id)
+    ) {
+      return false;
+    }
+    if (nonEmpty(pr.repo) !== repo) return false;
+    const headRef = nonEmpty(pr.head_ref);
+    return Boolean(headRef && headRef !== "main" && headRef !== "master");
+  });
+  if (eligible.length === 0) return null;
+  const observedBranches = collectTicketObservedBranches(ctx, ticket);
+  if (observedBranches.size > 0) {
+    const observedMatches = eligible.filter((pr) =>
+      observedBranches.has(nonEmpty(pr.head_ref)),
+    );
+    const picked = pickNewestPullRequest(observedMatches);
+    if (picked) return picked;
+  }
+  const prefix = ticketBranchPrefix(ticket);
+  if (!prefix) return null;
+  const prefixMatches = eligible.filter((pr) =>
+    branchMatchesTicketPrefix(nonEmpty(pr.head_ref), prefix),
+  );
+  return pickNewestPullRequest(prefixMatches);
+}
+
 export function buildUnifiedWorkModel(input = {}) {
   const ctx = buildInputContext(input);
+  const tickets = Array.isArray(ctx.state?.tickets) ? ctx.state.tickets : [];
+  const reservedPrWorkIds = collectReservedPrWorkIds(ctx, tickets);
   const consumedPrWorkIds = new Set();
   const tracker = {
     consumedRunIds: new Set(),
@@ -1071,20 +1224,27 @@ export function buildUnifiedWorkModel(input = {}) {
   };
   const items = [];
 
-  for (const ticket of Array.isArray(ctx.state?.tickets)
-    ? ctx.state.tickets
-    : []) {
+  for (const ticket of tickets) {
     if (!ticket || typeof ticket.work_id !== "string") continue;
-    const prWorkId = prWorkIdForTicket(ticket);
-    const linkedMyPr = prWorkId
-      ? (ctx.myPrByWorkId.get(prWorkId) ?? null)
-      : null;
+    const explicitPrWorkId = prWorkIdForTicket(ticket);
+    const linkedMyPr = findLinkedMyPullRequest(
+      ctx,
+      ticket,
+      explicitPrWorkId,
+      consumedPrWorkIds,
+      reservedPrWorkIds,
+    );
+    const prWorkId = explicitPrWorkId ?? nonEmpty(linkedMyPr?.work_id) ?? null;
     const prRef = buildPrRef(ticket.pr, linkedMyPr, prWorkId);
     const key = nonEmpty(ticket.key) ?? shortKeyFromWorkId(ticket.work_id);
     const rawTitle = cleanText(ticket.title);
+    const workIds =
+      prWorkId && prWorkId !== ticket.work_id
+        ? [ticket.work_id, prWorkId]
+        : [ticket.work_id];
     const entry = assembleTrackedItem(ctx, tracker, {
       id: ticket.work_id,
-      workIds: prWorkId ? [ticket.work_id, prWorkId] : [ticket.work_id],
+      workIds,
       kind: "ticket",
       key,
       rawTitle,
@@ -1107,7 +1267,9 @@ export function buildUnifiedWorkModel(input = {}) {
       pr: prRef,
     });
     if (entry) {
+      consumedPrWorkIds.add(ticket.work_id);
       if (prWorkId) consumedPrWorkIds.add(prWorkId);
+      if (linkedMyPr?.work_id) consumedPrWorkIds.add(linkedMyPr.work_id);
       items.push(entry);
     }
   }
