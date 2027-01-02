@@ -2,7 +2,7 @@ import { DEFAULT_LOCALE, msg, normalizeLocale } from "./i18n.js";
 import { buildFeedbackViewModel } from "./feedback-model.js";
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { renderSecondaryBackBar } from "./views-header.js";
+import { renderSecondaryBackBar } from "./views-chrome.js";
 import { shortRepo } from "./model.js";
 
 function groupCard(t, children) {

@@ -209,6 +209,7 @@ await mock.module("herdr", () => ({
   props: (): ReadonlyDict => ({}),
   readTextFile: (): Promise<null> => Promise.resolve(null),
   run: noop,
+  setShared: noop,
   settings: (): ReadonlyDict => ({ zoom: 1 }),
   shared: (): null => null,
   spaces: (): readonly unknown[] => [],

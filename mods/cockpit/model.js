@@ -55,6 +55,7 @@ export const SOURCE_ICONS = {
   linear: "mods/cockpit/icons/linear.svg",
   bitbucket: "mods/cockpit/icons/bitbucket.svg",
   hc: "mods/cockpit/icons/hc.svg",
+  history: "mods/cockpit/icons/history.svg",
   inbox: "mods/cockpit/icons/inbox.svg",
   refresh: "mods/cockpit/icons/refresh.svg",
   settings: "mods/cockpit/icons/settings.svg",

@@ -24,17 +24,19 @@ declare module "*/mods/cockpit/navigation.js" {
     readonly render: ViewRenderer | null;
   }
 
-  interface HeaderCapacityModel {
+  interface FooterCapacityModel {
     readonly active: number;
     readonly atCap: boolean;
     readonly clickable: boolean;
     readonly label: string;
     readonly maxActive: number;
+    readonly pct: number;
+    readonly title: string;
     readonly tone: "blocked" | "muted";
     readonly tooltip: string;
   }
 
-  interface HeaderAutoModel {
+  interface FooterAutoModel {
     readonly busy: boolean;
     readonly dotTone: "dim" | "muted";
     readonly label: string;
@@ -46,31 +48,66 @@ declare module "*/mods/cockpit/navigation.js" {
     readonly tooltip: string;
   }
 
-  interface HeaderSecondaryAction {
+  interface FooterSecondaryAction {
     readonly active: boolean;
-    readonly icon?: string | undefined;
+    readonly icon: string;
     readonly id: SecondaryViewId;
-    readonly kind: "icon" | "link";
+    readonly kind: "icon";
     readonly label: string;
     readonly tooltip: string;
   }
 
-  interface HeaderModel {
-    readonly auto: HeaderAutoModel | null;
-    readonly capacity: HeaderCapacityModel | null;
-    readonly compact: boolean;
-    readonly refresh: {
-      readonly refreshing: boolean;
-      readonly tooltip: string;
-    };
-    readonly secondaryActions: readonly HeaderSecondaryAction[];
-    readonly showClose: boolean;
-    readonly title: string;
+  interface FooterModel {
+    readonly auto: FooterAutoModel | null;
+    readonly capacity: FooterCapacityModel | null;
+    readonly locale: string;
+    readonly refreshing: boolean;
+    readonly refreshingLabel: string;
+    readonly secondaryActions: readonly FooterSecondaryAction[];
   }
 
-  const COMPACT_HEADER_WIDTH: number;
+  interface TabButtonEntry {
+    readonly active: boolean;
+    readonly count: number;
+    readonly id: string;
+    readonly label: string;
+  }
+
+  interface TabButtonsModel {
+    readonly buttons: readonly TabButtonEntry[];
+    readonly locale: string;
+    readonly refreshing: boolean;
+    readonly refreshingLabel: string;
+  }
+
+  type TabButtonAction =
+    | { readonly action: "noop" }
+    | { readonly action: "hide" }
+    | {
+        readonly action: "show";
+        readonly nav: NavigationState;
+        readonly needsShow: boolean;
+      };
+
+  const COCKPIT_PANEL_ID: string;
+  const SHARED_NAV_KEY: string;
+  const SHARED_REFRESHING_KEY: string;
+  const REFRESH_STATE_TTL_MS: number;
   const LEGACY_TAB_REDIRECTS: Readonly<Record<string, string>>;
   const SECONDARY_VIEW_IDS: readonly SecondaryViewId[];
+
+  function isTabsMode(modProps: unknown): boolean;
+
+  function isStandaloneMode(modProps: unknown): boolean;
+
+  function findLayoutNode(
+    node: unknown,
+    id: string,
+  ): Readonly<Record<string, unknown>> | null;
+
+  function isCockpitPanelVisible(root: unknown): boolean;
+
+  function isSharedRefreshingActive(raw: unknown, nowMs?: number): boolean;
 
   function resolveTabId(
     tabId: string | null | undefined,
@@ -90,6 +127,21 @@ declare module "*/mods/cockpit/navigation.js" {
     initialTab?: string | null,
     tabs?: readonly NavigationTab[],
   ): NavigationState;
+
+  function readSharedNav(
+    raw: unknown,
+    tabs?: readonly NavigationTab[],
+    registeredViews?: SecondaryViewRegistry | null,
+  ): NavigationState | null;
+
+  function resolveTabButtonAction(
+    input: Readonly<{
+      readonly currentNav?: NavigationState | null | undefined;
+      readonly panelVisible?: boolean | undefined;
+      readonly tabId: string;
+      readonly tabs?: readonly NavigationTab[];
+    }>,
+  ): TabButtonAction;
 
   function selectTab(
     nav: NavigationState,
@@ -125,30 +177,49 @@ declare module "*/mods/cockpit/navigation.js" {
     }>,
   ): ResolvedActiveView;
 
-  function buildHeaderModel(
+  function buildTabButtonsModel(
+    input: Readonly<{
+      readonly currentNav?: NavigationState | null | undefined;
+      readonly locale?: string | null | undefined;
+      readonly panelVisible?: boolean | undefined;
+      readonly refreshing?: boolean | undefined;
+      readonly vm?: Readonly<Record<string, unknown>> | null | undefined;
+    }>,
+  ): TabButtonsModel;
+
+  function buildFooterModel(
     input: Readonly<{
       readonly activeSecondary?: string | null | undefined;
       readonly busyConfig?: string | null | undefined;
-      readonly canClose?: boolean | undefined;
       readonly locale?: string | null | undefined;
       readonly refreshing?: boolean | undefined;
       readonly registeredViews?: SecondaryViewRegistry | null | undefined;
       readonly vm?: Readonly<Record<string, unknown>> | null | undefined;
-      readonly width?: number | undefined;
     }>,
-  ): HeaderModel;
+  ): FooterModel;
 
   export {
-    COMPACT_HEADER_WIDTH,
+    COCKPIT_PANEL_ID,
     LEGACY_TAB_REDIRECTS,
+    REFRESH_STATE_TTL_MS,
     SECONDARY_VIEW_IDS,
+    SHARED_NAV_KEY,
+    SHARED_REFRESHING_KEY,
     availableSecondaryViews,
-    buildHeaderModel,
+    buildFooterModel,
+    buildTabButtonsModel,
     closeSecondaryView,
     createNavigationState,
+    findLayoutNode,
+    isCockpitPanelVisible,
     isSecondaryViewRegistered,
+    isSharedRefreshingActive,
+    isStandaloneMode,
+    isTabsMode,
     openSecondaryView,
+    readSharedNav,
     resolveActiveView,
+    resolveTabButtonAction,
     resolveTabId,
     selectTab,
     stepTab,

@@ -24,7 +24,10 @@
       "command": "tab.new",
       "args": {
         "name": "Cockpit",
-        "mod": "cockpit"
+        "mod": "cockpit",
+        "props": {
+          "standalone": true
+        }
       },
       "group": "Cockpit",
       "words": "tab onglet panel panneau"

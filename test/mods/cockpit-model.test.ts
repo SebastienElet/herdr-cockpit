@@ -705,12 +705,6 @@ describe("cockpit UI mod model and assets", () => {
     for (const relIcon of Object.values(SOURCE_ICONS)) {
       expect(existsSync(join(REPO_ROOT, relIcon))).toBe(true);
     }
-    expect(
-      existsSync(join(REPO_ROOT, "mods", "cockpit", "icons", "foot-left.svg")),
-    ).toBe(true);
-    expect(
-      existsSync(join(REPO_ROOT, "mods", "cockpit", "icons", "foot-right.svg")),
-    ).toBe(true);
 
     const plistPath = join(
       REPO_ROOT,

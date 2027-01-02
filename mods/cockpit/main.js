@@ -1,4 +1,4 @@
-import { View, div, svg } from "gpui-kit";
+import { View, div } from "gpui-kit";
 import {
   InputState,
   ScrollHandle,
@@ -27,6 +27,7 @@ import {
   props,
   readTextFile,
   run,
+  setShared,
   settings,
   shared,
   spaces,
@@ -41,7 +42,6 @@ import {
   detectRuntimeLocale,
   formatActionError,
   formatEmptyState,
-  getTabs,
   msg,
   normalizeLocale,
 } from "./i18n.js";
@@ -95,11 +95,21 @@ import {
   renderLaunchDrawer,
 } from "./views.js";
 import {
-  buildHeaderModel,
+  COCKPIT_PANEL_ID,
+  SHARED_NAV_KEY,
+  SHARED_REFRESHING_KEY,
+  buildFooterModel,
+  buildTabButtonsModel,
   closeSecondaryView,
   createNavigationState,
+  isCockpitPanelVisible,
+  isSharedRefreshingActive,
+  isStandaloneMode,
+  isTabsMode,
   openSecondaryView,
+  readSharedNav,
   resolveActiveView,
+  resolveTabButtonAction,
   selectTab,
   stepTab,
   toggleSecondaryView,
@@ -122,7 +132,11 @@ import {
 } from "./quick-launch-model.js";
 import { launchItemMeta } from "./launch-model.js";
 import { renderActivityView } from "./views-activity.js";
-import { renderHeader } from "./views-header.js";
+import {
+  renderFooter,
+  renderStandaloneTabBar,
+  renderTabButtons,
+} from "./views-chrome.js";
 import { renderLaunchTab } from "./views-launch.js";
 import { renderQuickLaunchView } from "./views-quick-launch.js";
 import { renderSettingsView } from "./views-settings.js";
@@ -134,6 +148,7 @@ const WATCH_IDLE_RETRY_MS = 2_000;
 const REFRESH_TIMEOUT_MS = 35_000;
 const LAUNCH_TIMEOUT_MS = 95_000;
 const ACTION_TIMEOUT_MS = 20_000;
+const MODULE_SESSION_ID = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const TAB_RENDERERS = {
   yours: renderYoursTab,
@@ -156,6 +171,8 @@ export default class Cockpit extends View {
         : null;
     this.sidebarMode = isSidebarMode(modProps);
     this.quickLaunchMode = isQuickLaunchMode(modProps);
+    this.tabsMode = isTabsMode(modProps);
+    this.standaloneMode = isStandaloneMode(modProps);
     this.locale = this.sidebarMode
       ? resolveSpacesLocale(this.explicitLocale)
       : (this.explicitLocale ?? detectRuntimeLocale());
@@ -194,7 +211,8 @@ export default class Cockpit extends View {
     this.qlPromptInput = this.quickLaunchMode
       ? this.createQuickLaunchPromptInput("")
       : null;
-    const isMainCockpit = !this.sidebarMode && !this.quickLaunchMode;
+    const isMainCockpit =
+      !this.sidebarMode && !this.quickLaunchMode && !this.tabsMode;
     this.replyInput = isMainCockpit ? this.createReplyInput("") : null;
     this.feedbackTitleInput = isMainCockpit
       ? this.createFeedbackTitleInput("")
@@ -202,7 +220,16 @@ export default class Cockpit extends View {
     this.feedbackNoteInput = isMainCockpit
       ? this.createFeedbackNoteInput("")
       : null;
-    this.nav = createNavigationState(modProps?.tab, TABS);
+    const hasExplicitTab =
+      typeof modProps?.tab === "string" && modProps.tab.length > 0;
+    const initialSharedNav =
+      isMainCockpit && !this.standaloneMode && !hasExplicitTab
+        ? readSharedNav(shared(SHARED_NAV_KEY), TABS, SECONDARY_VIEW_RENDERERS)
+        : null;
+    this.nav = initialSharedNav ?? createNavigationState(modProps?.tab, TABS);
+    this.lastSharedNavKey = initialSharedNav
+      ? `${initialSharedNav.activeTab}:${initialSharedNav.secondaryView ?? ""}`
+      : null;
     this.activityRepoFilter = "all";
     this.activityEventFilter = "all";
     this.expandedActivityKey = null;
@@ -540,6 +567,18 @@ export default class Cockpit extends View {
       for (;;) {
         const command = await nextCommand();
         if (this.closed) return;
+        if (this.tabsMode) {
+          if (!isCockpitPanelVisible(layout())) {
+            if (command === "refresh") this.triggerReadOnlyRefresh(cx);
+            else if (command === "preview-sidebar") this.openSidebarPreview();
+            else if (command === "quick-launch") this.openQuickLaunch();
+            else if (command === "focus-next") {
+              this.focusNextUrgentFromTabs(cx);
+            }
+          }
+          cx.notify();
+          continue;
+        }
         if (command === "focus") this.handle.focus();
         else if (command === "refresh") this.triggerReadOnlyRefresh(cx);
         else if (command === "preview-sidebar") this.openSidebarPreview();
@@ -673,9 +712,38 @@ export default class Cockpit extends View {
     this.setNotice(formatted.level, formatted.message, formatted.detail);
   }
 
+  setSharedRefreshing(active) {
+    if (checking() || typeof setShared !== "function") return;
+    setShared(
+      SHARED_REFRESHING_KEY,
+      active
+        ? {
+            active: true,
+            sessionId: MODULE_SESSION_ID,
+            startedAt: Date.now(),
+          }
+        : { active: false, sessionId: MODULE_SESSION_ID, startedAt: 0 },
+    );
+  }
+
+  isRefreshing(nowMs = Date.now()) {
+    if (this.refreshing) return true;
+    const raw = shared(SHARED_REFRESHING_KEY);
+    if (
+      raw &&
+      typeof raw === "object" &&
+      "sessionId" in raw &&
+      raw.sessionId !== MODULE_SESSION_ID
+    ) {
+      return false;
+    }
+    return isSharedRefreshingActive(raw, nowMs);
+  }
+
   triggerReadOnlyRefresh(cx) {
     if (this.closed || checking() || this.refreshing) return;
     this.refreshing = true;
+    this.setSharedRefreshing(true);
     this.actionNotice = null;
     cx.notify();
     cx.spawn(async (cx) => {
@@ -692,6 +760,7 @@ export default class Cockpit extends View {
         this.setActionError("refresh", { error: err });
       } finally {
         this.refreshing = false;
+        this.setSharedRefreshing(false);
         await this.readStateOnce();
         if (!this.closed) cx.notify();
       }
@@ -2343,12 +2412,108 @@ export default class Cockpit extends View {
     cx.notify();
   }
 
+  focusNextUrgentFromTabs(cx) {
+    const vm = buildViewModel(
+      this.parsed.state,
+      terminals(),
+      Date.now(),
+      this.localDeliveries,
+      this.locale,
+    );
+    const target = pickNextFocusTarget(vm);
+    if (!target) return;
+    if (typeof setShared === "function") {
+      setShared(SHARED_NAV_KEY, {
+        activeTab: target.tab,
+        secondaryView: null,
+      });
+    }
+    run("layout.show", { id: COCKPIT_PANEL_ID });
+    if (target.kind === "terminal" && !vm.hcDown) {
+      this.focusTerminal(target.terminal);
+    }
+    cx.notify();
+  }
+
+  publishSharedNav(nav) {
+    if (this.standaloneMode || typeof setShared !== "function") return;
+    const next = {
+      activeTab: nav.activeTab,
+      secondaryView: nav.secondaryView ?? null,
+    };
+    this.lastSharedNavKey = `${next.activeTab}:${next.secondaryView ?? ""}`;
+    setShared(SHARED_NAV_KEY, next);
+  }
+
+  syncNavFromShared() {
+    if (this.standaloneMode) return;
+    const sharedNav = readSharedNav(
+      shared(SHARED_NAV_KEY),
+      TABS,
+      SECONDARY_VIEW_RENDERERS,
+    );
+    if (!sharedNav) return;
+    const key = `${sharedNav.activeTab}:${sharedNav.secondaryView ?? ""}`;
+    if (key === this.lastSharedNavKey) return;
+    this.lastSharedNavKey = key;
+    this.nav = sharedNav;
+  }
+
+  handleTabButtonClick(tabId, cx) {
+    const panelVisible = isCockpitPanelVisible(layout());
+    const currentNav =
+      readSharedNav(shared(SHARED_NAV_KEY), TABS, SECONDARY_VIEW_RENDERERS) ??
+      createNavigationState(null, TABS);
+    const outcome = resolveTabButtonAction({
+      currentNav,
+      panelVisible,
+      tabId,
+      tabs: TABS,
+    });
+    if (outcome.action === "hide") {
+      run("layout.hide", { id: COCKPIT_PANEL_ID });
+    } else if (outcome.action === "show") {
+      if (typeof setShared === "function") {
+        setShared(SHARED_NAV_KEY, outcome.nav);
+      }
+      if (outcome.needsShow) {
+        run("layout.show", { id: COCKPIT_PANEL_ID });
+      }
+    }
+    cx.notify();
+  }
+
+  renderTabs(t, nowMs) {
+    const vm = buildViewModel(
+      this.effectiveState(nowMs),
+      terminals(),
+      nowMs,
+      this.localDeliveries,
+      this.locale,
+    );
+    const panelVisible = isCockpitPanelVisible(layout());
+    const currentNav =
+      readSharedNav(shared(SHARED_NAV_KEY), TABS, SECONDARY_VIEW_RENDERERS) ??
+      createNavigationState(null, TABS);
+    const model = buildTabButtonsModel({
+      currentNav,
+      locale: this.locale,
+      panelVisible,
+      refreshing: this.isRefreshing(nowMs),
+      vm,
+    });
+    return renderTabButtons(t, model, {
+      toggleTab: (tabId, nextCx) => this.handleTabButtonClick(tabId, nextCx),
+    });
+  }
+
   applyNavigationChange(nextNav, cx) {
     if (nextNav === this.nav) return;
     this.syncActiveDraft();
     const prevTab = this.nav.activeTab;
     const prevSecondary = this.nav.secondaryView;
     this.nav = nextNav;
+    this.publishSharedNav(nextNav);
     this.hoveredRow = null;
     this.openLaunchMenuId = null;
     if (!prevSecondary && nextNav.secondaryView) {
@@ -2444,109 +2609,40 @@ export default class Cockpit extends View {
     }
   }
 
-  hasLayoutNode(node, id) {
-    if (!node || typeof node !== "object") return false;
-    if (node.id === id) return true;
-    return (
-      Array.isArray(node.children) &&
-      node.children.some((child) => this.hasLayoutNode(child, id))
+  renderStandaloneTabs(t, vm, compact) {
+    const model = buildTabButtonsModel({
+      currentNav: this.nav,
+      locale: this.locale,
+      panelVisible: true,
+      refreshing: false,
+      vm,
+    });
+    return renderStandaloneTabBar(
+      t,
+      model,
+      {
+        selectTab: (tabId, nextCx) => this.selectTab(tabId, nextCx),
+      },
+      compact,
     );
   }
 
-  renderHeader(t, vm) {
-    const overlay = props()?.overlay;
-    const canHide = !overlay && this.hasLayoutNode(layout(), "cockpit");
-    const headerModel = buildHeaderModel({
+  renderFooter(t, vm, nowMs = Date.now()) {
+    const footerModel = buildFooterModel({
       activeSecondary: this.nav.secondaryView,
       busyConfig: this.busyConfig,
-      canClose: Boolean(overlay) || canHide,
       locale: this.locale,
-      refreshing: this.refreshing,
+      refreshing: this.isRefreshing(nowMs),
       registeredViews: SECONDARY_VIEW_RENDERERS,
       vm,
-      width: this.width,
     });
-    return renderHeader(t, headerModel, {
-      close: () => {
-        if (overlay) closeOverlay(overlay);
-        else run("layout.hide", { id: "cockpit" });
-      },
+    return renderFooter(t, footerModel, {
       openSecondary: (viewId, nextCx) => this.openSecondaryView(viewId, nextCx),
-      refresh: (nextCx) => this.triggerReadOnlyRefresh(nextCx),
       togglePause: (nextPaused, nextCx) =>
         this.setConfig("paused", nextPaused, nextCx),
       toggleSecondary: (viewId, nextCx) =>
         this.toggleSecondaryView(viewId, nextCx),
     });
-  }
-
-  renderTabBar(t, vm, compact) {
-    const tabs = getTabs(this.locale);
-    const foot = (side) =>
-      svg(`mods/cockpit/icons/foot-${side}.svg`)
-        .size(9)
-        .absolute()
-        .bottom(0)
-        .text_color(t.background);
-    return h_flex()
-      .id("cockpit-tablist")
-      .role("tab_list")
-      .h(30)
-      .px(8)
-      .gap(2)
-      .flex_none()
-      .items_end()
-      .children(
-        tabs.map((tab, index) => {
-          const selected =
-            !this.nav.secondaryView && this.nav.activeTab === tab.id;
-          const count = vm ? vm.counts[tab.id] : 0;
-          const countColor = selected ? t.muted : t.dim;
-          const showLeftFoot = selected && index > 0 && !compact;
-          const showRightFoot = selected && !compact;
-          const tabEl = h_flex()
-            .id(`tab-${tab.id}`)
-            .role("tab")
-            .aria_selected(selected)
-            .h(30)
-            .px(compact ? 8 : 12)
-            .gap(6)
-            .rounded_t(9)
-            .items_center()
-            .flex_none()
-            .cursor_pointer()
-            .text_size(compact ? 11.5 : 12)
-            .when(selected, (el) =>
-              el.bg(t.background).font_medium().text_color(t.foreground),
-            )
-            .when(!selected, (el) =>
-              el
-                .text_color(t.dim)
-                .hover((s) => s.bg(t.hover).text_color(t.foreground)),
-            )
-            .on_click((_e, cx) => this.selectTab(tab.id, cx))
-            .child(div().child(tab.label))
-            .when(Boolean(vm) && count > 0, (el) =>
-              el.child(
-                div()
-                  .text_size(10.5)
-                  .text_color(countColor)
-                  .child(String(count)),
-              ),
-            );
-          return h_flex()
-            .id(`tab-slot-${tab.id}`)
-            .relative()
-            .h(30)
-            .items_start()
-            .flex_none()
-            .when(showLeftFoot, (el) => el.pl(9))
-            .when(showRightFoot, (el) => el.pr(9))
-            .child(tabEl)
-            .when(showLeftFoot, (el) => el.child(foot("left").left(0)))
-            .when(showRightFoot, (el) => el.child(foot("right").right(0)));
-        }),
-      );
   }
 
   renderEmptyState(t) {
@@ -2602,6 +2698,10 @@ export default class Cockpit extends View {
     if (this.sidebarMode) {
       return this.renderSidebar(t, nowMs);
     }
+    if (this.tabsMode) {
+      return this.renderTabs(t, nowMs);
+    }
+    this.syncNavFromShared();
     const compact = this.width < 360;
     const vm = buildViewModel(
       this.effectiveState(nowMs),
@@ -2938,8 +3038,10 @@ export default class Cockpit extends View {
       replyDraft: this.replyInput.value(),
     };
 
-    const firstTabActive =
-      !this.nav.secondaryView && this.nav.activeTab === TABS[0].id;
+    const standaloneTabs = this.standaloneMode
+      ? this.renderStandaloneTabs(t, vm, compact)
+      : null;
+    const footer = this.renderFooter(t, vm, nowMs);
     return v_flex()
       .id("cockpit-root")
       .size_full()
@@ -2957,66 +3059,55 @@ export default class Cockpit extends View {
           nextCx.notify();
         }
       })
-      .child(this.renderHeader(t, vm))
-      .child(this.renderTabBar(t, vm, compact))
+      .when(Boolean(standaloneTabs), (root) => root.child(standaloneTabs))
       .child(
         v_flex()
-          .id("cockpit-sheet")
+          .id("cockpit-panel")
+          .role("tab_panel")
           .flex_1()
           .min_h(0)
-          .mx(8)
-          .mb(8)
-          .bg(t.background)
-          .overflow_hidden()
-          .when(firstTabActive, (el) => el.rounded_b(10).rounded_tr(10))
-          .when(!firstTabActive, (el) => el.rounded(10))
-          .child(
-            v_flex()
-              .id("cockpit-panel")
-              .role("tab_panel")
-              .flex_1()
-              .min_h(0)
-              .px(compact ? 8 : 12)
-              .py(10)
-              .gap(8)
-              .overflow_y_scrollbar()
-              .mode("hover")
-              .track_scroll(this.scroll)
-              .when(!vm, (el) => el.child(this.renderEmptyState(t)))
-              .when(Boolean(vm), (el) => {
-                const activeView = resolveActiveView(this.nav, {
-                  secondaryViews: SECONDARY_VIEW_RENDERERS,
-                  tabRenderers: TAB_RENDERERS,
-                });
-                const body = activeView.render
-                  ? activeView.render(t, vm, ui, handlers)
-                  : null;
-                return el
-                  .children(
-                    renderBanners(
-                      t,
-                      vm,
-                      nowMs,
-                      compact,
-                      this.actionNotice,
-                      (nextCx) => {
-                        this.actionNotice = null;
-                        nextCx.notify();
-                      },
-                      this.pendingUndo,
-                      (nextCx) => this.undoPendingStop(nextCx),
-                    ),
-                  )
-                  .when(
-                    activeView.kind === "tab" && Boolean(activeDrawer),
-                    (panel) =>
-                      panel.child(
-                        renderLaunchDrawer(t, activeDrawer, ui, handlers),
-                      ),
-                  )
-                  .when(Boolean(body), (panel) => panel.child(body));
-              }),
-          ),
-      );
+          .bg(t.chrome)
+          .px(compact ? 8 : 12)
+          .py(8)
+          .gap(8)
+          .overflow_y_scrollbar()
+          .mode("hover")
+          .track_scroll(this.scroll)
+          .when(!vm, (el) => el.child(this.renderEmptyState(t)))
+          .when(Boolean(vm), (el) => {
+            const activeView = resolveActiveView(this.nav, {
+              secondaryViews: SECONDARY_VIEW_RENDERERS,
+              tabRenderers: TAB_RENDERERS,
+            });
+            const body = activeView.render
+              ? activeView.render(t, vm, ui, handlers)
+              : null;
+            return el
+              .children(
+                renderBanners(
+                  t,
+                  vm,
+                  nowMs,
+                  compact,
+                  this.actionNotice,
+                  (nextCx) => {
+                    this.actionNotice = null;
+                    nextCx.notify();
+                  },
+                  this.pendingUndo,
+                  (nextCx) => this.undoPendingStop(nextCx),
+                ),
+              )
+              .when(
+                activeView.kind === "tab" && Boolean(activeDrawer),
+                (panel) =>
+                  panel.child(
+                    renderLaunchDrawer(t, activeDrawer, ui, handlers),
+                  ),
+              )
+              .when(Boolean(body), (panel) => panel.child(body));
+          }),
+      )
+      .when(Boolean(footer), (root) => root.child(footer));
   }
 }

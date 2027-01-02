@@ -253,6 +253,7 @@ await mock.module("herdr", () => ({
     mockRunCalls.push({ args, command });
     return null;
   },
+  setShared: noop,
   settings: (): ReadonlyDict => ({ zoom: 1 }),
   shared: (key: string): unknown => mockSharedValues[key],
   spaces: (): readonly unknown[] => [],
@@ -351,7 +352,9 @@ function assertNodeColors(node: ReadonlyFakeNode): void {
     ).toBe(false);
   }
   if (node.bg !== null && node.bg.toLowerCase() === TEST_THEME.blocked) {
-    expect(node.size !== null && node.size <= 8).toBe(true);
+    const isSmallDot = node.size !== null && node.size <= 8;
+    const isCapacityFill = node.id === "footer-capacity-fill";
+    expect(isSmallDot || isCapacityFill).toBe(true);
   }
 }
 
@@ -687,15 +690,15 @@ function renderFoldedRailFixture(
 }
 
 describe("cockpit sober grey palette (#67)", () => {
-  test("header stays neutral below capacity and in Auto/Paused/transition, and uses t.blocked only at global capacity limit", () => {
+  test("footer stays neutral below capacity and in Auto/Paused/transition, and uses t.blocked only at global capacity limit", () => {
     const underCapVm = buildViewModel(makeBaseState(), [], NOW_MS, {}, "en");
     const view = makeCockpitInstance();
 
     for (const busyConfig of [null, "cfg:paused"]) {
       view.busyConfig = busyConfig;
-      const header = view.renderHeader(TEST_THEME, underCapVm);
-      assertSoberPaletteInvariants(header);
-      expect(findAttentionNodes(header)).toHaveLength(0);
+      const footer = view.renderFooter(TEST_THEME, underCapVm, NOW_MS);
+      assertSoberPaletteInvariants(footer);
+      expect(findAttentionNodes(footer)).toHaveLength(0);
     }
 
     const pausedVm = buildViewModel(
@@ -706,9 +709,9 @@ describe("cockpit sober grey palette (#67)", () => {
       "en",
     );
     view.busyConfig = null;
-    const pausedHeader = view.renderHeader(TEST_THEME, pausedVm);
-    assertSoberPaletteInvariants(pausedHeader);
-    expect(findAttentionNodes(pausedHeader)).toHaveLength(0);
+    const pausedFooter = view.renderFooter(TEST_THEME, pausedVm, NOW_MS);
+    assertSoberPaletteInvariants(pausedFooter);
+    expect(findAttentionNodes(pausedFooter)).toHaveLength(0);
 
     const atCapVm = buildViewModel(
       makeBaseState({
@@ -719,13 +722,19 @@ describe("cockpit sober grey palette (#67)", () => {
       {},
       "en",
     );
-    const atCapHeader = view.renderHeader(TEST_THEME, atCapVm);
-    assertSoberPaletteInvariants(atCapHeader);
-    const attention = findAttentionNodes(atCapHeader);
-    expect(attention).toHaveLength(1);
-    const [capNode] = attention;
-    expect(capNode).toBeDefined();
-    expect(capNode === undefined ? "" : nodeText(capNode)).toBe("3/3");
+    const atCapFooter = view.renderFooter(TEST_THEME, atCapVm, NOW_MS);
+    assertSoberPaletteInvariants(atCapFooter);
+    const attention = findAttentionNodes(atCapFooter);
+    expect(attention.map((node) => node.id)).toEqual([
+      "footer-capacity-dot",
+      "footer-capacity-label",
+      "footer-capacity-value",
+      "footer-capacity-fill",
+    ]);
+    const capValue = attention.find(
+      (node) => node.id === "footer-capacity-value",
+    );
+    expect(capValue === undefined ? "" : nodeText(capValue)).toBe("3/3");
   });
 
   test("empty state uses vivid t.blocked icon and title with neutral border for missing and invalid states, and grey while loading", () => {

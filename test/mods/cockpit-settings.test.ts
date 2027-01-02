@@ -238,6 +238,7 @@ await mock.module("herdr", () => ({
   props: (): ReadonlyDict => ({}),
   readTextFile: (): Promise<null> => Promise.resolve(null),
   run: noop,
+  setShared: noop,
   settings: (): ReadonlyDict => ({ zoom: 1 }),
   shared: (): null => null,
   spaces: (): readonly unknown[] => [],
@@ -452,15 +453,15 @@ function makeCockpitView(
 }
 
 describe("cockpit Settings secondary view (#79)", () => {
-  test("header gear icon opens Settings and '‹ Cockpit' returns to the previous tab", () => {
+  test("footer gear icon opens Settings and '‹ Cockpit' returns to the previous tab", () => {
     const view = makeCockpitView("fr", "launch", makeState());
     const vm = makeVm({}, "fr");
-    const headerBefore = view.renderHeader(TEST_THEME, vm);
-    const gearBtn = findById(headerBefore, "header-secondary-settings");
+    const footerBefore = view.renderFooter(TEST_THEME, vm, NOW_MS);
+    const gearBtn = findById(footerBefore, "footer-secondary-settings");
     expect(gearBtn).not.toBeNull();
     expect(gearBtn?.tooltip).toBe("Réglages du cockpit");
 
-    expect(clickNode(headerBefore, "header-secondary-settings")).toBe(true);
+    expect(clickNode(footerBefore, "footer-secondary-settings")).toBe(true);
     expect(view.nav).toEqual({
       activeTab: "launch",
       secondaryView: "settings",
@@ -486,8 +487,8 @@ describe("cockpit Settings secondary view (#79)", () => {
     expect(backClicked).toBe(true);
     expect(view.nav).toEqual({ activeTab: "launch", secondaryView: null });
 
-    const headerWithCap = view.renderHeader(TEST_THEME, vm);
-    expect(clickNode(headerWithCap, "header-capacity")).toBe(true);
+    const footerWithCap = view.renderFooter(TEST_THEME, vm, NOW_MS);
+    expect(clickNode(footerWithCap, "footer-capacity")).toBe(true);
     expect(view.nav).toEqual({
       activeTab: "launch",
       secondaryView: "settings",
